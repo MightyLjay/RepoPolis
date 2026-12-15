@@ -62,7 +62,8 @@ export function CameraRig({ plan, handle, covered, coveredBelow, reducedMotion, 
   };
 
   const wholeCity = useMemo(() => {
-    const { x, z, w, d } = plan.ground;
+    // The city with most of its shore, so it reads as an island.
+    const x = plan.ground.x - 3.5, z = plan.ground.z - 3.5, w = plan.ground.w + 7, d = plan.ground.d + 7;
     return [...cornersOf(plan.buildings), { x, y: 0, z }, { x: x + w, y: 0, z }, { x, y: 0, z: z + d }, { x: x + w, y: 0, z: z + d }];
   }, [plan]);
   const overview = (smooth = true) => {

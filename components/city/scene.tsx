@@ -14,6 +14,7 @@ import { createGround } from "./ground.ts";
 import { createRoads } from "./road-mesh.ts";
 import type { Sign } from "../../lib/city/signs.ts";
 import { SignLayer, SignMover } from "./signs.tsx";
+import { createAnswerGlow, createStreetLife } from "./street-life.ts";
 import { THEME, mix } from "./theme.ts";
 import { createTraffic } from "./traffic.ts";
 
@@ -69,6 +70,11 @@ function City({ plan, night, lit, selected, hovered, roads, roadsKey, reducedMot
   const buildings = useMemo(() => createBuildings(plan, uniforms), [plan, uniforms]);
   const ground = useMemo(() => createGround(plan, uniforms), [plan, uniforms]);
   const traffic = useMemo(() => createTraffic(plan, uniforms), [plan, uniforms]);
+  const life = useMemo(() => createStreetLife(plan, uniforms), [plan, uniforms]);
+  // While the glow fades away after an answer closes, it still needs to know where it was.
+  const lastLit = useRef(lit);
+  if (lit.size) lastLit.current = lit;
+  const glow = useMemo(() => createAnswerGlow(plan, lastLit.current, uniforms), [plan, lastLit.current, uniforms]);
   const network = useMemo(() => createRoads(roads, uniforms), [roadsKey, uniforms]);
   const revealed = useRef(0);
   const nightNow = useRef(-1);
@@ -79,6 +85,8 @@ function City({ plan, night, lit, selected, hovered, roads, roadsKey, reducedMot
   useEffect(() => () => buildings.dispose(), [buildings]);
   useEffect(() => () => ground.dispose(), [ground]);
   useEffect(() => () => traffic.dispose(), [traffic]);
+  useEffect(() => () => life.dispose(), [life]);
+  useEffect(() => () => glow.dispose(), [glow]);
   useEffect(() => {
     revealed.current = reducedMotion ? 1 : 0;
     nightNow.current = Math.min(nightNow.current, 0.999) - 0.0001; // repaint the new roads for the time of day
@@ -131,6 +139,8 @@ function City({ plan, night, lit, selected, hovered, roads, roadsKey, reducedMot
       uniforms.uGrow.value = Math.min(1, uniforms.uGrow.value + seconds / 2.4);
       gl.shadowMap.needsUpdate = true;
     }
+    const focus = lit.size ? 1 : 0;
+    uniforms.uFocus.value = reducedMotion ? focus : uniforms.uFocus.value + (focus - uniforms.uFocus.value) * (1 - Math.exp(-seconds * 3.2));
     if (revealed.current < 1) revealed.current = Math.min(1, revealed.current + seconds / 0.9);
     network.reveal(revealed.current);
 
@@ -191,6 +201,8 @@ function City({ plan, night, lit, selected, hovered, roads, roadsKey, reducedMot
       <primitive object={ground.group} />
       <primitive object={buildings.group} />
       <primitive object={traffic.group} />
+      <primitive object={life.group} />
+      <primitive object={glow.mesh} />
       <primitive object={network.mesh} />
     </>
   );

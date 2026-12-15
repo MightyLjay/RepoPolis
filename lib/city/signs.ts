@@ -35,7 +35,7 @@ export function districtSigns(plan: CityPlan, labels: Record<string, string>): S
 const PLAIN: Record<string, string> = {
   src: "Main code", source: "Main code", lib: "Shared code", libs: "Shared code", pkg: "Packages", packages: "Packages", internal: "Internal code", cmd: "Commands", bin: "Commands",
   app: "App pages", apps: "Apps", pages: "Pages", components: "Interface parts", ui: "Interface parts", views: "Screens", screens: "Screens", layouts: "Page layouts", templates: "Page templates",
-  api: "API", routes: "Routes", controllers: "Request handlers", handlers: "Request handlers", middleware: "Middleware", server: "Server", client: "Client", services: "Services", models: "Data models", schemas: "Data shapes", types: "Data shapes",
+  api: "API", ai: "AI", sdk: "SDK", cli: "Command line", routes: "Routes", controllers: "Request handlers", handlers: "Request handlers", middleware: "Middleware", server: "Server", client: "Client", services: "Services", models: "Data models", schemas: "Data shapes", types: "Data shapes",
   utils: "Helpers", util: "Helpers", helpers: "Helpers", hooks: "Hooks", common: "Shared code", shared: "Shared code", core: "Core", config: "Settings", configs: "Settings", db: "Database", database: "Database", prisma: "Database", migrations: "Database changes", supabase: "Database",
   test: "Tests", tests: "Tests", __tests__: "Tests", spec: "Tests", e2e: "Full app tests", "test-d": "Type tests", testdata: "Test data", fixtures: "Test data", benchmarks: "Speed tests", benchmark: "Speed tests", fuzzing: "Random input tests",
   docs: "Documentation", doc: "Documentation", examples: "Examples", example: "Examples", samples: "Examples", demo: "Demo", content: "Written content", blog: "Blog",
@@ -52,7 +52,7 @@ export function plainFolderName(path: string): string {
   if (known) {
     // "packages/ui/src" would be one of many "Main code" signs, so say which one it is.
     const parent = parts[parts.length - 2];
-    return parent && !PLAIN[parent.toLowerCase()] ? `${tidy(parent)}: ${known.toLowerCase()}` : known;
+    return parent && !PLAIN[parent.toLowerCase()] ? `${tidy(parent)}: ${known === known.toUpperCase() ? known : known.toLowerCase()}` : known;
   }
   return tidy(last);
 }

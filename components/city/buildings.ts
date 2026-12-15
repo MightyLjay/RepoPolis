@@ -3,7 +3,7 @@
 import { Color, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshDepthMaterial, MeshLambertMaterial, Object3D, RGBADepthPacking, type BufferGeometry, type IUniform, type WebGLProgramParametersWithUniforms } from "three";
 import { colorOf } from "../../lib/city/colors.ts";
 import type { Building, CityPlan } from "../../lib/city/layout.ts";
-import { houseShape, instanced, kioskShape, officeShape, towerShape, workshopShape } from "./geometry.ts";
+import { OFFICE_SHAPES, TOWER_SHAPES, houseShape, instanced, kioskShape, workshopShape } from "./geometry.ts";
 import { LAMP, THEME, mix } from "./theme.ts";
 
 const TOWER_FROM = 10;
@@ -15,6 +15,8 @@ export interface SharedUniforms {
   /** 0 = buildings, 1 = only simple district blocks, when you're far away. */
   uFar: IUniform<number>;
   uTime: IUniform<number>;
+  /** 1 while an answer is open, so everything that isn't part of it can step back. */
+  uFocus: IUniform<number>;
   uRadius: IUniform<number>;
   uPlaster: IUniform<Color>;
   uGlass: IUniform<Color>;
@@ -23,7 +25,7 @@ export interface SharedUniforms {
 
 export function createUniforms(radius: number): SharedUniforms {
   return {
-    uNight: { value: 0 }, uGrow: { value: 0 }, uFar: { value: 0 }, uTime: { value: 0 }, uRadius: { value: radius },
+    uNight: { value: 0 }, uGrow: { value: 0 }, uFar: { value: 0 }, uTime: { value: 0 }, uFocus: { value: 0 }, uRadius: { value: radius },
     uPlaster: { value: mix(THEME.plaster, 0) }, uGlass: { value: mix(THEME.glass, 0) }, uLamp: { value: LAMP.clone() },
   };
 }
@@ -66,8 +68,8 @@ const FRAGMENT_COLOR = /* glsl */ `
   float width = facesX ? vSize.z : vSize.x;
   float windows = 0.0; float lamp = 0.0;
 
-  vec3 wallColor = mix(uPlaster, vPaint, 0.38 - 0.1 * uNight);
-  vec3 roofColor = mix(uPlaster, vPaint, 0.9 - 0.35 * uNight);
+  vec3 wallColor = mix(uPlaster, vPaint, 0.38);
+  vec3 roofColor = mix(uPlaster, vPaint, 0.9 - 0.1 * uNight);
   vec3 paint = wall ? wallColor : roofColor;
 
   if (vInfo.w > 2.5) {
@@ -182,8 +184,10 @@ export function createBuildings(plan: CityPlan, uniforms: SharedUniforms): Build
     group.add(mesh);
   };
   const of = (test: (b: Building) => boolean) => plan.buildings.filter(test);
-  add(officeShape(), of((b) => b.kind === "office" && b.h < TOWER_FROM));
-  add(towerShape(), of((b) => b.kind === "office" && b.h >= TOWER_FROM));
+  // Every folder has its own architect, so you can tell districts apart by their roofs.
+  const styles = plan.districts.map((d) => styleOf(d.district.path));
+  OFFICE_SHAPES.forEach((shape, s) => add(shape(), of((b) => b.kind === "office" && b.h < TOWER_FROM && styles[b.district] === s)));
+  TOWER_SHAPES.forEach((shape, s) => add(shape(), of((b) => b.kind === "office" && b.h >= TOWER_FROM && styles[b.district] === s)));
   add(houseShape(), of((b) => b.kind === "house"));
   add(workshopShape(), of((b) => b.kind === "workshop"));
   add(kioskShape(), of((b) => b.kind === "kiosk"));
@@ -216,6 +220,13 @@ export function createBuildings(plan: CityPlan, uniforms: SharedUniforms): Build
       depth.dispose();
     },
   };
+}
+
+/** Picks a building style from a folder's name, always the same one for the same name. */
+function styleOf(path: string): number {
+  let sum = 7;
+  for (const letter of path) sum = (sum * 31 + letter.charCodeAt(0)) >>> 0;
+  return sum % OFFICE_SHAPES.length;
 }
 
 /** How far the pavement sticks out above the street. Buildings stand on it. */

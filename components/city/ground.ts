@@ -1,12 +1,15 @@
 // Everything the buildings stand on: sea, island, streets, pavements and trees.
-import { Color, ConeGeometry, CylinderGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, Object3D, PlaneGeometry, ShaderMaterial, UniformsLib, UniformsUtils, type IUniform, type Material } from "three";
+import { Color, ConeGeometry, CylinderGeometry, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, Object3D, PlaneGeometry, ShaderMaterial, UniformsLib, UniformsUtils, Vector3, type BufferGeometry, type IUniform, type Material } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { colorOf } from "../../lib/city/colors.ts";
 import type { CityPlan } from "../../lib/city/layout.ts";
-import { ISLAND_CORNER, SHORE, plantTrees } from "../../lib/city/scenery.ts";
+import { ISLAND_CORNER, SHORE, plantTrees, type Tree } from "../../lib/city/scenery.ts";
 import { PAVEMENT_TOP, type SharedUniforms } from "./buildings.ts";
 import { instanced, roundedBlock } from "./geometry.ts";
 import { THEME, mix } from "./theme.ts";
+
+/** How far the sand reaches beyond the grass. */
+const BEACH = 1.3;
 
 export interface Ground {
   group: Object3D;
@@ -28,7 +31,7 @@ export function createGround(plan: CityPlan, uniforms: SharedUniforms): Ground {
       uTime: uniforms.uTime,
       uWater: { value: new Color() },
       uShallow: { value: new Color() },
-      uHalf: { value: [g.w / 2 + SHORE, g.d / 2 + SHORE] },
+      uHalf: { value: [g.w / 2 + SHORE + BEACH, g.d / 2 + SHORE + BEACH] },
     },
     vertexShader: /* glsl */ `
       #include <fog_pars_vertex>
@@ -65,7 +68,8 @@ export function createGround(plan: CityPlan, uniforms: SharedUniforms): Ground {
   seaMesh.position.y = -0.9;
   group.add(seaMesh);
 
-  // --- The island: grass, then a slab of street the districts sit on ---
+  // --- The island: a beach, grass, then a slab of street the districts sit on ---
+  const sand = keep(new MeshLambertMaterial());
   const grass = keep(new MeshLambertMaterial());
   const street = keep(new MeshLambertMaterial());
   const flat = (radius: number, w: number, d: number, bottom: number, height: number, material: Material) => {
@@ -78,6 +82,7 @@ export function createGround(plan: CityPlan, uniforms: SharedUniforms): Ground {
     mesh.receiveShadow = true;
     group.add(mesh);
   };
+  flat(ISLAND_CORNER + BEACH, g.w + 2 * (SHORE + BEACH), g.d + 2 * (SHORE + BEACH), -1.2, 0.52, sand);
   flat(ISLAND_CORNER, g.w + 2 * SHORE, g.d + 2 * SHORE, -1.2, 1.16, grass);
   flat(1.6, g.w + 1, g.d + 1, -0.5, 0.5, street);
 
@@ -143,7 +148,7 @@ export function createGround(plan: CityPlan, uniforms: SharedUniforms): Ground {
     uniforms: { ...UniformsUtils.clone(UniformsLib.fog), uMarking: { value: new Color() } },
     vertexShader: /* glsl */ `
       #include <fog_pars_vertex>
-      attribute vec2 aCell; varying vec2 vAt; varying vec2 vEdge; varying vec2 vCell;
+      attribute vec3 aCell; varying vec2 vAt; varying vec2 vEdge; varying vec3 vCell;
       void main() {
         vec3 p = vec3(position.x * aCell.x, 0.0, position.z * aCell.y);
         vec4 world = modelMatrix * instanceMatrix * vec4(p, 1.0);
@@ -155,10 +160,10 @@ export function createGround(plan: CityPlan, uniforms: SharedUniforms): Ground {
     fragmentShader: /* glsl */ `
       #include <common>
       #include <fog_pars_fragment>
-      uniform vec3 uMarking; varying vec2 vAt; varying vec2 vEdge; varying vec2 vCell;
+      uniform vec3 uMarking; varying vec2 vAt; varying vec2 vEdge; varying vec3 vCell;
       void main() {
         // Distance to the sides is worked out here, because it doesn't change evenly across the square.
-        vec2 toSide = vCell * 0.5 - abs(vEdge);
+        vec2 toSide = vCell.xy * 0.5 - abs(vEdge);
         bool alongX = toSide.y < toSide.x;
         float edge = min(toSide.x, toSide.y);
         float at = alongX ? vAt.x : vAt.y;
@@ -166,7 +171,12 @@ export function createGround(plan: CityPlan, uniforms: SharedUniforms): Ground {
         float line = 1.0 - smoothstep(0.045, 0.045 + soft, edge);
         float dash = step(0.5, fract(at * 0.7));
         float corner = step(1.2, max(toSide.x, toSide.y)); // no lines across junctions
-        float alpha = line * dash * corner * (1.0 - smoothstep(0.15, 0.6, soft));
+        // Zebra crossings, where the pavement reaches a junction.
+        float along = max(toSide.x, toSide.y);
+        float zebra = vCell.z * step(1.2, along) * step(along, 1.85) * step(0.12, edge) * step(edge, 0.98);
+        zebra *= smoothstep(0.25, 0.25 + soft * 3.5, abs(fract(edge * 3.4) - 0.5)) * 0.75;
+        line *= step(1.95, along) + (1.0 - vCell.z); // the dashes stop before a crossing
+        float alpha = max(line * dash * corner, zebra) * (1.0 - smoothstep(0.15, 0.6, soft));
         if (alpha < 0.02) discard;
         gl_FragColor = vec4(uMarking, alpha * 0.9);
         #include <colorspace_fragment>
@@ -175,35 +185,44 @@ export function createGround(plan: CityPlan, uniforms: SharedUniforms): Ground {
   }));
   const lineShape = keep(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
   const blocks = [...(plan.quarters.length ? plan.quarters : []), ...plan.districts.map((p) => p.cell)];
-  const cells = new Float32Array(blocks.length * 2);
+  const cells = new Float32Array(blocks.length * 3);
   const lineMesh = new InstancedMesh(lineShape, lines, blocks.length);
   blocks.forEach((cell, i) => {
-    cells.set([cell.w, cell.d], i * 2);
+    cells.set([cell.w, cell.d, i < plan.quarters.length ? 0 : 1], i * 3); // only districts have crossings
     lineMesh.setMatrixAt(i, matrix.makeTranslation(cell.x + cell.w / 2, 0.03, cell.z + cell.d / 2));
   });
-  lineShape.setAttribute("aCell", new InstancedBufferAttribute(cells, 2));
+  lineShape.setAttribute("aCell", new InstancedBufferAttribute(cells, 3));
   lineMesh.frustumCulled = false;
   group.add(lineMesh);
 
   // --- Trees ---
   const trees = plantTrees(plan);
-  const trunk = new CylinderGeometry(0.05, 0.07, 0.4, 5).toNonIndexed().translate(0, 0.2, 0);
-  const crown = new ConeGeometry(0.42, 1.15, 7).toNonIndexed().translate(0, 0.9, 0);
-  const treeShape = keep(mergeGeometries([trunk, crown]));
-  trunk.dispose();
-  crown.dispose();
-  const leaves = keep(new MeshLambertMaterial({ flatShading: true }));
-  const treeMesh = new InstancedMesh(treeShape, leaves, trees.length);
-  trees.forEach((t, i) => {
-    const onPavement = t.x > g.x && t.x < g.x + g.w && t.z > g.z && t.z < g.z + g.d;
-    matrix.makeScale(t.size, t.size, t.size).setPosition(t.x, onPavement ? PAVEMENT_TOP : -0.04, t.z);
-    treeMesh.setMatrixAt(i, matrix);
-    // A little variety, so the park doesn't look stamped.
-    treeMesh.setColorAt(i, paint.setHSL(0, 0, 0.86 + ((i * 0.618) % 1) * 0.28));
-  });
-  treeMesh.castShadow = true;
-  treeMesh.frustumCulled = false;
-  group.add(treeMesh);
+  const plant = (kind: Tree[], crowns: BufferGeometry[]) => {
+    const parts = [new CylinderGeometry(0.05, 0.07, 0.5, 5).translate(0, 0.25, 0), ...crowns].map((part) => {
+      const loose = part.index ? part.toNonIndexed() : part.clone();
+      part.dispose();
+      return loose;
+    });
+    const shape = keep(mergeGeometries(parts));
+    parts.forEach((p) => p.dispose());
+    const leaves = keep(new MeshLambertMaterial({ flatShading: true }));
+    const mesh = keep(new InstancedMesh(shape, leaves, kind.length));
+    kind.forEach((t, i) => {
+      const onPavement = t.x > g.x && t.x < g.x + g.w && t.z > g.z && t.z < g.z + g.d;
+      const wide = t.size * (0.88 + ((i * 0.41) % 1) * 0.24);
+      matrix.makeRotationY(i * 2.4).scale(stretch.set(wide, t.size, wide)).setPosition(t.x, onPavement ? PAVEMENT_TOP : -0.04, t.z);
+      mesh.setMatrixAt(i, matrix);
+      // A little variety, so the park doesn't look stamped.
+      mesh.setColorAt(i, paint.setHSL(0, 0, 0.84 + ((i * 0.618) % 1) * 0.3));
+    });
+    mesh.castShadow = true;
+    mesh.frustumCulled = false;
+    if (kind.length) group.add(mesh);
+    return leaves;
+  };
+  const stretch = new Vector3();
+  const pointed = plant(trees.filter((t) => !t.round), [new ConeGeometry(0.46, 0.8, 7).translate(0, 0.78, 0), new ConeGeometry(0.33, 0.7, 7).translate(0, 1.2, 0)]);
+  const rounded = plant(trees.filter((t) => t.round), [new IcosahedronGeometry(0.44, 1).scale(1, 0.95, 1).translate(0, 0.85, 0)]);
 
   const color = (u: IUniform | undefined) => u!.value as Color;
   return {
@@ -212,15 +231,17 @@ export function createGround(plan: CityPlan, uniforms: SharedUniforms): Ground {
       mix(THEME.water, night, color(sea.uniforms.uWater));
       mix(THEME.shallow, night, color(sea.uniforms.uShallow));
       mix(THEME.marking, night, color(lines.uniforms.uMarking));
+      mix(THEME.sand, night, sand.color);
       mix(THEME.grass, night, grass.color);
       parkMaterial.color.copy(grass.color);
       mix(THEME.street, night, street.color);
       mix(THEME.pavement, night, pavement.color);
-      mix(THEME.tree, night, leaves.color);
+      mix(THEME.tree, night, pointed.color);
+      mix(THEME.roundTree, night, rounded.color);
     },
     dispose: () => {
       trash.forEach((t) => t.dispose());
-      for (const mesh of [pavementMesh, parkMesh, lineMesh, treeMesh]) mesh.dispose();
+      for (const mesh of [pavementMesh, parkMesh, lineMesh]) mesh.dispose();
     },
   };
 }

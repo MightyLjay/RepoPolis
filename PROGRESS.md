@@ -4,7 +4,6 @@ What we're doing, what's finished, and what to improve. Tick a box when the work
 
 ## Doing now
 
-- [ ] Extra time: make the 3D city look better
 - [ ] Test everything in a production build
 
 ## Questions for you
@@ -19,6 +18,16 @@ Saved up while you were away. Nothing waits on them, but some features only come
 6. **Look:** green highway signs, the island, the Overpass typeface. Do you like the direction?
 7. **Next.js 16:** it fixes 2 security warnings, but it's a big update. Shall we do it?
 8. **Dev log:** what did you change or rewrite yourself? I never guess that part. Is "Built (with AI help)" fine in a public file?
+
+## Finished: making the 3D city look better
+
+- [x] Every folder has its own building style: 4 kinds of offices and 4 kinds of towers. They fill the same box, so height and width keep their meaning
+- [x] Street lamps with pools of light, cars with headlights, and a night in which you can still see the roof colours
+- [x] Buildings in an answer throw a warm glow on the street, and the lamps dim so they stand out
+- [x] A beach, sailboats, round trees in the streets and pointed ones around the city, zebra crossings, and a soft shadow under every building
+- [x] The first view shows the whole island
+- [x] Speed after all that: 1.4 ms per frame for flask and 3.6 ms for React (5,055 files), on built-in AMD graphics. 60fps allows 16.7 ms
+- [x] Fix: maps over 4.5 MB (Django's is 5.8 MB) would have failed on Vercel. They're sent zipped now, at a tenth of the size
 
 ## Finished: phase 4, sharing
 
@@ -59,7 +68,6 @@ Saved up while you were away. Nothing waits on them, but some features only come
 - [x] Start page with a live city of this app's own code
 - [x] Every repo has its own address, like GitHub: `/pallets/flask`
 - [x] Works on a phone, with the keyboard only, with less motion, and as a list without 3D
-- [x] Speed: one frame takes 1.2 ms for flask (236 files) and 2.7 ms for React (5,055 files) on a laptop with built-in AMD graphics. 60fps allows 16.7 ms
 - [x] The first page download is 123 kB. The 3D code loads after it
 - [x] Fix: after the dev server reloaded, tree-sitter stopped working and every road became an estimate
 

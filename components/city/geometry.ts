@@ -46,16 +46,70 @@ class ShapeBuilder {
   }
 }
 
-/** Most code files: a block with a small machine room on the roof. */
-export function officeShape(): BufferGeometry {
+/** A low wall around a flat roof. The box it stands on can be smaller than the whole building. */
+function parapet(b: ShapeBuilder, half: number, y: number, high = 0.16, thick = 0.1) {
+  b.box([-half, y, -half], [half, y, -half], [0, 0, 0], [0, high, thick]);
+  b.box([-half, y, half], [half, y, half], [0, 0, -thick], [0, high, 0]);
+  b.box([-half, y, -half], [-half, y, half], [0, 0, thick], [thick, high, -thick]);
+  b.box([half, y, -half], [half, y, half], [-thick, 0, thick], [0, high, -thick]);
+}
+
+/** A block whose corners are cut off, so it has eight walls. Walls lean in when `top` is smaller. */
+function octagon(b: ShapeBuilder, bottom: number, top: number, from: number, to: number) {
+  const ring = (half: number, y: number): Vec3[] => {
+    const cut = half * 0.46;
+    return [[half, y, cut], [cut, y, half], [-cut, y, half], [-half, y, cut], [-half, y, -cut], [-cut, y, -half], [cut, y, -half], [half, y, -cut]];
+  };
+  const low = ring(bottom, from), high = ring(top, to);
+  const none: Vec3 = [0, 0, 0];
+  low.forEach((a, i) => {
+    const n = (i + 1) % 8;
+    const angle = ((i + 0.5) * Math.PI) / 4;
+    b.face([low[n], a, high[i], high[n]], [none, none, none, none], [Math.cos(angle), 0, Math.sin(angle)]);
+  });
+  b.face([...high].reverse(), high.map(() => none), [0, 1, 0]);
+}
+
+// Four styles. Every district uses one of them. They fill the same box, so height and width keep
+// their meaning: lines of code, and how many files use it.
+
+/** A block with a small machine room on the roof. */
+function plainOffice(): BufferGeometry {
   return new ShapeBuilder()
     .box([-0.5, 0, -0.5], [0.5, 1, 0.5])
     .box([0.12, 1, -0.18], [0.12, 1, -0.18], [0, 0, 0], [0.5, 0.28, 0.42])
     .build();
 }
 
-/** Long files: the upper part steps back, like real towers, and carries a mast. */
-export function towerShape(): BufferGeometry {
+/** Two heights, with a roof terrace on the lower one. */
+function terraceOffice(): BufferGeometry {
+  return new ShapeBuilder()
+    .box([-0.5, 0, -0.5], [0.5, 0.7, 0.5])
+    .box([-0.5, 0.7, -0.5], [0.06, 1, 0.5])
+    .box([0.3, 0.7, 0.1], [0.3, 0.7, 0.1], [-0.16, 0, -0.16], [0.16, 0.2, 0.16])
+    .build();
+}
+
+/** A flat roof with a low wall around it, and two air conditioners. */
+function walledOffice(): BufferGeometry {
+  const b = new ShapeBuilder().box([-0.5, 0, -0.5], [0.5, 1, 0.5]);
+  parapet(b, 0.5, 1);
+  return b
+    .box([-0.2, 1, 0.16], [-0.2, 1, 0.16], [-0.17, 0, -0.13], [0.17, 0.2, 0.13])
+    .box([0.2, 1, -0.14], [0.2, 1, -0.14], [-0.17, 0, -0.13], [0.17, 0.2, 0.13])
+    .build();
+}
+
+/** Eight walls and a small round hall on top. */
+function eightSidedOffice(): BufferGeometry {
+  const b = new ShapeBuilder();
+  octagon(b, 0.5, 0.5, 0, 0.9);
+  octagon(b, 0.36, 0.36, 0.9, 1);
+  return b.build();
+}
+
+/** The upper part steps back twice, and carries a mast. */
+function steppedTower(): BufferGeometry {
   return new ShapeBuilder()
     .box([-0.5, 0, -0.5], [0.5, 0.34, 0.5])
     .box([-0.42, 0.34, -0.42], [0.42, 0.86, 0.42])
@@ -63,6 +117,35 @@ export function towerShape(): BufferGeometry {
     .box([0, 1, 0], [0, 1, 0], [-0.05, 0, -0.05], [0.05, 1.5, 0.05])
     .build();
 }
+
+/** Two slabs side by side, one a little taller. */
+function twinTower(): BufferGeometry {
+  return new ShapeBuilder()
+    .box([-0.5, 0, -0.5], [0.5, 0.12, 0.5])
+    .box([-0.46, 0.12, -0.46], [0.02, 1, 0.46])
+    .box([0.06, 0.12, -0.4], [0.46, 0.87, 0.4])
+    .box([-0.22, 1, 0], [-0.22, 1, 0], [-0.2, 0, -0.3], [0.2, 0.3, 0.3])
+    .build();
+}
+
+/** A straight tower with a crown: a wall that stands above the roof. */
+function crownedTower(): BufferGeometry {
+  const b = new ShapeBuilder().box([-0.5, 0, -0.5], [0.5, 0.08, 0.5]).box([-0.44, 0.08, -0.44], [0.44, 1, 0.44]);
+  parapet(b, 0.44, 1, 0.55, 0.12);
+  return b.box([0, 1, 0], [0, 1, 0], [-0.3, 0, -0.3], [0.3, 0.4, 0.3]).build();
+}
+
+/** Eight walls that lean in towards the top, like a lighthouse. */
+function taperedTower(): BufferGeometry {
+  const b = new ShapeBuilder();
+  octagon(b, 0.5, 0.42, 0, 0.8);
+  octagon(b, 0.34, 0.3, 0.8, 0.95);
+  octagon(b, 0.18, 0.14, 0.95, 1);
+  return b.box([0, 1, 0], [0, 1, 0], [-0.04, 0, -0.04], [0.04, 1.1, 0.04]).build();
+}
+
+export const OFFICE_SHAPES = [plainOffice, terraceOffice, walledOffice, eightSidedOffice];
+export const TOWER_SHAPES = [steppedTower, twinTower, crownedTower, taperedTower];
 
 /** Height of a pitched roof. The same on every house, however tall. */
 const ROOF = 0.75;

@@ -10,13 +10,14 @@ import { Explorer } from "./explorer.tsx";
 async function loadMap(url: string, signal: AbortSignal): Promise<RepoMap> {
   let res: Response;
   try {
-    res = await fetch("/api/analyze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url }), signal });
+    res = await fetch("/api/analyze", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/gzip" }, body: JSON.stringify({ url }), signal });
   } catch (err) {
     if (signal.aborted) throw err;
     throw new Error("Couldn't reach RepoAtlas. Check your internet connection and try again.");
   }
   // A crashed or timed-out server answers with a web page instead of JSON.
-  const data = await res.json().catch(() => null);
+  const zipped = res.headers.get("content-type") === "application/gzip";
+  const data = await (zipped ? new Response(res.body!.pipeThrough(new DecompressionStream("gzip"))) : res).json().catch(() => null);
   if (!res.ok || !data) throw new Error(data?.error ?? "That took too long or something broke on our side. Please try again.");
   return data;
 }
