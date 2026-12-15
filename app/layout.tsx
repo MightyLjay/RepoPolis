@@ -1,15 +1,28 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { Overpass, Overpass_Mono } from "next/font/google";
 import type { ReactNode } from "react";
 import "./globals.css";
 
+// Overpass is drawn after the lettering on US road signs, which is what the labels in the city are.
+// Next.js downloads the fonts while building and serves them itself, so visitors never contact Google.
+const overpass = Overpass({ subsets: ["latin"], variable: "--font-sign", display: "swap" });
+const overpassMono = Overpass_Mono({ subsets: ["latin"], variable: "--font-code", display: "swap" });
+
 export const metadata: Metadata = {
-  title: "RepoAtlas",
-  description: "Explore any codebase as a city.",
+  title: { default: "RepoAtlas", template: "%s | RepoAtlas" },
+  description: "Turn any codebase into a 3D city you can walk through, ask questions about and share.",
+};
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#d9eaea" },
+    { media: "(prefers-color-scheme: dark)", color: "#0a1a2a" },
+  ],
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className={`${overpass.variable} ${overpassMono.variable}`}>
       <body>{children}</body>
     </html>
   );

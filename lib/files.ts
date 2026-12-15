@@ -28,6 +28,7 @@ const SKIP_FILES = new Set([
 /** Files shown as small buildings. Only their names and sizes are used: they're never opened. */
 const MEDIA_EXT: Record<string, string> = {
   png: "image", jpg: "image", jpeg: "image", gif: "image", webp: "image", avif: "image", svg: "image", ico: "image", bmp: "image",
+  ai: "image", psd: "image", sketch: "image", fig: "image", xcf: "image", eps: "image", // design files
   mp4: "video", mov: "video", webm: "video",
   mp3: "audio", wav: "audio", ogg: "audio",
   woff: "font", woff2: "font", ttf: "font", otf: "font", eot: "font",
@@ -41,7 +42,7 @@ export function mediaKind(path: string): string | undefined {
 }
 
 const BINARY_EXT = new Set([
-  "tiff", "psd", "svgz", "avi", "pdf", "zip", "gz", "tgz", "rar", "7z", "jar", "war", "class",
+  "tiff", "svgz", "avi", "pdf", "zip", "gz", "tgz", "rar", "7z", "jar", "war", "class",
   "so", "dll", "dylib", "exe", "bin", "wasm", "pyc",
   "lockb", "sqlite", "db", "map", "min.js",
 ]);

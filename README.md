@@ -1,8 +1,8 @@
 # RepoAtlas
 
-Explore any codebase as a 3D city. This is **phase 1 (weeks 1–3)**: turning a GitHub repo, or any code folder on your computer, into the map data the city will be built from.
+Explore any codebase as a 3D city. Paste a GitHub link, or pick any code folder on your computer, and walk through it.
 
-- **Buildings** are files. Height = lines of code.
+- **Buildings** are files. Taller means more lines, wider means more files use it, and each row of windows is a function.
 - **Districts** are folders near the top of the repo. Big ones are split into their subfolders automatically.
 - **Roads** show which file uses which: imports, links between web pages, and pages showing images. Roads found by searching text instead of reading the code properly are marked as estimates.
 - **Images, fonts, video and audio** are small buildings. They're never opened, only listed.
@@ -17,6 +17,8 @@ npm run selftest        # maps a small sample repo in 9 languages and checks eve
 npm test                # unit tests
 npm run dev             # open http://localhost:3000, then paste a GitHub link or pick a folder
 ```
+
+Every repo has an address like GitHub's: `http://localhost:3000/pallets/flask`.
 
 From the terminal:
 
@@ -46,15 +48,26 @@ Each run saves `maps/<owner>-<repo>.json`.
 | `lib/folder.ts`, `lib/folder-worker.ts` | Read a picked folder and map it in a background thread in the browser |
 | `lib/resolve.ts` | Turns `"../utils"` or `app.models` into a real file in the repo, or an outside package name |
 | `lib/analyze.ts` | Builds the final map: files, districts, roads, stats |
+| `lib/symbols.ts`, `lib/names.ts` | List the functions inside each file, and connect files that use each other without an import |
 | `app/api/analyze/route.ts` | `POST /api/analyze` with `{ "url": "…" }` returns the map |
-| `app/page.tsx`, `app/results.tsx` | The page: a GitHub link or folder in, a 2D skyline preview of every district out |
-| `scripts/copy-wasm.ts` | Copies tree-sitter's files into `public/` for the browser. Runs by itself before `dev` and `build` |
+| `scripts/copy-wasm.ts`, `scripts/make-demo.ts` | Prepare tree-sitter's files and the start page's city. Run by themselves before `dev` and `build` |
 
-Tree-sitter is set up for JavaScript, TypeScript, Python, Go, Java, Rust, Ruby, C, C++, C#, HTML and CSS; if a grammar fails to load, that language falls back to regex. Kotlin, PHP, Swift, Dart, Vue, Svelte, SCSS and Less use regex for now, so their roads are marked estimated.
+The 3D city is split in two. The maths knows nothing about 3D libraries, so it can be tested without a browser:
+
+| File | Job |
+|---|---|
+| `lib/city/treemap.ts`, `lib/city/layout.ts` | Divide the ground into districts and plots (a squarified treemap) and size the buildings |
+| `lib/city/roads.ts` | Choose which roads to draw, and bend each one over the rooftops |
+| `lib/city/framing.ts`, `lib/city/picking.ts` | Work out where the camera should stand, and which building is under the mouse |
+| `components/city/geometry.ts`, `buildings.ts`, `ground.ts`, `road-mesh.ts`, `traffic.ts` | Draw it. All buildings of one shape are a single draw call, and their windows are painted by the graphics card |
+| `components/city/scene.tsx`, `camera.tsx`, `signs.tsx` | Put it together: light, time of day, camera and the signs above the districts |
+| `components/explorer.tsx` | The page around the city: search, panels, map key and list view |
+
+Tree-sitter reads JavaScript, TypeScript, Python, Go, Java, Kotlin, Scala, Rust, Ruby, PHP, C, C++, C#, HTML, CSS, Vue and Svelte. Swift, Dart, Astro, SCSS and Less use text search for now, so their roads are marked as estimates. If a grammar fails to load, that language falls back to text search too.
 
 ## The map data
 
-`lib/types.ts` defines the format. The 3D city (weeks 4–7) and the AI layer (weeks 8–10) both read it:
+`lib/types.ts` defines the format. The 3D city and the AI layer both read it:
 
 ```jsonc
 // example values

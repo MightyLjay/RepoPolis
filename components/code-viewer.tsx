@@ -1,0 +1,72 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import type { ProjectSource } from "../lib/source.ts";
+import { count, nameOfFile } from "../lib/words.ts";
+
+/** Longer files would make the page slow, and nobody reads that much here. */
+const MAX_LINES = 3000;
+
+interface Props {
+  source: ProjectSource;
+  path: string;
+  /** First and last line to point out, for one function. */
+  from?: number;
+  to?: number;
+  onClose: () => void;
+}
+
+export function CodeViewer({ source, path, from, to, onClose }: Props) {
+  const [lines, setLines] = useState<string[] | null>(null);
+  const [error, setError] = useState("");
+  const dialog = useRef<HTMLDialogElement>(null);
+  const marked = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+
+  useEffect(() => {
+    let current = true;
+    setLines(null);
+    setError("");
+    source.read(path).then(
+      (text) => current && setLines(text.replace(/\r\n?/g, "\n").split("\n")),
+      (err: Error) => current && setError(err.message),
+    );
+    return () => {
+      current = false; // a slower answer for the previous file must not replace this one
+    };
+  }, [source, path]);
+
+  useEffect(() => marked.current?.scrollIntoView({ block: "center" }), [lines]);
+
+  const hidden = lines ? Math.max(0, lines.length - MAX_LINES) : 0;
+  return (
+    <dialog ref={dialog} className="code" onClose={onClose} onClick={(e) => e.target === dialog.current && dialog.current.close()} aria-label={`Code of ${path}`}>
+      <header>
+        <h2>{nameOfFile(path)}</h2>
+        <span className="path">{path}</span>
+        <button type="button" onClick={() => dialog.current?.close()}>
+          Close
+        </button>
+      </header>
+      {error && <p className="error">{error}</p>}
+      {!lines && !error && <p className="muted">Getting the code…</p>}
+      {lines && (
+        <div className="code-lines" tabIndex={0}>
+          {lines.slice(0, MAX_LINES).map((line, i) => {
+            const isMarked = from !== undefined && i + 1 >= from && i + 1 <= (to ?? from);
+            return (
+              <div key={i} className={isMarked ? "code-line marked" : "code-line"} ref={i + 1 === from ? marked : undefined}>
+                <span className="line-number">{i + 1}</span>
+                <code>{line || " "}</code>
+              </div>
+            );
+          })}
+          {hidden > 0 && <p className="muted">{count(hidden, "more line")} not shown.</p>}
+        </div>
+      )}
+    </dialog>
+  );
+}

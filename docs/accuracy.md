@@ -28,7 +28,7 @@ Measured on 2026-12-16 with `npm run accuracy` on 13 public projects, at their n
 ## What to know before trusting the numbers
 
 - **"Found" doesn't mean "correct".** It only says the import led somewhere. To check correctness, about 10 random roads per project were compared with the line of code behind them, which turned up mistakes in Ruby, Go and C# that are now fixed and covered by tests.
-- **The missed ones are mostly not our mistakes.** In cJSON and fmt, none of the missed files exist in the repo: cJSON's tests name made-up headers such as `funky.h` on purpose, and fmt mentions files from an outside library.
+- **The missed ones are mostly not our mistakes.** In cJSON, 49 of the 51 missed files don't exist in the repo: its tests name made-up headers such as `funky.h` on purpose. The other two are Ruby scripts loaded relative to the folder the command runs in. In fmt, all 8 belong to an outside library. Dapper's 2 are in a website template, where `/` depends on where the site is published.
 - **Go, C# and parts of Java, Kotlin, PHP and Ruby have no import to follow.** Files in the same folder (or, in C# and Ruby, the same project) use each other's names directly. We connect them by matching those names, so these roads are always marked as estimated. When two files declare the same name, we draw no road instead of guessing.
 
 ## Known gaps

@@ -1,9 +1,19 @@
 "use client";
 
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { districtSigns } from "../lib/city/signs.ts";
+import type { CameraHandle } from "../components/city/camera.tsx";
+import { Mark } from "../components/explorer.tsx";
+import { useMedia } from "../components/use-media.ts";
+import { planCity } from "../lib/city/layout.ts";
+import { highways } from "../lib/city/roads.ts";
 import { mapFolder, readDropped, readFileList, readHandle, type PickedFolder } from "../lib/folder.ts";
+import { cityPath, rememberFolder } from "../lib/source.ts";
 import type { RepoMap } from "../lib/types.ts";
-import { Results } from "./results.tsx";
+
+const Scene = dynamic(() => import("../components/city/scene.tsx").then((m) => m.Scene), { ssr: false });
 
 const EXAMPLES = ["sindresorhus/ky", "pallets/flask", "gin-gonic/gin"];
 
@@ -11,54 +21,38 @@ const EXAMPLES = ["sindresorhus/ky", "pallets/flask", "gin-gonic/gin"];
 type FolderPicker = () => Promise<FileSystemDirectoryHandle>;
 const folderPicker = () => (window as unknown as { showDirectoryPicker?: FolderPicker }).showDirectoryPicker;
 
-async function mapGitHubRepo(url: string): Promise<RepoMap> {
-  let res: Response;
-  try {
-    res = await fetch("/api/analyze", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url }),
-    });
-  } catch {
-    throw new Error("Couldn't reach RepoAtlas. Check your internet connection and try again.");
-  }
-  // A crashed or timed-out server answers with a web page instead of JSON.
-  const data = await res.json().catch(() => null);
-  if (!res.ok || !data) throw new Error(data?.error ?? "That took too long or something broke on our side. Please try again.");
-  return data;
-}
-
 export default function Home() {
+  const router = useRouter();
   const [url, setUrl] = useState("");
-  const [busy, setBusy] = useState("");
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [map, setMap] = useState<RepoMap | null>(null);
   const [dragging, setDragging] = useState(false);
   const folderInput = useRef<HTMLInputElement>(null);
 
   // React has no prop for this one: it turns a file input into a folder input.
   useEffect(() => folderInput.current?.setAttribute("webkitdirectory", ""), []);
 
-  async function run(message: string, work: () => Promise<RepoMap>) {
-    setBusy(message);
-    setError("");
-    setMap(null);
+  function openRepo(link: string) {
+    if (!link.trim()) return setError("Paste a GitHub link first, or pick a folder.");
     try {
-      setMap(await work());
+      router.push(cityPath(link));
     } catch (err) {
       setError((err as Error).message);
-    } finally {
-      setBusy("");
     }
   }
 
-  function analyzeUrl(target: string) {
-    if (!target.trim()) return setError("Paste a GitHub repo link first, or pick a folder.");
-    run("Downloading the repo and reading every file…", () => mapGitHubRepo(target));
+  async function openFolder(read: () => Promise<PickedFolder>) {
+    setBusy(true);
+    setError("");
+    try {
+      const folder = await read();
+      rememberFolder(await mapFolder(folder), folder.files);
+      router.push("/folder");
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
   }
-
-  const analyzeFolder = (read: () => Promise<PickedFolder>) =>
-    run("Reading the folder on your computer…", async () => mapFolder(await read()));
 
   async function pickFolder() {
     const picker = folderPicker();
@@ -70,7 +64,7 @@ export default function Home() {
       if ((err as Error).name !== "AbortError") setError("Your browser wouldn't open that folder. Try dragging it onto the page.");
       return; // AbortError just means they closed the window
     }
-    analyzeFolder(() => readHandle(handle));
+    openFolder(() => readHandle(handle));
   }
 
   function onDrop(e: DragEvent) {
@@ -79,12 +73,12 @@ export default function Home() {
     if (busy) return;
     const entry = e.dataTransfer.items[0]?.webkitGetAsEntry();
     if (!entry?.isDirectory) return setError("Drop a whole folder, not a single file. If it's a zip, unzip it first.");
-    analyzeFolder(() => readDropped(entry as FileSystemDirectoryEntry));
+    openFolder(() => readDropped(entry as FileSystemDirectoryEntry));
   }
 
   return (
     <main
-      className={dragging ? "page dragging" : "page"}
+      className={dragging ? "start dragging" : "start"}
       onDragOver={(e) => {
         e.preventDefault();
         setDragging(true);
@@ -94,52 +88,46 @@ export default function Home() {
       }}
       onDrop={onDrop}
     >
-      <header className="hero">
-        <h1>RepoAtlas</h1>
-        <p>See how any code is laid out. Paste a GitHub link, or pick a folder from your computer.</p>
+      <DemoCity />
+      <div className="start-card">
+        <p className="brand"><Mark /> <span>RepoAtlas</span></p>
+        <h1>See any codebase as a city</h1>
+        <p className="start-lead">Every file is a building and every import is a road. Walk around, ask how something works, and watch the right windows light up.</p>
         <form
-          className="search"
+          className="start-form"
+          noValidate
           onSubmit={(e) => {
             e.preventDefault();
-            analyzeUrl(url);
+            openRepo(url);
           }}
         >
-          <input
-            value={url}
-            onChange={(e) => {
-              setUrl(e.target.value);
-              setError("");
-            }}
-            placeholder="https://github.com/owner/repo"
-            aria-label="GitHub repo link"
-          />
-          <button type="submit" disabled={!!busy}>
-            {busy ? "Reading…" : "Map it"}
-          </button>
-        </form>
-        <div className="examples">
-          Try:{" "}
-          {EXAMPLES.map((ex) => (
-            <button
-              key={ex}
-              type="button"
-              className="chip"
-              disabled={!!busy}
-              onClick={() => {
-                setUrl(ex);
-                analyzeUrl(ex);
+          <label htmlFor="repo">GitHub link</label>
+          <div>
+            <input
+              id="repo"
+              value={url}
+              onChange={(e) => {
+                setUrl(e.target.value);
+                setError("");
               }}
-            >
-              {ex}
-            </button>
+              placeholder="github.com/owner/repo"
+              autoComplete="off"
+              spellCheck={false}
+              aria-describedby={error ? "start-error" : undefined}
+              aria-invalid={!!error}
+            />
+            <button type="submit" className="primary" disabled={busy}>Build the city</button>
+          </div>
+        </form>
+        <p className="start-examples">
+          Or try{" "}
+          {EXAMPLES.map((example) => (
+            <button key={example} type="button" className="link" disabled={busy} onClick={() => openRepo(example)}>{example}</button>
           ))}
-        </div>
-
-        <div className="folder">
-          <button type="button" disabled={!!busy} onClick={pickFolder}>
-            Pick a folder
-          </button>
-          <span className="muted">or drag one onto this page. It&apos;s read in your browser and never uploaded.</span>
+        </p>
+        <div className="start-folder">
+          <button type="button" disabled={busy} onClick={pickFolder}>{busy ? "Reading the folder…" : "Pick a folder"}</button>
+          <p>Or drop one anywhere on this page. It&apos;s read in your browser and never uploaded.</p>
           <input
             ref={folderInput}
             type="file"
@@ -147,18 +135,35 @@ export default function Home() {
             onChange={(e) => {
               const picked = [...(e.target.files ?? [])];
               e.target.value = ""; // so picking the same folder again still counts as a change
-              if (picked.length) analyzeFolder(async () => readFileList(picked));
+              if (picked.length) openFolder(async () => readFileList(picked));
             }}
           />
         </div>
-
-        <div aria-live="polite">
-          {error && <p className="error">{error}</p>}
-          {busy && <p className="muted">{busy}</p>}
-        </div>
-      </header>
-
-      {map && <Results map={map} />}
+        <p id="start-error" className="error" role="alert">{error}</p>
+      </div>
+      <p className="start-caption">The city you&apos;re looking at is RepoAtlas&apos;s own code.</p>
     </main>
+  );
+}
+
+const NOTHING = new Set<number>();
+
+/** The app's own code as a slowly turning city. Decoration: the page works the same without it. */
+function DemoCity() {
+  const [map, setMap] = useState<RepoMap | null>(null);
+  const small = useMedia("(max-width: 820px)");
+  const reducedMotion = useMedia("(prefers-reduced-motion: reduce)");
+  const night = useMedia("(prefers-color-scheme: dark)");
+  const camera = useRef<CameraHandle>(null);
+  useEffect(() => {
+    if (!document.createElement("canvas").getContext("webgl2")) return;
+    fetch("/demo-map.json").then((res) => res.json()).then(setMap, () => {});
+  }, []);
+  const plan = useMemo(() => map && planCity(map), [map]);
+  const roads = useMemo(() => (map && plan ? highways(plan, map.edges, 12) : []), [map, plan]);
+  const signs = useMemo(() => (plan ? districtSigns(plan, {}) : []), [plan]);
+  if (!plan) return null;
+  return (
+    <Scene plan={plan} night={night} lit={NOTHING} selected={null} hovered={null} roads={roads} roadsKey="demo" signs={signs} covered={small ? 0 : -520} coveredBelow={small ? window.innerHeight * 0.5 : 0} reducedMotion={reducedMotion} showcase camera={camera} />
   );
 }

@@ -1,0 +1,84 @@
+"use client";
+
+import { useState, type RefObject } from "react";
+import { colorKey } from "../lib/city/colors.ts";
+import type { RepoMap } from "../lib/types.ts";
+import { count } from "../lib/words.ts";
+import type { CameraHandle } from "./city/camera.tsx";
+
+export type RoadLayer = "none" | "main" | "all";
+
+const LAYERS: [RoadLayer, string][] = [["none", "None"], ["main", "Between folders"], ["all", "Every road"]];
+
+interface Props {
+  map: RepoMap;
+  layer: RoadLayer;
+  onLayer: (layer: RoadLayer) => void;
+  camera: RefObject<CameraHandle | null>;
+}
+
+/** How to read the city, which roads to show, and buttons to move the camera without a mouse. */
+export function Legend({ map, layer, onLayer, camera }: Props) {
+  // Open at first, except on a phone, where it would cover the city.
+  const [open, setOpen] = useState(() => !window.matchMedia("(max-width: 820px)").matches);
+  const estimated = map.edges.filter((e) => e.estimated).length;
+  const types = new Set(map.edges.map((e) => e.type));
+  return (
+    <>
+      <section className={open ? "legend open" : "legend"} aria-label="How to read the city">
+        <button type="button" className="legend-title" aria-expanded={open} onClick={() => setOpen(!open)}>
+          How to read the city
+        </button>
+        {open && (
+          <div className="legend-body">
+            <dl>
+              <div><dt>Building</dt> <dd>one file. Taller means more lines, wider means more files use it.</dd></div>
+              <div><dt>Rows of windows</dt> <dd>the functions inside it.</dd></div>
+              <div><dt>Roof colour</dt> <dd>its language.</dd></div>
+            </dl>
+            <ul className="legend-languages">
+              {colorKey(Object.keys(map.stats.languages)).map(({ color, name }) => (
+                <li key={name}><span className="swatch" style={{ background: color }} aria-hidden />{name}</li>
+              ))}
+            </ul>
+            <fieldset className="layers">
+              <legend>Roads</legend>
+              <div className="choices">
+                {LAYERS.map(([value, text]) => (
+                  <label key={value} className={layer === value ? "on" : undefined}>
+                    <input type="radio" name="roads" value={value} checked={layer === value} onChange={() => onLayer(value)} />
+                    {text}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <ul className="road-key">
+              {types.has("import") && <li><span className="road-line road-import" aria-hidden />uses code from</li>}
+              {types.has("link") && <li><span className="road-line road-link" aria-hidden />links to a page</li>}
+              {types.has("media") && <li><span className="road-line road-media" aria-hidden />shows an image or font</li>}
+              {estimated > 0 && <li><span className="road-line estimated" aria-hidden />estimated, {count(estimated, "road")}</li>}
+            </ul>
+            {(map.stats.truncated || map.stats.parserNote) && (
+              <p className="muted small">{map.stats.parserNote} {map.stats.truncated && "This project is very big, so only part of it is mapped."}</p>
+            )}
+          </div>
+        )}
+      </section>
+      <div className="camera-buttons" role="group" aria-label="Camera">
+        <button type="button" onClick={() => camera.current?.zoom(1.5)} aria-label="Zoom in"><Icon d="M10 4v12M4 10h12" /></button>
+        <button type="button" onClick={() => camera.current?.zoom(1 / 1.5)} aria-label="Zoom out"><Icon d="M4 10h12" /></button>
+        <button type="button" onClick={() => camera.current?.turn(45)} aria-label="Turn left"><Icon d="M15.500 13a6 6 0 1 0-1.500 2.200M15.800 17v-4.200h-4.200" flip /></button>
+        <button type="button" onClick={() => camera.current?.turn(-45)} aria-label="Turn right"><Icon d="M15.500 13a6 6 0 1 0-1.500 2.200M15.800 17v-4.200h-4.200" /></button>
+        <button type="button" onClick={() => camera.current?.overview()} aria-label="Show the whole city"><Icon d="M4 8V4h4M16 8V4h-4M4 12v4h4M16 12v4h-4" /></button>
+      </div>
+    </>
+  );
+}
+
+function Icon({ d, flip }: { d: string; flip?: boolean }) {
+  return (
+    <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden style={flip ? { transform: "scaleX(-1)" } : undefined}>
+      <path d={d} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}

@@ -73,12 +73,15 @@ export function createParser(wasm: WasmSource): CodeParser {
   function startEngine() {
     enginePromise ??= (async () => {
       try {
-        const mod: any = await import("web-tree-sitter");
-        const Parser = mod.Parser ?? mod.default ?? mod;
+        // While starting, this package replaces what it exports with its inner engine, so importing it
+        // again gives something without a parser. A server can hold several copies of this file (one
+        // per API route), so the first one keeps the real parser where the others can find it.
+        const shared = globalThis as { treeSitter?: Promise<any> };
+        shared.treeSitter ??= import("web-tree-sitter").then((mod: any) => mod.Parser ?? mod.default ?? mod);
+        const Parser = await shared.treeSitter;
         await Parser.init({ locateFile: () => wasm.engine });
         // Read Language only after init(): version 0.22 creates it during init, so before that it's undefined.
-        const Language = mod.Language ?? Parser.Language;
-        return { Parser, Language, Query: mod.Query };
+        return { Parser, Language: Parser.Language, Query: Parser.Query };
       } catch (err) {
         engineFailed = true;
         console.warn("Tree-sitter couldn't start:", err);

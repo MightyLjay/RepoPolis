@@ -134,6 +134,7 @@ function looksBroken(url: string): boolean {
 }
 
 function countLines(text: string): number {
+  if (text.includes("\0")) return 0; // not text, whatever its name says
   if (!text) return 0;
   let n = 1;
   for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) === 10) n++;

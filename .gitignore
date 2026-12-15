@@ -3,6 +3,7 @@ node_modules/
 out/
 maps/
 public/tree-sitter/
+public/demo-map.json
 .env
 .env.local
 next-env.d.ts

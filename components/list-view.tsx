@@ -1,33 +1,17 @@
 "use client";
 
 import { useMemo, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { colorOf } from "../lib/city/colors.ts";
+import { plainFolderName } from "../lib/city/signs.ts";
 import { mediaKind } from "../lib/files.ts";
 import type { District, RepoFile, RepoMap } from "../lib/types.ts";
-
-// One colour per language, so the skyline already hints at what each district is made of.
-const LANGUAGE_COLORS: Record<string, string> = {
-  typescript: "#3178c6", tsx: "#5a9bd8", javascript: "#e8c547", python: "#4b8bbe", go: "#00add8",
-  java: "#e76f00", kotlin: "#a97bff", rust: "#dea584", ruby: "#cc342d", c: "#8a8f98", cpp: "#f34b7d",
-  c_sharp: "#68217a", php: "#777bb4", swift: "#f05138", dart: "#00b4ab", vue: "#41b883",
-  svelte: "#ff3e00", css: "#a86fd1", scss: "#c6538c", html: "#e34c26", markdown: "#9aa3ad",
-  image: "#e58fb1", video: "#d9663d", audio: "#57a773", font: "#b49a67",
-};
-const colorOf = (language: string) => LANGUAGE_COLORS[language] ?? "#c3c8cf";
-
-/** "1 file", "2 files", "1,200 files" */
-const count = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
-
-/** "840 bytes", "12 KB", "3.4 MB" */
-function fileSize(bytes: number): string {
-  if (bytes < 1000) return count(bytes, "byte");
-  if (bytes < 1_000_000) return `${Math.round(bytes / 1000)} KB`;
-  return `${(bytes / 1_000_000).toFixed(1)} MB`;
-}
+import { count, fileSize, nameOfFile } from "../lib/words.ts";
 
 /** More bars than this get too thin to see. */
 const MAX_BARS = 80;
 
-export function Results({ map }: { map: RepoMap }) {
+/** The whole map as text and simple bars, for anyone who can't use or doesn't want the 3D view. */
+export function ListView({ map, onGo }: { map: RepoMap; onGo: (path: string) => void }) {
   const byDistrict = useMemo(() => {
     const groups = new Map<string, RepoFile[]>();
     for (const f of map.files) {
@@ -97,7 +81,7 @@ export function Results({ map }: { map: RepoMap }) {
         <Stat label="Files (buildings)" value={s.files} detail={media ? `${media.toLocaleString()} are images or other media` : undefined} />
         <Stat label="Lines" value={s.lines} />
         <Stat label="Districts" value={map.districts.length} />
-        <Stat label="Roads" value={s.edges} detail={roadKinds.join(" · ")} />
+        <Stat label="Roads" value={s.edges} detail={roadKinds.join(", ")} />
       </div>
 
       {(roads.estimated > 0 || s.truncated || s.parserNote) && (
@@ -109,11 +93,11 @@ export function Results({ map }: { map: RepoMap }) {
         </p>
       )}
 
-      <h3>Skyline preview</h3>
+      <h3>Districts</h3>
       <p className="muted">Each bar is a file, and taller means more lines. Images and other media are the shortest bars. Point at or tap a bar to see which file it is.</p>
       <div className="districts">
         {map.districts.map((d) => (
-          <DistrictCard key={d.path} district={d} files={byDistrict.get(d.path) ?? []} maxLines={maxLines} />
+          <DistrictCard key={d.path} district={d} files={byDistrict.get(d.path) ?? []} maxLines={maxLines} onGo={onGo} />
         ))}
       </div>
 
@@ -125,7 +109,10 @@ export function Results({ map }: { map: RepoMap }) {
             <ol className="list">
               {busiest.map(([path, users]) => (
                 <li key={path}>
-                  <code>{path}</code> <span className="muted">used by {count(users, "file")}</span>
+                  <button type="button" className="link" onClick={() => onGo(path)}>
+                    <code>{path}</code>
+                  </button>{" "}
+                  <span className="muted">used by {count(users, "file")}</span>
                 </li>
               ))}
             </ol>
@@ -153,12 +140,16 @@ export function Results({ map }: { map: RepoMap }) {
   );
 }
 
-function DistrictCard({ district, files, maxLines }: { district: District; files: RepoFile[]; maxLines: number }) {
+/** More file links than this would make the page slow. The search box finds the rest. */
+const MAX_LINKS = 150;
+
+function DistrictCard({ district, files, maxLines, onGo }: { district: District; files: RepoFile[]; maxLines: number; onGo: (path: string) => void }) {
   const [picked, setPicked] = useState(-1);
   const bars = files.slice(0, MAX_BARS);
   const hidden = files.length - bars.length;
   const file = bars[picked];
-  const name = district.path === "(root)" ? "Top level" : district.path;
+  const path = district.path === "(root)" ? "top folder" : district.path;
+  const name = district.label || plainFolderName(district.path);
 
   // Pick the bar above the pointer, so thin bars are easy to hit with a finger.
   const pickAt = (e: PointerEvent<HTMLDivElement>) => {
@@ -175,9 +166,12 @@ function DistrictCard({ district, files, maxLines }: { district: District; files
   return (
     <div className="district">
       <div className="district-head">
-        <strong title={name}>{name}</strong>
+        <div>
+          <strong>{name}</strong>
+          <code title={path}>{path}</code>
+        </div>
         <span className="muted">
-          {count(district.files, "file")} · {count(district.lines, "line")}
+          {count(district.files, "file")}, {count(district.lines, "line")}
         </span>
       </div>
       <div
@@ -206,14 +200,23 @@ function DistrictCard({ district, files, maxLines }: { district: District; files
           <>
             <code>{file.path}</code>
             <span className="muted">
-              {mediaKind(file.path) ? fileSize(file.bytes) : count(file.lines, "line")} · used by {count(file.importedBy, "file")}
-              {file.parsedBy === "regex" && " · its roads are estimates"}
+              {mediaKind(file.path) ? fileSize(file.bytes) : count(file.lines, "line")}, used by {count(file.importedBy, "file")}
+              {file.parsedBy === "regex" && ". Its roads are estimates."}
             </span>
           </>
         ) : (
           <span className="muted">{hidden > 0 ? `Showing the ${MAX_BARS} biggest. ${count(hidden, "smaller file")} not shown.` : ""}</span>
         )}
       </div>
+      <details>
+        <summary>Open a file</summary>
+        <ul>
+          {files.slice(0, MAX_LINKS).map((f) => (
+            <li key={f.path}><button type="button" className="link" onClick={() => onGo(f.path)} title={f.path}>{nameOfFile(f.path)}</button></li>
+          ))}
+        </ul>
+        {files.length > MAX_LINKS && <p className="muted small">The {MAX_LINKS} biggest. Use the search box for the others.</p>}
+      </details>
     </div>
   );
 }

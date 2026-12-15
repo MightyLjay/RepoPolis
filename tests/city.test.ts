@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { frame } from "../lib/city/framing.ts";
+import { planCity, type CityPlan } from "../lib/city/layout.ts";
+import { allRoads, arch, highways, roadsOfBuilding } from "../lib/city/roads.ts";
+import { treemap, type Rect } from "../lib/city/treemap.ts";
+import { mapOf } from "./helpers.ts";
+
+const areaOf = (r: Rect) => r.w * r.d;
+const overlap = (a: Rect, b: Rect) =>
+  Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 1e-6 && Math.min(a.z + a.d, b.z + b.d) - Math.max(a.z, b.z) > 1e-6;
+
+function noneOverlap(rects: Rect[]) {
+  for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) assert.ok(!overlap(rects[i], rects[j]), `${i} and ${j} overlap`);
+}
+
+test("the treemap gives each weight its share, without overlaps or long thin shapes", () => {
+  const weights = [60, 1, 22, 9, 3, 3, 1, 1, 40, 12];
+  const area = { x: -5, z: -3, w: 10, d: 6 };
+  const rects = treemap(weights, area);
+  const total = weights.reduce((a, b) => a + b, 0);
+  rects.forEach((r, i) => assert.ok(Math.abs(areaOf(r) - (60 * weights[i]) / total) < 1e-6));
+  noneOverlap(rects);
+  for (const r of rects) assert.ok(Math.max(r.w / r.d, r.d / r.w) < 4);
+});
+
+async function sampleCity(): Promise<CityPlan> {
+  const project: Record<string, string> = { "README.md": "# Hi", "package.json": "{}", "public/logo.png": "" };
+  for (const folder of ["src/api", "src/ui", "tests", "docs"]) {
+    for (let i = 0; i < 25; i++) project[`${folder}/file${i}.ts`] = `import "../api/file0";\n${"export const a = 1;\n".repeat(i * 12)}export function f() {}\nexport function g() {}`;
+  }
+  return planCity(await mapOf(project));
+}
+
+test("every file gets a building on its own district's pavement, and none overlap", async () => {
+  const plan = await sampleCity();
+  assert.equal(plan.buildings.length, 103);
+  const footprint = (b: (typeof plan.buildings)[number]) => ({ x: b.x - b.w / 2, z: b.z - b.d / 2, w: b.w, d: b.d });
+  noneOverlap(plan.buildings.map(footprint));
+  noneOverlap(plan.districts.map((d) => d.rect));
+  for (const b of plan.buildings) {
+    const { rect } = plan.districts[b.district];
+    const f = footprint(b);
+    assert.ok(f.x >= rect.x && f.z >= rect.z && f.x + f.w <= rect.x + rect.w && f.z + f.d <= rect.z + rect.d, b.file.path);
+    assert.ok(b.w >= 0.5 && b.d >= 0.5);
+  }
+});
+
+test("more lines make a taller building, and more users a wider one", async () => {
+  const plan = await sampleCity();
+  const at = (path: string) => plan.buildings[plan.byPath.get(path)!];
+  assert.ok(at("docs/file24.ts").h > at("docs/file3.ts").h);
+  const used = at("src/api/file0.ts"), unused = at("src/api/file1.ts");
+  assert.ok(used.file.importedBy > 20 && used.w * used.d > unused.w * unused.d);
+  assert.equal(at("public/logo.png").kind, "kiosk");
+  assert.equal(at("README.md").kind, "house");
+  assert.equal(at("docs/file24.ts").rows, 2); // f and g
+});
+
+test("highways bundle the roads between two districts", async () => {
+  const map = await mapOf({ "a/x.ts": `import "../b/one"; import "../b/two"`, "a/y.ts": `import "../b/one"`, "b/one.ts": "", "b/two.ts": `import "./one"` });
+  const plan = planCity(map);
+  const roads = highways(plan, map.edges);
+  assert.deepEqual(roads.map((r) => r.count), [3]); // the road inside b isn't a highway
+  assert.equal(roadsOfBuilding(plan, map.edges, "b/one.ts").length, 3);
+  assert.equal(allRoads(plan, map.edges).length, 4);
+});
+
+test("an arch starts and ends on the roofs and clears both buildings", () => {
+  const points = arch({ from: { x: 0, y: 5, z: 0 }, to: { x: 10, y: 2, z: 4 }, type: "import", estimated: false, count: 1 }, 16);
+  assert.deepEqual(points[0], { x: 0, y: 5, z: 0 });
+  assert.ok(Math.abs(points[16].x - 10) < 1e-9 && Math.abs(points[16].y - 2) < 1e-9);
+  assert.ok(Math.max(...points.map((p) => p.y)) > 6);
+});
+
+test("an empty folder or a single file still makes a city", async () => {
+  assert.equal(planCity(await mapOf({})).buildings.length, 0);
+  const one = planCity(await mapOf({ "a.ts": "export {}" }));
+  assert.ok(one.radius > 0 && one.buildings[0].w > 0.5);
+});
+
+test("the camera stands exactly far enough back to show every point", () => {
+  const points = [{ x: -20, y: 0, z: -9 }, { x: 14, y: 0, z: 11 }, { x: -18, y: 30, z: 4 }, { x: 9, y: 3, z: -12 }];
+  for (const turn of [0, 0.62, 2.5, -2]) {
+    const tilt = 0.9, tanX = 0.5, tanY = 0.3;
+    const { target, distance } = frame(points, turn, tilt, tanX, tanY);
+    const back = { x: Math.sin(turn) * Math.sin(tilt), y: Math.cos(tilt), z: Math.cos(turn) * Math.sin(tilt) };
+    const edges = points.map((p) => {
+      const q = { x: p.x - target.x, y: p.y - target.y, z: p.z - target.z };
+      const away = distance - (q.x * back.x + q.y * back.y + q.z * back.z);
+      const across = q.x * Math.cos(turn) - q.z * Math.sin(turn);
+      const up = -q.x * Math.sin(turn) * Math.cos(tilt) + q.y * Math.sin(tilt) - q.z * Math.cos(turn) * Math.cos(tilt);
+      return Math.max(Math.abs(across) / (away * tanX), Math.abs(up) / (away * tanY)); // 1 = on the edge of the screen
+    });
+    assert.ok(Math.max(...edges) <= 1 + 1e-9, `turn ${turn}: ${Math.max(...edges)}`);
+    assert.ok(Math.max(...edges) > 0.98, "no needless empty space");
+  }
+});
