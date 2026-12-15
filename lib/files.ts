@@ -8,6 +8,8 @@ export const LIMITS = {
   maxFiles: 5_000,
   /** Biggest download accepted, compressed. */
   maxArchiveBytes: 150_000_000,
+  /** Biggest repo accepted once unpacked. A tiny archive can be built to unpack into many gigabytes. */
+  maxUnpackedBytes: 600_000_000,
 };
 
 const SKIP_FOLDERS = new Set([

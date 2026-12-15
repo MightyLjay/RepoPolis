@@ -9,6 +9,7 @@
     "start": "next start",
     "analyze": "tsx scripts/analyze.ts",
     "selftest": "tsx scripts/selftest.ts",
+    "test": "tsx --test \"tests/*.test.ts\"",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

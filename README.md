@@ -13,6 +13,7 @@ You need Node.js 20 or newer.
 ```bash
 npm install
 npm run selftest        # maps a small sample repo in 9 languages and checks every road
+npm test                # unit tests
 npm run dev             # open http://localhost:3000 and paste a GitHub link
 ```
 
@@ -26,7 +27,7 @@ npm run analyze -- --dir ../any-folder-on-your-computer
 
 Each run saves `maps/<owner>-<repo>.json`.
 
-**Optional:** without a token, GitHub allows about 60 downloads an hour. Copy `.env.example` to `.env.local` and add a `GITHUB_TOKEN` to raise that.
+**Optional:** downloads work without a GitHub token. If GitHub ever starts limiting them, copy `.env.example` to `.env.local` and add a `GITHUB_TOKEN`.
 
 ## How it works
 
