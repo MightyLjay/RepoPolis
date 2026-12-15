@@ -70,7 +70,7 @@ export function highlightsTour(map: RepoMap): Answer {
     if (file && !stops.some((s) => s.path === file.path)) stops.push({ path: file.path, title, caption });
   };
 
-  const readme = map.files.filter((f) => /^readme/i.test(nameOfFile(f.path))).sort((a, b) => depth(a) - depth(b))[0];
+  const readme = map.files.filter((f) => /^readme/i.test(nameOfFile(f.path))).sort((a, b) => depth(a) - depth(b) || a.path.length - b.path.length)[0]; // "readme.md" before "readme_zh-CN.md"
   add(readme, "The welcome sign", "The readme. It says what the project is for and how to run it, so start here.");
 
   const starts = code.filter((f) => FIRST_NAMES.test(nameOfFile(f.path).replace(/\.[^.]+$/, ""))).sort((a, b) => (leaving.get(b.path) ?? 0) / depth(b) - (leaving.get(a.path) ?? 0) / depth(a));
@@ -103,8 +103,10 @@ const QUESTIONS = [
 
 /** Example questions this project can actually answer, judged by the names in it. */
 export function suggestQuestions(map: RepoMap, most = 3): string[] {
-  return QUESTIONS.map((question) => ({ question, score: relevantFiles(map, question, 1)[0]?.score ?? 0 }))
-    .filter((q) => q.score > 4)
+  return QUESTIONS.map((question) => ({ question, best: relevantFiles(map, question, 1)[0] }))
+    // Only when real code matches. GitHub's "pull request" template doesn't say how requests work.
+    .filter((q) => q.best?.score > 4 && q.best.file.parsedBy !== "none")
+    .map(({ question, best }) => ({ question, score: best.score }))
     .sort((a, b) => b.score - a.score)
     .slice(0, most)
     .map((q) => q.question);

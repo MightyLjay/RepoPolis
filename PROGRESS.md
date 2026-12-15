@@ -4,7 +4,8 @@ What we're doing, what's finished, and what to improve. Tick a box when the work
 
 ## Doing now
 
-- [ ] Phase 4: tour links, README badge and preview image
+- [ ] Extra time: make the 3D city look better
+- [ ] Test everything in a production build
 
 ## Questions for you
 
@@ -12,12 +13,24 @@ Saved up while you were away. Nothing waits on them, but some features only come
 
 1. **AI key:** can you make a free Gemini key at https://aistudio.google.com/apikey and put it in `.env.local`? Everything was tested with a pretend Gemini, never the real one, so the prompts still need a check with real answers.
 2. **Supabase:** can you make a free project, run `supabase/schema.sql` in it, and put its two settings in `.env.local`? It keeps results for good and makes tour links short. The code is tested with a pretend Supabase only.
-3. **Vercel:** can you connect the GitHub repo to a free Vercel project? I can't make accounts or handle your keys.
+3. **Vercel:** can you connect the GitHub repo to a free Vercel project? I can't make accounts or handle your keys. All three are explained in [docs/deploy.md](docs/deploy.md).
 4. **Name:** the GitHub repo is RepoPolis and the app says RepoAtlas. Which one stays?
 5. **Explain button:** a file is explained when you press "Explain in plain English", not on every click, to save the free limit. Keep it that way?
 6. **Look:** green highway signs, the island, the Overpass typeface. Do you like the direction?
 7. **Next.js 16:** it fixes 2 security warnings, but it's a big update. Shall we do it?
 8. **Dev log:** what did you change or rewrite yourself? I never guess that part. Is "Built (with AI help)" fine in a public file?
+
+## Finished: phase 4, sharing
+
+- [x] Tour links: repo, commit and tour, so a link still fits after the code changes
+- [x] With Supabase a link is short. Without it the whole tour is packed into the link, and the page says its text could have been edited
+- [x] README badge, "Explore this repo as a city"
+- [x] A picture of every city at night, which chat apps and social sites show next to a link
+- [x] A Share window with the picture, links and badge
+- [x] Tried on 9 more projects, from 23 to 5,082 files. Fixed what that showed: odd readmes, poor example questions, and huge repos being downloaded completely before they were refused
+- [x] A guide for putting it online ([docs/deploy.md](docs/deploy.md))
+- [ ] Put it online (questions 1 to 3)
+- [ ] Collect feedback from real users
 
 ## Finished: phase 3, names, explanations, questions and tours
 
@@ -86,6 +99,6 @@ Saved up while you were away. Nothing waits on them, but some features only come
 - [ ] Read Swift, Dart and Astro with tree-sitter (the Swift grammar crashes Node, Dart's is too new)
 - [ ] Kotlin projects for several platforms: pick the right version of a file
 
-## Later phases
+## Later
 
-- [ ] **Phase 4, sharing and launch (weeks 11–12):** tour links, README badge, feedback from real users
+- [ ] Sign in with GitHub, for private repos

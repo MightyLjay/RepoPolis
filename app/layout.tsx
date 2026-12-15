@@ -11,6 +11,11 @@ const overpassMono = Overpass_Mono({ subsets: ["latin"], variable: "--font-code"
 export const metadata: Metadata = {
   title: { default: "RepoAtlas", template: "%s | RepoAtlas" },
   description: "Turn any codebase into a 3D city you can walk through, ask questions about and share.",
+  // Other sites need the full address of our pictures. Vercel tells us what it is.
+  metadataBase: new URL(process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000"),
+  // The start page shows the city of this project itself.
+  openGraph: { siteName: "RepoAtlas", type: "website", images: [{ url: "/picture/MightyLjay/RepoPolis", width: 1200, height: 630, alt: "A codebase drawn as a city at night" }] },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = {

@@ -20,7 +20,11 @@ export interface Answer {
   diagram: Diagram | null;
   /** "search" means no AI was used, only names and roads from the map. */
   by: "ai" | "search";
+  /** The number under which our server saved it, for short links. */
+  id?: string;
 }
+
+export const ANSWER_ID = /^\d{1,4}-[0-9a-f]{24}$/;
 
 export const LIMITS = { question: 300, text: 1500, title: 60, caption: 420, stops: 8, boxes: 10, arrows: 14, label: 60 };
 
@@ -40,7 +44,10 @@ export function checkAnswer(raw: unknown, onMap: (path: string) => boolean): Ans
     return [{ path, title, caption: clip((s as Stop).caption, LIMITS.caption) }];
   }).slice(0, LIMITS.stops);
   if (!text && !stops.length) return null;
-  return { question: clip(raw.question, LIMITS.question), text, stops, diagram: checkDiagram(raw.diagram, onMap), by: raw.by === "search" ? "search" : "ai" };
+  return {
+    question: clip(raw.question, LIMITS.question), text, stops, diagram: checkDiagram(raw.diagram, onMap), by: raw.by === "search" ? "search" : "ai",
+    ...(typeof raw.id === "string" && ANSWER_ID.test(raw.id) ? { id: raw.id } : {}),
+  };
 }
 
 function checkDiagram(raw: unknown, onMap: (path: string) => boolean): Diagram | null {

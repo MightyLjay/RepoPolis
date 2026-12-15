@@ -10,6 +10,7 @@ import type { Pick } from "../lib/city/picking.ts";
 import { allRoads, highways, roadsBetween, roadsOfBuilding, tourRoute } from "../lib/city/roads.ts";
 import type { SearchHit } from "../lib/search.ts";
 import type { ProjectSource } from "../lib/source.ts";
+import type { SharedTour } from "../lib/share.ts";
 import type { RepoMap } from "../lib/types.ts";
 import { count, nameOfFile } from "../lib/words.ts";
 import type { CameraHandle } from "./city/camera.tsx";
@@ -22,6 +23,7 @@ import { SearchBox } from "./search-box.tsx";
 import { AnswerPanel, WaitingPanel } from "./answer-panel.tsx";
 import { ExplanationView } from "./explanation.tsx";
 import { Permission } from "./permission.tsx";
+import { ShareTour, ShareWindow } from "./share.tsx";
 import { TourBar } from "./tour-bar.tsx";
 import { useGuide } from "./use-guide.ts";
 import { useMedia } from "./use-media.ts";
@@ -32,7 +34,14 @@ const Scene = dynamic(() => import("./city/scene.tsx").then((m) => m.Scene), { s
 
 type Place = { kind: "building" | "district"; index: number; byClick: boolean } | null;
 
-export function Explorer({ map, source }: { map: RepoMap; source: ProjectSource }) {
+interface Props {
+  map: RepoMap;
+  source: ProjectSource;
+  /** The tour from a shared link. */
+  shared?: SharedTour | null;
+}
+
+export function Explorer({ map, source, shared = null }: Props) {
   const plan = useMemo(() => planCity(map), [map]);
   const small = useMedia("(max-width: 820px)");
   const reducedMotion = useMedia("(prefers-reduced-motion: reduce)");
@@ -154,6 +163,13 @@ export function Explorer({ map, source }: { map: RepoMap; source: ProjectSource 
     fly((c) => c.showBuildings([...litSet]));
   };
 
+  // A shared link opens with its tour.
+  const [notice, setNotice] = useState(shared && !shared.answer ? shared.note : "");
+  useEffect(() => {
+    if (shared?.answer) guide.show(shared.answer, shared.note);
+  }, [shared]);
+  const [sharing, setSharing] = useState(false);
+
   const onSearch = (hit: SearchHit) => {
     if (hit.kind === "folder") goToFolder(hit.path);
     else goToFile(hit.path);
@@ -191,6 +207,7 @@ export function Explorer({ map, source }: { map: RepoMap; source: ProjectSource 
         </h1>
         <SearchBox map={map} onGo={onSearch} onAsk={guide.ask} onTour={guide.firstTour} />
         <div className="top-actions">
+          {source.kind === "github" && <button type="button" onClick={() => setSharing(true)}>Share</button>}
           <button type="button" onClick={() => setNightChoice(!night)}>{night ? "Day" : "Night"}</button>
           <button type="button" onClick={() => setView(showList ? "city" : "list")} disabled={has3D === false}>{showList ? "City" : "List"}</button>
         </div>
@@ -255,11 +272,19 @@ export function Explorer({ map, source }: { map: RepoMap; source: ProjectSource 
               onGo={goToFile}
               onClose={guide.close}
               onUseAi={guide.declined ? guide.askWithAi : undefined}
+              actions={source.kind === "github" && map.repo.commit ? <ShareTour map={map} answer={answer} /> : undefined}
             />
           )}
           {touring && !place && <TourBar stops={answer.stops} current={stop} onStop={goToStop} onFinish={finishTour} onOpenFile={goToFile} />}
         </main>
       )}
+      {notice && (
+        <div className="notice" role="status">
+          <p>{notice}</p>
+          <button type="button" onClick={() => setNotice("")}>OK</button>
+        </div>
+      )}
+      {sharing && <ShareWindow map={map} onClose={() => setSharing(false)} />}
       {guide.permission && <Permission folder={map.repo.name} onChoice={guide.permission} />}
       {code && <CodeViewer source={source} {...code} onClose={() => setCode(null)} />}
     </div>

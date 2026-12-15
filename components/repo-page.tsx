@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { openSharedTour, type SharedTour } from "../lib/share.ts";
 import { gitHubSource } from "../lib/source.ts";
 import type { RepoMap } from "../lib/types.ts";
 import { Explorer } from "./explorer.tsx";
@@ -20,8 +21,16 @@ async function loadMap(url: string, signal: AbortSignal): Promise<RepoMap> {
   return data;
 }
 
-export function RepoPage({ owner, name, branch }: { owner: string; name: string; branch: string }) {
-  const [map, setMap] = useState<RepoMap | null>(null);
+interface Props {
+  owner: string;
+  name: string;
+  branch: string;
+  /** The number of a saved tour, from a shared link. */
+  tour: string;
+}
+
+export function RepoPage({ owner, name, branch, tour }: Props) {
+  const [opened, setOpened] = useState<{ map: RepoMap; shared: SharedTour | null } | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const title = `${owner}/${name}`;
@@ -29,14 +38,18 @@ export function RepoPage({ owner, name, branch }: { owner: string; name: string;
   useEffect(() => {
     const stop = new AbortController();
     setError("");
-    loadMap(`https://github.com/${title}${branch ? `/tree/${branch}` : ""}`, stop.signal).then(setMap, (err: Error) => {
+    (async () => {
+      const map = await loadMap(`https://github.com/${title}${branch ? `/tree/${branch}` : ""}`, stop.signal);
+      const shared = await openSharedTour(map, tour, window.location.hash);
+      if (!stop.signal.aborted) setOpened({ map, shared });
+    })().catch((err: Error) => {
       if (!stop.signal.aborted) setError(err.message);
     });
     return () => stop.abort();
-  }, [title, branch, attempt]);
+  }, [title, branch, tour, attempt]);
 
-  const source = useMemo(() => map && gitHubSource(map.repo), [map]);
-  if (map && source) return <Explorer map={map} source={source} />;
+  const source = useMemo(() => opened && gitHubSource(opened.map.repo), [opened]);
+  if (opened && source) return <Explorer map={opened.map} source={source} shared={opened.shared} />;
   return (
     <main className="waiting">
       <div className="road-sign" role="status">

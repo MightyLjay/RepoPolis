@@ -9,6 +9,8 @@ Explore any codebase as a 3D city. Paste a GitHub link, or pick any code folder 
 
 **Ask it something.** Type "How does logging in work?" and night falls over the city. Only the buildings that matter stay lit, a diagram shows how they work together, and a guided tour flies you from one to the next with a caption at each stop. Any file can be explained in plain English, with a comparison from everyday life.
 
+**Share it.** Every answer has a link that opens the same tour on the same version of the code. Links to a city show a picture of it in chat apps, and there's a badge for your README.
+
 ## Run it
 
 You need Node.js 20 or newer.
@@ -83,6 +85,15 @@ Questions, explanations and tours:
 | `lib/server/` | Remembers results, limits how often one visitor can ask, and runs the AI routes |
 | `components/use-guide.ts` | Ties it together on the page: asking permission, asking the AI, and falling back to search |
 
+Sharing:
+
+| File | Job |
+|---|---|
+| `lib/share.ts` | Makes and opens tour links. A saved answer gets a short link. Otherwise the tour is packed into the link itself |
+| `app/api/tour/route.ts` | Returns a saved answer. It can't save anything, so nobody can publish their own text as ours |
+| `lib/badge.ts`, `app/badge` | The README badge, `/badge/owner/repo.svg` |
+| `lib/city/postcard.ts`, `app/picture` | The picture of a city, `/picture/owner/repo`. It's drawn without a graphics card, because servers don't have one |
+
 Tree-sitter reads JavaScript, TypeScript, Python, Go, Java, Kotlin, Scala, Rust, Ruby, PHP, C, C++, C#, HTML, CSS, Vue and Svelte. Swift, Dart, Astro, SCSS and Less use text search for now, so their roads are marked as estimates. If a grammar fails to load, that language falls back to text search too.
 
 ## The map data
@@ -101,6 +112,10 @@ Tree-sitter reads JavaScript, TypeScript, Python, Go, Java, Kotlin, Scala, Rust,
 ```
 
 `label` stays empty: AI names are made after the map and kept apart from it. Use `commit` as the cache key: the same commit always gives the same map.
+
+## Put it online
+
+[docs/deploy.md](docs/deploy.md) explains it step by step, with free plans only.
 
 ## Progress
 

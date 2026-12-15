@@ -7,7 +7,8 @@ import { z } from "zod";
 import type { ReadFile } from "../ai/context.ts";
 import { aiModel } from "../ai/model.ts";
 import type { RepoMap } from "../types.ts";
-import { cached } from "./cache.ts";
+import { ANSWER_ID, type Answer } from "../tour.ts";
+import { cached, hasStore, load } from "./cache.ts";
 import { tooMany } from "./limit.ts";
 import { getMap, readRepoFile } from "./maps.ts";
 
@@ -15,11 +16,22 @@ const MAX_BODY = 400_000;
 // Raise this when the prompts change, so old answers aren't used.
 const VERSION = 1;
 
-const repoShape = z.object({
+export const repoShape = z.object({
   owner: z.string().regex(/^[\w-]{1,60}$/),
   name: z.string().regex(/^(?!\.+$)[\w.-]{1,120}$/),
   commit: z.string().regex(/^[0-9a-f]{40}$/),
 });
+
+type Repo = z.infer<typeof repoShape>;
+
+/** Where a result is kept. The id says what was asked, and with which version of our prompts. */
+const keyOf = (task: string, { owner, name, commit }: Repo, id: string) => {
+  const [version, asked] = id.split("-");
+  return `${task}:${version}:${owner}/${name}@${commit}:${asked}`.toLowerCase();
+};
+
+/** An answer saved for good, for opening a shared link. Undefined when it isn't there. */
+export const savedAnswer = async (repo: Repo, id: string) => (ANSWER_ID.test(id) ? ((await load(keyOf("ask", repo, id))) as Answer | undefined) : undefined);
 
 interface Task<Input, Context, Result> {
   name: string;
@@ -56,12 +68,13 @@ export async function runTask<Input, Context, Result>(request: Request, task: Ta
       const repo = repoShape.safeParse(body.repo);
       if (!repo.success) return fail(400, "That repo isn't valid.");
       const { owner, name, commit } = repo.data;
-      const asked = createHash("sha256").update(JSON.stringify(input.data)).digest("hex").slice(0, 24);
-      const result = await cached(`${task.name}:${VERSION}:${owner}/${name}@${commit}:${asked}`.toLowerCase(), async () => {
+      const id = `${VERSION}-${createHash("sha256").update(JSON.stringify(input.data)).digest("hex").slice(0, 24)}`;
+      const result = await cached(keyOf(task.name, repo.data, id), async () => {
         const map = await getMap({ owner, name, ref: commit });
         return task.run(model, await task.gather(map, input.data, (path) => readRepoFile(map, path)), input.data);
       });
-      return NextResponse.json(result);
+      // With the id, the page can make a short link to this answer.
+      return NextResponse.json(hasStore() ? { ...result, id } : result);
     }
     const context = task.context.safeParse(body.context);
     if (!context.success) return fail(400, "The parts of the folder didn't arrive properly.");

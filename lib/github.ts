@@ -25,6 +25,19 @@ function download({ owner, name }: RepoRef, ref: string, token?: string): Promis
   return fetch(url, { headers, redirect: "follow" });
 }
 
+/** GitHub doesn't say how big a download will be, so count while it arrives and stop at the limit. */
+async function readUpTo(res: Response, most: number): Promise<Buffer> {
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  // Leaving this loop early also stops the download.
+  for await (const part of res.body as unknown as AsyncIterable<Uint8Array>) {
+    size += part.length;
+    if (size > most) throw new Error("This repo is too big for RepoAtlas right now.");
+    parts.push(part);
+  }
+  return Buffer.concat(parts);
+}
+
 export async function fetchGitHubRepo(repo: RepoRef, token = process.env.GITHUB_TOKEN): Promise<FetchedRepo> {
   let res!: Response;
   let ref = "";
@@ -36,10 +49,7 @@ export async function fetchGitHubRepo(repo: RepoRef, token = process.env.GITHUB_
   if (res.status === 403 || res.status === 429) throw new Error("GitHub is limiting downloads right now. Wait a few minutes, then try again.");
   if (!res.ok) throw new Error(`GitHub answered ${res.status} ${res.statusText}.`);
 
-  const size = Number(res.headers.get("content-length") || 0);
-  if (size > LIMITS.maxArchiveBytes) throw new Error("This repo is too big for RepoAtlas right now.");
-  const gz = Buffer.from(await res.arrayBuffer());
-  if (gz.length > LIMITS.maxArchiveBytes) throw new Error("This repo is too big for RepoAtlas right now.");
+  const gz = await readUpTo(res, LIMITS.maxArchiveBytes);
 
   const { entries, comment } = readTarGz(gz, {
     stripFirstFolder: true,

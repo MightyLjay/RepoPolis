@@ -27,7 +27,7 @@ export interface Guide {
   declined: boolean;
   ask: (question: string) => Promise<void>;
   firstTour: () => void;
-  show: (answer: Answer) => void;
+  show: (answer: Answer, note?: string) => void;
   explain: (path: string) => Promise<void>;
   /** Opens the permission window again and, after a yes, answers the same question with AI. */
   askWithAi: () => void;
@@ -116,7 +116,7 @@ export function useGuide(map: RepoMap, source: ProjectSource): Guide {
     declined: ai && allowed === false,
     ask: (question) => ask(question),
     firstTour: () => void ask(FIRST_QUESTION, () => highlightsTour(map)),
-    show: (ready) => { turn.current++; setAsking(null); setNote(""); setAnswer(ready); },
+    show: (ready, why = "") => { turn.current++; setAsking(null); setNote(why); setAnswer(ready); },
     explain,
     askWithAi: () => void (answer && ask(answer.question, () => answer, true)),
     close: () => { turn.current++; setAsking(null); setAnswer(null); setNote(""); },
