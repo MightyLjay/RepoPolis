@@ -116,7 +116,7 @@ function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex) {
   }
 
   const narrowed = new Set<string>();
-  for (const { to, folder } of names.filesUsedBy(file, folders)) {
+  for (const { to, folder } of names.filesUsedBy(file, folders, external)) {
     addRoad(to, "file", false, true);
     if (folder !== undefined) narrowed.add(folder);
   }

@@ -27,7 +27,7 @@ export class NameIndex {
       const names = this.scope(language, scope === "folder" ? dirOf(source.path) : "");
       for (const symbol of refs.symbols ?? []) {
         // Methods belong to a class, so they aren't names other files can use on their own.
-        if (symbol.kind === "method" || symbol.name.length < 3) continue;
+        if (symbol.kind === "method" || symbol.name.length < 3 || symbol.name === "main" || symbol.name === "init") continue;
         if (symbol.in && NAME_SCOPE[language] === "folder") continue;
         const known = names.get(symbol.name);
         names.set(symbol.name, known === undefined || known === source.path ? source.path : "");
@@ -56,13 +56,14 @@ export class NameIndex {
    * Files this file uses by name. `folders` are the folders it imports as a whole, with the
    * short name the code uses for each one ("render" in render.JSON).
    */
-  filesUsedBy({ source, language }: ReadFile, folders: { dir: string; alias: string }[]): { to: string; folder?: string }[] {
+  filesUsedBy({ source, language }: ReadFile, folders: { dir: string; alias: string }[], external: Set<string>): { to: string; folder?: string }[] {
     const scope = NAME_SCOPE[language];
     if (!scope) return [];
-    const { plain, qualified } = usedNames(codeOnly(language, source.content));
+    const { plain, qualified } = usedNames(language, codeOnly(language, source.content));
     const own = scope === "folder" ? dirOf(source.path) : "";
     const found: { to: string; folder?: string }[] = [];
     for (const name of plain) {
+      if (external.has(name.toLowerCase())) continue; // after "require 'logger'", Logger is Ruby's own
       const to = this.find(language, own, name);
       if (to) found.push({ to });
     }
@@ -82,13 +83,13 @@ export class NameIndex {
         if (used && to) found.push({ to, folder: dir });
       }
     }
-    // Tests use the code, never the other way around, so such a match is only a shared name.
+    // Tests and examples use the code, never the other way around, so such a match is only a shared name.
     return isTest(source.path) ? found : found.filter(({ to }) => !isTest(to));
   }
 }
 
 function isTest(path: string): boolean {
-  return /(^|\/)(tests?|specs?|__tests__)\//i.test(path) || /([._-](test|spec)|Tests?)\.\w+$/.test(path);
+  return /(^|\/)(tests?|specs?|__tests__|benchmarks?|examples?|samples?)\//i.test(path) || /([._-](test|spec)|Tests?)\.\w+$/.test(path);
 }
 
 /** Short names Go code uses for its imported folders: `json "github.com/x/codec"` → json. */

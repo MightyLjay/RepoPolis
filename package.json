@@ -10,14 +10,18 @@
     "build": "next build",
     "start": "next start",
     "analyze": "tsx scripts/analyze.ts",
+    "accuracy": "tsx scripts/accuracy.ts",
     "selftest": "tsx scripts/selftest.ts",
     "test": "tsx --test \"tests/*.test.ts\"",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@react-three/drei": "^10.7.9",
+    "@react-three/fiber": "^9.8.2",
     "next": "^15.5.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "three": "^0.187.0",
     "tree-sitter-wasms": "^0.1.11",
     "web-tree-sitter": "~0.22.6"
   },
@@ -25,6 +29,7 @@
     "@types/node": "^22.0.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "@types/three": "^0.187.0",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0"
   }

@@ -125,11 +125,13 @@ export const NAME_SCOPE: Record<string, "folder" | "project"> = {
 export function codeOnly(language: string, content: string): string {
   const strings = language === "go" ? /`[^`]*`|"(?:\\.|[^"\\\n])*"/g : /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g;
   const comments = language === "ruby" ? /#[^\n{]*$/gm : language === "php" ? /\/\*[\s\S]*?\*\/|\/\/[^\n]*|#[^\n]*/g : /\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
-  return content.replace(strings, '""').replace(comments, "");
+  // Import lines are followed exactly elsewhere. Here their words ("api" in org.x.api) would only confuse.
+  const imports = language === "c_sharp" ? /^\s*(global\s+)?using\s+[\w.\s=]+;/gm : language === "php" ? /^\s*use\s+[^;]*\\[^;]*;/gm : /^\s*(import|package)\s.*$/gm;
+  return content.replace(strings, '""').replace(comments, "").replace(imports, "");
 }
 
 /** Names used on their own, like `Context` or `save(`. `pkg.Save` and `Rack::Request` are kept apart as qualified names. */
-export function usedNames(code: string): { plain: Set<string>; qualified: Set<string> } {
+export function usedNames(language: string, code: string): { plain: Set<string>; qualified: Set<string> } {
   const plain = new Set<string>();
   const qualified = new Set<string>();
   // Rack::Protection::Base gives "Rack::Protection" and "Protection::Base".
@@ -139,6 +141,15 @@ export function usedNames(code: string): { plain: Set<string>; qualified: Set<st
   }
   for (const m of code.matchAll(/(\b[A-Za-z_]\w*(?:\.|::))?\b([A-Za-z_]\w{2,})\b(\s*\()?/g)) {
     const [, owner, name, call] = m;
+    const after = code.slice(m.index + m[0].length, m.index + m[0].length + 24);
+    const before = code.slice(Math.max(0, m.index - 12), m.index);
+    // "Data any" in a Go struct, "Data: value" and "Data = value" give something that name. They don't
+    // use it. But in Kotlin's "fun wait(): Timeout = ..." the name after the colon is a type being used.
+    if (!owner && !call && !/:\s*$/.test(before)) {
+      if (/^\s*(:(?!:)|=(?![=>]))/.test(after)) continue;
+      if (language === "c_sharp" && /^\s*=>/.test(after)) continue;
+      if (language === "go" && /^[ \t]+[\w*[]/.test(after) && /(^|\n)[ \t]+$/.test(before)) continue;
+    }
     if (owner) {
       qualified.add(owner + name);
       plain.add(owner.replace(/\W+$/, "")); // Config.load() uses Config

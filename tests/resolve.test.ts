@@ -112,6 +112,31 @@ test("Ruby: names are matched with their module, and code never points at tests"
   assert.deepEqual(await roadsFrom("lib/base.rb", project), []);
 });
 
+test("Ruby: 'require json' is Ruby's own, not the project's json.rb", async () => {
+  const roads = await roadsFrom("test/json_test.rb", {
+    "lib/sinatra/json.rb": "", "test/test_helper.rb": "",
+    "test/json_test.rb": "require 'json'\nrequire 'test_helper'\nrequire 'sinatra/json'",
+  });
+  assert.deepEqual(roads, ["lib/sinatra/json.rb", "test/test_helper.rb"]);
+});
+
+test("Go: a struct field with the same name as a type isn't a road", async () => {
+  const roads = await roadsFrom("render/json.go", {
+    "go.mod": "module x.com/app",
+    "render/json.go": "package render\ntype JSON struct {\n\tData any\n}\nfunc f() JSON { return JSON{Data: 1} }",
+    "render/data.go": "package render\ntype Data struct {}",
+  });
+  assert.deepEqual(roads, []);
+});
+
+test("C#: project-wide names skip property names and benchmark code", async () => {
+  const project = {
+    "src/Builder.cs": "class Builder { string Sql; void M() { Sql = null; new Card(); new Poco(); } }",
+    "src/Card.cs": "class Card {}", "benchmarks/Sql.cs": "class Sql {} class Poco {}",
+  };
+  assert.deepEqual(await roadsFrom("src/Builder.cs", project), ["~src/Card.cs"]);
+});
+
 test("a website's missing files are listed as broken, and only those", async () => {
   const map = await mapOf({
     "index.html": `<a href="gone.html">x</a><a href="about.html">y</a><img src="https://x.com/a.png"><img src="{{ logo }}.png"><a href="/api/data">z</a>`,

@@ -1,8 +1,7 @@
 // POST /api/analyze  { "url": "https://github.com/owner/repo" }  →  RepoMap JSON
 import { NextResponse } from "next/server";
-import { buildRepoMap } from "../../../lib/analyze.ts";
-import { fetchGitHubRepo, parseGitHubUrl } from "../../../lib/github.ts";
-import { nodeParser } from "../../../lib/parser-node.ts";
+import { parseGitHubUrl } from "../../../lib/github.ts";
+import { mapGitHubRepo } from "../../../lib/map-github.ts";
 import type { RepoMap } from "../../../lib/types.ts";
 
 export const runtime = "nodejs";
@@ -29,20 +28,7 @@ export async function POST(request: Request) {
     const hit = cache.get(key);
     if (hit && Date.now() - hit.at < HOUR) return NextResponse.json(hit.map);
 
-    const repo = await fetchGitHubRepo(ref);
-    const map = await buildRepoMap({
-      repo: {
-        source: "github",
-        owner: repo.owner,
-        name: repo.name,
-        ref: repo.ref,
-        commit: repo.commit,
-        url: `https://github.com/${repo.owner}/${repo.name}`,
-      },
-      files: repo.files,
-      skipped: repo.skipped,
-      truncated: repo.truncated,
-    }, nodeParser);
+    const { map } = await mapGitHubRepo(ref);
     cache.set(key, { map, at: Date.now() });
     return NextResponse.json(map);
   } catch (err) {

@@ -6,8 +6,9 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { buildRepoMap } from "../lib/analyze.ts";
-import { fetchGitHubRepo, parseGitHubUrl } from "../lib/github.ts";
+import { parseGitHubUrl } from "../lib/github.ts";
 import { readLocalFolder } from "../lib/local.ts";
+import { mapGitHubRepo } from "../lib/map-github.ts";
 import { nodeParser } from "../lib/parser-node.ts";
 import type { RepoMap } from "../lib/types.ts";
 
@@ -27,20 +28,7 @@ async function main() {
   } else {
     const ref = parseGitHubUrl(args[0]);
     console.log(`Downloading ${ref.owner}/${ref.name}…`);
-    const repo = await fetchGitHubRepo(ref);
-    map = await buildRepoMap({
-      repo: {
-        source: "github",
-        owner: repo.owner,
-        name: repo.name,
-        ref: repo.ref,
-        commit: repo.commit,
-        url: `https://github.com/${repo.owner}/${repo.name}`,
-      },
-      files: repo.files,
-      skipped: repo.skipped,
-      truncated: repo.truncated,
-    }, nodeParser);
+    ({ map } = await mapGitHubRepo(ref));
   }
 
   mkdirSync("maps", { recursive: true });

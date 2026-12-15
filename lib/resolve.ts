@@ -298,8 +298,12 @@ export class Resolver {
       const hit = this.firstFile([base, `${base}.rb`]);
       return hit ? { kind: "file", to: hit } : null;
     }
-    const hit = this.bySuffix([`${spec}.rb`, spec], from);
-    if (hit) return { kind: "file", to: hit };
+    // Ruby looks in a few starting folders. Without this, "require 'json'" (built into Ruby) would
+    // lead to any json.rb in the repo.
+    const file = `${spec}.rb`;
+    const isStart = (root: string) => root === "" || /(^|\/)(lib|test|spec|app|src)$/.test(root);
+    const hits = (this.suffix.get(file) ?? []).filter((hit) => isStart(hit.slice(0, -file.length - 1)));
+    if (hits.length) return { kind: "file", to: closest(hits, from) };
     return { kind: "external", name: spec.split("/")[0] };
   }
 
@@ -311,7 +315,9 @@ export class Resolver {
       if (this.files.has(local)) return { kind: "file", to: local };
     }
     const hit = this.bySuffix([name], from);
-    if (hit) return { kind: "file", to: hit };
+    // <string.h> is the compiler's own, unless the repo keeps it in a folder meant for headers.
+    const isOurs = hit && (!system || name.includes("/") || /^(.*\/)?(include|inc|src|lib)\/[^/]+$|^[^/]+$/.test(hit));
+    if (isOurs) return { kind: "file", to: hit };
     return system ? { kind: "external", name } : null;
   }
 
@@ -325,6 +331,7 @@ export class Resolver {
   }
 
   private php(spec: string, from: string): Resolution {
+    if (/^\w+$/.test(spec)) return { kind: "external", name: "PHP" }; // "use Closure" is built into PHP
     if (spec.includes("\\")) {
       const p = spec.replace(/^\\/, "").replace(/\\/g, "/");
       // composer.json says which folder each namespace lives in.
