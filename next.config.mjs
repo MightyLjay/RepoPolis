@@ -1,3 +1,5 @@
+const treeSitterFiles = ["./node_modules/web-tree-sitter/*.wasm", "./node_modules/tree-sitter-wasms/out/*.wasm"];
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   devIndicators: false, // its button covers the map key
@@ -7,7 +9,11 @@ const nextConfig = {
   // The .wasm files are opened by path, so Next.js can't tell they're needed. Without this
   // they'd be missing on Vercel, and the live site would quietly fall back to regex.
   outputFileTracingIncludes: {
-    "/api/analyze": ["./node_modules/web-tree-sitter/*.wasm", "./node_modules/tree-sitter-wasms/out/*.wasm"],
+    "/api/analyze": treeSitterFiles,
+    // The AI routes make the map too, when no server has it in memory yet.
+    "/api/names": treeSitterFiles,
+    "/api/explain": treeSitterFiles,
+    "/api/ask": treeSitterFiles,
   },
   webpack: (config, { isServer }) => {
     // web-tree-sitter mentions these Node modules but never uses them in a browser.

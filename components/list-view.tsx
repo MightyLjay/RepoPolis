@@ -11,7 +11,7 @@ import { count, fileSize, nameOfFile } from "../lib/words.ts";
 const MAX_BARS = 80;
 
 /** The whole map as text and simple bars, for anyone who can't use or doesn't want the 3D view. */
-export function ListView({ map, onGo }: { map: RepoMap; onGo: (path: string) => void }) {
+export function ListView({ map, labels, onGo }: { map: RepoMap; labels: Record<string, string>; onGo: (path: string) => void }) {
   const byDistrict = useMemo(() => {
     const groups = new Map<string, RepoFile[]>();
     for (const f of map.files) {
@@ -97,7 +97,7 @@ export function ListView({ map, onGo }: { map: RepoMap; onGo: (path: string) => 
       <p className="muted">Each bar is a file, and taller means more lines. Images and other media are the shortest bars. Point at or tap a bar to see which file it is.</p>
       <div className="districts">
         {map.districts.map((d) => (
-          <DistrictCard key={d.path} district={d} files={byDistrict.get(d.path) ?? []} maxLines={maxLines} onGo={onGo} />
+          <DistrictCard key={d.path} district={d} label={labels[d.path]} files={byDistrict.get(d.path) ?? []} maxLines={maxLines} onGo={onGo} />
         ))}
       </div>
 
@@ -143,13 +143,13 @@ export function ListView({ map, onGo }: { map: RepoMap; onGo: (path: string) => 
 /** More file links than this would make the page slow. The search box finds the rest. */
 const MAX_LINKS = 150;
 
-function DistrictCard({ district, files, maxLines, onGo }: { district: District; files: RepoFile[]; maxLines: number; onGo: (path: string) => void }) {
+function DistrictCard({ district, label, files, maxLines, onGo }: { district: District; label?: string; files: RepoFile[]; maxLines: number; onGo: (path: string) => void }) {
   const [picked, setPicked] = useState(-1);
   const bars = files.slice(0, MAX_BARS);
   const hidden = files.length - bars.length;
   const file = bars[picked];
   const path = district.path === "(root)" ? "top folder" : district.path;
-  const name = district.label || plainFolderName(district.path);
+  const name = label || plainFolderName(district.path);
 
   // Pick the bar above the pointer, so thin bars are easy to hit with a finger.
   const pickAt = (e: PointerEvent<HTMLDivElement>) => {

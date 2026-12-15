@@ -23,7 +23,7 @@ export const THEME = {
 /** The one accent in the scene: a lit window, the chosen building, the route of a tour. */
 export const LAMP = new Color("#ffb224");
 
-export const ROAD_COLORS = { import: both("#14515f", "#8fe3ea"), link: both("#7a3fa0", "#cf9bff"), media: both("#b8456f", "#ff9dbd") };
+export const ROAD_COLORS = { import: both("#14515f", "#8fe3ea"), link: both("#7a3fa0", "#cf9bff"), media: both("#b8456f", "#ff9dbd"), tour: both("#e08a00", "#ffb224") };
 
 export function mix(pair: { day: Color; night: Color }, night: number, out = new Color()): Color {
   return out.copy(pair.day).lerp(pair.night, night);

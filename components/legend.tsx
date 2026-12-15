@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { colorKey } from "../lib/city/colors.ts";
 import type { RepoMap } from "../lib/types.ts";
 import { count } from "../lib/words.ts";
@@ -15,12 +15,19 @@ interface Props {
   layer: RoadLayer;
   onLayer: (layer: RoadLayer) => void;
   camera: RefObject<CameraHandle | null>;
+  /** True while an answer is open: the key folds away to leave room. */
+  quiet: boolean;
 }
 
 /** How to read the city, which roads to show, and buttons to move the camera without a mouse. */
-export function Legend({ map, layer, onLayer, camera }: Props) {
+export function Legend({ map, layer, onLayer, camera, quiet }: Props) {
   // Open at first, except on a phone, where it would cover the city.
   const [open, setOpen] = useState(() => !window.matchMedia("(max-width: 820px)").matches);
+  const before = useRef(open);
+  useEffect(() => {
+    if (quiet) before.current = open;
+    setOpen(quiet ? false : before.current);
+  }, [quiet]);
   const estimated = map.edges.filter((e) => e.estimated).length;
   const types = new Set(map.edges.map((e) => e.type));
   return (

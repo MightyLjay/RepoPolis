@@ -11,7 +11,7 @@ import { count, fileSize, nameOfFile } from "../lib/words.ts";
 
 interface PanelProps {
   title: string;
-  subtitle: string;
+  subtitle?: string;
   color?: string;
   /** Move keyboard focus here, for people who arrived through search or a link instead of a click. */
   focus: boolean;
@@ -32,7 +32,7 @@ export function Panel({ title, subtitle, color, focus, onClose, children }: Pane
             {color && <span className="swatch" style={{ background: color }} aria-hidden />}
             {title}
           </h2>
-          <p className="path">{subtitle}</p>
+          {subtitle && <p className="path">{subtitle}</p>}
         </div>
         <button type="button" className="icon-button" onClick={onClose} aria-label="Close">
           <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden><path d="M4 4l12 12M16 4L4 16" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg>

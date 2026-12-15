@@ -167,6 +167,9 @@ export function heightOf(file: RepoFile): number {
   return Math.min(42, 0.8 + 0.42 * Math.sqrt(file.lines));
 }
 
+/** How much of a building still sticks out while an answer is open and the building isn't part of it. */
+export const sunkHeight = (height: number) => Math.min(height, 1 + height * 0.12);
+
 const DOCS = new Set(["markdown", "text"]);
 
 function kindOf(file: RepoFile): BuildingKind {

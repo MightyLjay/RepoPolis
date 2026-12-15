@@ -1,17 +1,16 @@
 // POST /api/analyze  { "url": "https://github.com/owner/repo" }  →  RepoMap JSON
 import { NextResponse } from "next/server";
 import { parseGitHubUrl } from "../../../lib/github.ts";
-import { mapGitHubRepo } from "../../../lib/map-github.ts";
-import type { RepoMap } from "../../../lib/types.ts";
+import { getMap } from "../../../lib/server/maps.ts";
+import { tooMany } from "../../../lib/server/limit.ts";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-// Same repo twice within an hour → no second download. Supabase replaces this later.
-const cache = new Map<string, { map: RepoMap; at: number }>();
-const HOUR = 60 * 60 * 1000;
-
 export async function POST(request: Request) {
+  if (tooMany(request, "maps", 30)) {
+    return NextResponse.json({ error: "That's a lot of projects in a short time. Wait a minute, then try again." }, { status: 429 });
+  }
   let url: unknown;
   try {
     ({ url } = await request.json());
@@ -23,14 +22,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const ref = parseGitHubUrl(url);
-    const key = `${ref.owner}/${ref.name}@${ref.ref}`.toLowerCase();
-    const hit = cache.get(key);
-    if (hit && Date.now() - hit.at < HOUR) return NextResponse.json(hit.map);
-
-    const { map } = await mapGitHubRepo(ref);
-    cache.set(key, { map, at: Date.now() });
-    return NextResponse.json(map);
+    return NextResponse.json(await getMap(parseGitHubUrl(url)));
   } catch (err) {
     return NextResponse.json({ error: (err as Error).message }, { status: 422 });
   }

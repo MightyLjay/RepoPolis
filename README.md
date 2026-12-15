@@ -7,6 +7,8 @@ Explore any codebase as a 3D city. Paste a GitHub link, or pick any code folder 
 - **Roads** show which file uses which: imports, links between web pages, and pages showing images. Roads found by searching text instead of reading the code properly are marked as estimates.
 - **Images, fonts, video and audio** are small buildings. They're never opened, only listed.
 
+**Ask it something.** Type "How does logging in work?" and night falls over the city. Only the buildings that matter stay lit, a diagram shows how they work together, and a guided tour flies you from one to the next with a caption at each stop. Any file can be explained in plain English, with a comparison from everyday life.
+
 ## Run it
 
 You need Node.js 20 or newer.
@@ -30,9 +32,15 @@ npm run analyze -- --dir ../any-folder-on-your-computer
 
 Each run saves `maps/<owner>-<repo>.json`.
 
-**Optional:** downloads work without a GitHub token. If GitHub ever starts limiting them, copy `.env.example` to `.env.local` and add a `GITHUB_TOKEN`.
+**Optional settings:** copy `.env.example` to `.env.local`. Everything works without it, except where this table says otherwise.
 
-**Your own folders stay on your computer.** The page reads a picked folder in your browser and never uploads it.
+| Setting | What it adds |
+|---|---|
+| `GOOGLE_GENERATIVE_AI_API_KEY` | AI names, explanations and answers, using Google's Gemini. The free plan is enough. Without it, questions are answered from the names on the map |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Keeps results for good, so the same commit is never analyzed or explained twice. Run `supabase/schema.sql` first |
+| `GITHUB_TOKEN` | Only needed if GitHub starts limiting your downloads |
+
+**Your own folders stay on your computer.** The page reads a picked folder in your browser and never uploads it. If the site has an AI key, it asks before sending anything to Google, and it never sends files that hold secrets, such as `.env`.
 
 ## How it works
 
@@ -63,6 +71,18 @@ The 3D city is split in two. The maths knows nothing about 3D libraries, so it c
 | `components/city/scene.tsx`, `camera.tsx`, `signs.tsx` | Put it together: light, time of day, camera and the signs above the districts |
 | `components/explorer.tsx` | The page around the city: search, panels, map key and list view |
 
+Questions, explanations and tours:
+
+| File | Job |
+|---|---|
+| `lib/relevant.ts`, `lib/local-answer.ts` | Find the files a question is about, and answer from the map alone when there's no AI |
+| `lib/ai/context.ts` | Picks the few parts of the code the AI gets to see. For a picked folder this runs in the browser |
+| `lib/secrets.ts` | Skips files that hold secrets, and takes passwords and keys out of the rest |
+| `lib/ai/tasks.ts`, `lib/ai/model.ts` | What we ask the AI, and the shape its answer must have. Change the provider in `model.ts` |
+| `lib/tour.ts` | Checks every answer: files that aren't on the map are dropped. Also writes the Mermaid diagram, so the AI never writes diagram code |
+| `lib/server/` | Remembers results, limits how often one visitor can ask, and runs the AI routes |
+| `components/use-guide.ts` | Ties it together on the page: asking permission, asking the AI, and falling back to search |
+
 Tree-sitter reads JavaScript, TypeScript, Python, Go, Java, Kotlin, Scala, Rust, Ruby, PHP, C, C++, C#, HTML, CSS, Vue and Svelte. Swift, Dart, Astro, SCSS and Less use text search for now, so their roads are marked as estimates. If a grammar fails to load, that language falls back to text search too.
 
 ## The map data
@@ -80,7 +100,7 @@ Tree-sitter reads JavaScript, TypeScript, Python, Go, Java, Kotlin, Scala, Rust,
 }
 ```
 
-`label` stays empty until the AI layer writes plain-English district names. Use `commit` as the cache key: the same commit always gives the same map.
+`label` stays empty: AI names are made after the map and kept apart from it. Use `commit` as the cache key: the same commit always gives the same map.
 
 ## Progress
 

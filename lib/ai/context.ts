@@ -1,0 +1,118 @@
+// Gathers what the AI needs to see for each task, and nothing more. This runs on our server for
+// GitHub repos. For a picked folder it runs in the browser, so only these parts ever leave the computer.
+import { z } from "zod";
+import { isSupporting, relevantFiles, wordsIn } from "../relevant.ts";
+import { mediaKind } from "../files.ts";
+import { hideSecrets, isSecretFile } from "../secrets.ts";
+import type { RepoFile, RepoMap } from "../types.ts";
+
+/** Returns the text of a file, or fails when it can't be read. */
+export type ReadFile = (path: string) => Promise<string>;
+
+// The free tier allows a limited number of words per minute, so every part has a ceiling.
+const MAX = { files: 220, names: 8, uses: 6, excerpts: 6, excerpt: 6000, explain: 24000, readme: 2500, districts: 80, samples: 10 };
+
+const fileFacts = z.object({
+  path: z.string().max(400),
+  lines: z.number(),
+  usedBy: z.number(),
+  names: z.array(z.string().max(120)).max(40),
+  uses: z.array(z.string().max(400)).max(20),
+});
+export type FileFacts = z.infer<typeof fileFacts>;
+
+// Folder maps arrive from the browser, so these shapes are also the check on the server.
+export const askContext = z.object({
+  project: z.string().max(200),
+  files: z.array(fileFacts).max(MAX.files + 20),
+  excerpts: z.array(z.object({ path: z.string().max(400), text: z.string().max(MAX.excerpt + 200) })).max(MAX.excerpts),
+});
+export const explainContext = z.object({
+  project: z.string().max(200),
+  file: fileFacts,
+  usedBy: z.array(z.string().max(400)).max(20),
+  text: z.string().max(MAX.explain + 200),
+});
+export const namesContext = z.object({
+  project: z.string().max(200),
+  readme: z.string().max(MAX.readme + 200),
+  districts: z.array(z.object({ path: z.string().max(400), files: z.number(), languages: z.array(z.string().max(40)).max(6), samples: z.array(z.string().max(400)).max(MAX.samples) })).max(MAX.districts),
+});
+export type AskContext = z.infer<typeof askContext>;
+export type ExplainContext = z.infer<typeof explainContext>;
+export type NamesContext = z.infer<typeof namesContext>;
+
+const projectName = (map: RepoMap) => (map.repo.owner ? `${map.repo.owner}/${map.repo.name}` : map.repo.name).slice(0, 200);
+
+export async function contextForQuestion(map: RepoMap, question: string, read: ReadFile): Promise<AskContext> {
+  const matches = relevantFiles(map, question, 60).map((m) => m.file);
+  const usable = map.files.filter((f) => !mediaKind(f.path) && !isSecretFile(f.path));
+  const busiest = usable.filter((f) => !isSupporting(f.path)).sort((a, b) => b.importedBy - a.importedBy || b.lines - a.lines);
+  const chosen = [...new Set([...matches, ...busiest, ...usable])].slice(0, MAX.files);
+
+  // A general question ("How does this work?") matches no names. Then the readme and the busiest files say most.
+  const readme = usable.find((f) => /^readme/i.test(f.path));
+  const open = [...new Set([...matches.slice(0, MAX.excerpts), ...(matches.length < 2 && readme ? [readme] : []), ...busiest])].slice(0, MAX.excerpts);
+  const words = wordsIn(question);
+  const excerpts = await Promise.all(open.map(async (file) => {
+    const text = await read(file.path).catch(() => "");
+    return { path: file.path, text: hideSecrets(excerptOf(text, file, words)) };
+  }));
+  return { project: projectName(map), files: chosen.map((f) => factsOf(map, f)), excerpts: excerpts.filter((e) => e.text) };
+}
+
+export async function contextForFile(map: RepoMap, path: string, read: ReadFile): Promise<ExplainContext> {
+  const file = map.files.find((f) => f.path === path);
+  if (!file || mediaKind(path)) throw new Error("There's no code in this file to explain.");
+  if (isSecretFile(path)) throw new Error("This kind of file often holds passwords or keys, so it's never sent to the AI.");
+  const text = await read(path);
+  return {
+    project: projectName(map),
+    file: factsOf(map, file, 40),
+    usedBy: map.edges.filter((e) => e.to === path).slice(0, 20).map((e) => e.from),
+    text: hideSecrets(text.slice(0, MAX.explain)),
+  };
+}
+
+export async function contextForNames(map: RepoMap, read: ReadFile): Promise<NamesContext> {
+  const readme = map.files.find((f) => /^readme/i.test(f.path));
+  const text = readme ? await read(readme.path).catch(() => "") : "";
+  const biggest = [...map.districts].sort((a, b) => b.files - a.files).slice(0, MAX.districts);
+  return {
+    project: projectName(map),
+    readme: hideSecrets(text.slice(0, MAX.readme)),
+    districts: biggest.map((d) => ({
+      path: d.path,
+      files: d.files,
+      languages: Object.keys(d.languages).slice(0, 4),
+      samples: map.files.filter((f) => f.district === d.path && !isSecretFile(f.path)).sort((a, b) => b.importedBy - a.importedBy || b.lines - a.lines).slice(0, MAX.samples).map((f) => f.path),
+    })),
+  };
+}
+
+function factsOf(map: RepoMap, f: RepoFile, names = MAX.names): FileFacts {
+  return {
+    path: f.path,
+    lines: f.lines,
+    usedBy: f.importedBy,
+    names: [...new Set((f.symbols ?? []).map((s) => (s.in ? `${s.in}.${s.name}` : s.name).slice(0, 120)))].slice(0, names),
+    uses: map.edges.filter((e) => e.from === f.path).slice(0, MAX.uses).map((e) => e.to),
+  };
+}
+
+/** The top of the file, then the functions whose names match the question. */
+function excerptOf(text: string, file: RepoFile, words: string[]): string {
+  if (text.includes("\0")) return "";
+  if (text.length <= MAX.excerpt) return text;
+  const lines = text.split("\n");
+  const wanted = new Set(words);
+  let out = lines.slice(0, 40).join("\n").slice(0, 2000);
+  for (const s of file.symbols ?? []) {
+    if (s.line <= 40 || !wordsIn(s.name).some((w) => wanted.has(w))) continue;
+    const part = `\n… line ${s.line}\n${lines.slice(s.line - 1, s.line - 1 + Math.min(s.lines, 60)).join("\n")}`;
+    if (out.length + part.length > MAX.excerpt) break;
+    out += part;
+  }
+  // Nothing matched by name: the beginning is the best we have.
+  return out.length < 2500 ? text.slice(0, MAX.excerpt) : out;
+}

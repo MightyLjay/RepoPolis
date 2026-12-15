@@ -1,0 +1,95 @@
+// What an answer looks like, whoever made it: some text, stops to visit in the city, and a diagram.
+import type { Edge } from "./types.ts";
+
+export interface Stop {
+  path: string;
+  /** The file's role in plain English, such as "The cashier". */
+  title: string;
+  caption: string;
+}
+
+export interface Diagram {
+  boxes: { id: string; label: string; path?: string }[];
+  arrows: { from: string; to: string; label: string }[];
+}
+
+export interface Answer {
+  question: string;
+  text: string;
+  stops: Stop[];
+  diagram: Diagram | null;
+  /** "search" means no AI was used, only names and roads from the map. */
+  by: "ai" | "search";
+}
+
+export const LIMITS = { question: 300, text: 1500, title: 60, caption: 420, stops: 8, boxes: 10, arrows: 14, label: 60 };
+
+/**
+ * Checks an answer from outside, such as the AI or a shared link. Files that aren't on the map are
+ * dropped, and anything too long is cut. Returns null when nothing useful is left.
+ */
+export function checkAnswer(raw: unknown, onMap: (path: string) => boolean): Answer | null {
+  if (!isObject(raw)) return null;
+  const text = clip(raw.text, LIMITS.text);
+  const seen = new Set<string>();
+  const stops = list(raw.stops, LIMITS.stops * 2).flatMap((s) => {
+    const path = isObject(s) ? cleanPath(s.path) : "";
+    if (!path || !onMap(path) || seen.has(path)) return [];
+    seen.add(path);
+    const title = clip((s as Stop).title, LIMITS.title) || path.split("/").pop()!;
+    return [{ path, title, caption: clip((s as Stop).caption, LIMITS.caption) }];
+  }).slice(0, LIMITS.stops);
+  if (!text && !stops.length) return null;
+  return { question: clip(raw.question, LIMITS.question), text, stops, diagram: checkDiagram(raw.diagram, onMap), by: raw.by === "search" ? "search" : "ai" };
+}
+
+function checkDiagram(raw: unknown, onMap: (path: string) => boolean): Diagram | null {
+  if (!isObject(raw)) return null;
+  const boxes: Diagram["boxes"] = [];
+  for (const b of list(raw.boxes, LIMITS.boxes)) {
+    if (!isObject(b)) continue;
+    const id = clip(b.id, 40), label = clip(b.label, LIMITS.label), path = cleanPath(b.path);
+    if (id && label && !boxes.some((other) => other.id === id)) boxes.push({ id, label, ...(path && onMap(path) ? { path } : {}) });
+  }
+  const has = (id: unknown) => boxes.some((b) => b.id === id);
+  const arrows = list(raw.arrows, LIMITS.arrows).flatMap((a) => (isObject(a) && has(a.from) && has(a.to) && a.from !== a.to ? [{ from: a.from as string, to: a.to as string, label: clip(a.label, LIMITS.label) }] : []));
+  return boxes.length > 1 && arrows.length ? { boxes, arrows } : null;
+}
+
+/**
+ * Writes the diagram in Mermaid's language. We build it ourselves from checked parts, so a strange
+ * label can't break the drawing or sneak anything into the page.
+ */
+export function toMermaid({ boxes, arrows }: Diagram): string {
+  const name = (id: string) => `n${boxes.findIndex((b) => b.id === id)}`;
+  const safe = (text: string) => text.replace(/[^\p{L}\p{N} .,:;!?'()/_+&-]/gu, " ").replace(/\s+/g, " ").trim() || "?";
+  return [
+    "flowchart TD",
+    ...boxes.map((b) => `  ${name(b.id)}["${safe(b.label)}"]`),
+    ...arrows.map((a) => `  ${name(a.from)} -->${a.label ? `|"${safe(a.label)}"|` : ""} ${name(a.to)}`),
+  ].join("\n");
+}
+
+const VERBS: Record<Edge["type"], string> = { import: "uses", link: "links to", media: "shows" };
+
+/** A diagram made from the real roads between these files. */
+export function diagramOf(stops: Stop[], edges: Edge[]): Diagram | null {
+  const paths = new Set(stops.map((s) => s.path));
+  const arrows = edges.filter((e) => paths.has(e.from) && paths.has(e.to) && e.from !== e.to).slice(0, LIMITS.arrows).map((e) => ({ from: e.from, to: e.to, label: VERBS[e.type] }));
+  const used = new Set(arrows.flatMap((a) => [a.from, a.to]));
+  const boxes = stops.filter((s) => used.has(s.path)).map((s) => ({ id: s.path, label: s.path.split("/").pop()!, path: s.path }));
+  return arrows.length ? { boxes, arrows } : null;
+}
+
+const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
+const list = (x: unknown, most: number): unknown[] => (Array.isArray(x) ? x.slice(0, most) : []);
+const cleanPath = (x: unknown) => (typeof x === "string" ? x.trim().replace(/^[`"']|[`"']$/g, "").replace(/^\.?\//, "") : "");
+
+/** Cuts at a word, and turns anything that isn't text into "". */
+export function clip(x: unknown, longest: number): string {
+  if (typeof x !== "string") return "";
+  const text = x.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim();
+  if (text.length <= longest) return text;
+  const cut = text.slice(0, longest - 1);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), longest * 0.6))}…`;
+}

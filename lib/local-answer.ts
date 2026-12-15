@@ -1,0 +1,111 @@
+// Answers without AI: which files a question is about, with facts from the map as captions.
+import { mediaKind } from "./files.ts";
+import { isGeneral, isSupporting, relevantFiles } from "./relevant.ts";
+import { diagramOf, type Answer, type Stop } from "./tour.ts";
+import type { RepoFile, RepoMap } from "./types.ts";
+import { count, nameOfFile } from "./words.ts";
+
+export function answerBySearch(map: RepoMap, question: string): Answer {
+  const matches = relevantFiles(map, question, 6);
+  // "How does this work?" names nothing in particular, so show the most important places.
+  if (!matches.length && isGeneral(question)) return { ...highlightsTour(map), question };
+  const good = matches.filter((m) => m.score >= matches[0].score * 0.3);
+  const ordered = inOrderOfUse(map, good.map((m) => m.file));
+  const wordsOf = new Map(good.map((m) => [m.file.path, m.words]));
+  const stops = ordered.map((file): Stop => ({ path: file.path, title: nameOfFile(file.path), caption: `${found(wordsOf.get(file.path)!)} ${facts(file)}` }));
+  return {
+    question,
+    text: stops.length === 1
+      ? "One file matches your question by name."
+      : stops.length
+      ? `${count(stops.length, "file")} match your question by name. Each one comes before the files it uses.`
+      : "No file or function name matches your question. Try the word a programmer would use, such as \"auth\" for logging in.",
+    stops,
+    diagram: diagramOf(stops, map.edges),
+    by: "search",
+  };
+}
+
+const found = (words: string[]) => (words.length ? `Found by ${words.slice(0, 3).map((w) => `"${w}"`).join(", ")}.` : "Found next to the others.");
+
+/** "Holds 12 functions, such as login and logout. 7 other files use it." */
+function facts(file: RepoFile): string {
+  const names = [...new Set((file.symbols ?? []).filter((s) => s.kind !== "method" || !s.name.startsWith("_")).map((s) => s.name))];
+  const holds = names.length ? `It holds ${names.length > 2 ? `${names.length} named pieces, such as ${names[0]} and ${names[1]}` : names.join(" and ")}.` : `It has ${count(file.lines, "line")}.`;
+  const used = file.importedBy ? ` ${count(file.importedBy, "other file")} ${file.importedBy === 1 ? "uses" : "use"} it.` : "";
+  return holds + used;
+}
+
+/** Files that use others come first, so a tour follows the same path as the program. */
+export function inOrderOfUse(map: RepoMap, files: RepoFile[]): RepoFile[] {
+  const inside = new Set(files.map((f) => f.path));
+  const uses = new Map<string, string[]>();
+  const users = new Map<string, number>();
+  for (const e of map.edges) {
+    if (e.from === e.to || !inside.has(e.from) || !inside.has(e.to)) continue;
+    uses.set(e.from, [...(uses.get(e.from) ?? []), e.to]);
+    users.set(e.to, (users.get(e.to) ?? 0) + 1);
+  }
+  const byPath = new Map(files.map((f) => [f.path, f]));
+  const done = new Set<string>();
+  const visit = (path: string) => {
+    if (done.has(path)) return;
+    done.add(path);
+    uses.get(path)?.forEach(visit);
+  };
+  [...files].sort((a, b) => (users.get(a.path) ?? 0) - (users.get(b.path) ?? 0)).forEach((f) => visit(f.path));
+  return [...done].map((path) => byPath.get(path)!);
+}
+
+const FIRST_NAMES = /^(main|index|app|server|cli|__main__|manage|program|lib|mod|page|layout|start|run)$/i;
+
+/** A first walk through any project: its readme, where it starts, what everything leans on, and its tests. */
+export function highlightsTour(map: RepoMap): Answer {
+  const code = map.files.filter((f) => !mediaKind(f.path) && f.parsedBy !== "none" && !isSupporting(f.path));
+  const leaving = new Map<string, number>();
+  for (const e of map.edges) leaving.set(e.from, (leaving.get(e.from) ?? 0) + 1);
+  const depth = (f: RepoFile) => f.path.split("/").length;
+  const stops: Stop[] = [];
+  const add = (file: RepoFile | undefined, title: string, caption: string) => {
+    if (file && !stops.some((s) => s.path === file.path)) stops.push({ path: file.path, title, caption });
+  };
+
+  const readme = map.files.filter((f) => /^readme/i.test(nameOfFile(f.path))).sort((a, b) => depth(a) - depth(b))[0];
+  add(readme, "The welcome sign", "The readme. It says what the project is for and how to run it, so start here.");
+
+  const starts = code.filter((f) => FIRST_NAMES.test(nameOfFile(f.path).replace(/\.[^.]+$/, ""))).sort((a, b) => (leaving.get(b.path) ?? 0) / depth(b) - (leaving.get(a.path) ?? 0) / depth(a));
+  const start = starts[0] ?? [...code].sort((a, b) => (leaving.get(b.path) ?? 0) - (leaving.get(a.path) ?? 0))[0];
+  if (start) add(start, "The front door", `Judging by its name and its roads, the program starts here. It leads to ${count(leaving.get(start.path) ?? 0, "other place")}.`);
+
+  const busiest = [...code].sort((a, b) => b.importedBy - a.importedBy).filter((f) => f.importedBy > 1 && f !== start).slice(0, 3);
+  const titles = ["The power station", "The crossroads", "The shared workshop"];
+  busiest.forEach((f, i) => add(f, titles[i], `${facts(f)} A change here can be felt in all of them.`));
+
+  const biggest = [...code].sort((a, b) => b.lines - a.lines)[0];
+  if (biggest) add(biggest, "The tallest tower", `The longest piece of code, with ${count(biggest.lines, "line")}. ${facts(biggest)}`);
+
+  const tests = map.files.filter((f) => f.parsedBy !== "none" && /(^|\/)(tests?|__tests__|specs?)(\/|$)|[._-](test|spec)\.|(^|\/)test_/i.test(f.path)).sort((a, b) => b.lines - a.lines)[0];
+  add(tests, "The inspector", "The biggest test file. Tests show how each piece is meant to be used, which makes them good reading.");
+
+  return {
+    question: "A first tour of this project",
+    text: `${count(stops.length, "stop")} that tell you the most, chosen from the map: where it starts, what everything leans on, and how it's tested.`,
+    stops,
+    diagram: diagramOf(stops, map.edges),
+    by: "search",
+  };
+}
+
+const QUESTIONS = [
+  "How does logging in work?", "How are payments handled?", "How are errors handled?", "How is data saved?", "What happens when a request comes in?",
+  "How are pages shown?", "How are settings read?", "How are emails sent?", "How does caching work?", "How does searching work?", "How is it tested?",
+];
+
+/** Example questions this project can actually answer, judged by the names in it. */
+export function suggestQuestions(map: RepoMap, most = 3): string[] {
+  return QUESTIONS.map((question) => ({ question, score: relevantFiles(map, question, 1)[0]?.score ?? 0 }))
+    .filter((q) => q.score > 4)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, most)
+    .map((q) => q.question);
+}

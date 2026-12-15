@@ -1,0 +1,55 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import type { Stop } from "../lib/tour.ts";
+import { nameOfFile } from "../lib/words.ts";
+
+interface Props {
+  stops: Stop[];
+  current: number;
+  onStop: (index: number) => void;
+  onFinish: () => void;
+  onOpenFile: (path: string) => void;
+}
+
+/** The caption at each stop, with buttons to walk on. The arrow keys work too. */
+export function TourBar({ stops, current, onStop, onFinish, onOpenFile }: Props) {
+  const stop = stops[current];
+  const last = current === stops.length - 1;
+  const next = useRef<HTMLButtonElement>(null);
+  // Enter walks on from the first stop, without reaching for the mouse.
+  useEffect(() => next.current?.focus({ preventScroll: true }), []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).closest("input, dialog") || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key === "ArrowRight" && !last) onStop(current + 1);
+      if (e.key === "ArrowLeft" && current > 0) onStop(current - 1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [current, last, onStop]);
+
+  return (
+    <section className="tour-bar" aria-label="Guided tour">
+      <div className="tour-progress" aria-hidden>
+        {stops.map((s, i) => <span key={s.path} className={i <= current ? "done" : undefined} />)}
+      </div>
+      <div aria-live="polite">
+        <p className="tour-title">
+          <span className="stop-number">{current + 1}</span>
+          <strong>{stop.title}</strong>
+          <span className="visually-hidden"> Stop {current + 1} of {stops.length}.</span>
+          {stop.title !== nameOfFile(stop.path) && <span className="path">{nameOfFile(stop.path)}</span>}
+        </p>
+        <p className="tour-caption">{stop.caption}</p>
+      </div>
+      <div className="tour-buttons">
+        <button type="button" onClick={() => onOpenFile(stop.path)}>Look inside</button>
+        <span className="spacer" />
+        <button type="button" onClick={() => onStop(current - 1)} disabled={current === 0}>Back</button>
+        <button type="button" ref={next} className="primary" onClick={() => (last ? onFinish() : onStop(current + 1))}>{last ? "Finish" : "Next stop"}</button>
+      </div>
+    </section>
+  );
+}

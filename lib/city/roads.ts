@@ -11,7 +11,8 @@ export interface Point {
 export interface Road {
   from: Point;
   to: Point;
-  type: Edge["type"];
+  /** "tour" is the route between the stops of an answer, not a connection in the code. */
+  type: Edge["type"] | "tour";
   estimated: boolean;
   /** How many connections it stands for. Highways between districts bundle many. */
   count: number;
@@ -31,6 +32,12 @@ export function roadsOfBuilding(plan: CityPlan, edges: Edge[], path: string): Ro
 /** Roads between the buildings on a list, for example the ones that answer a question. */
 export function roadsBetween(plan: CityPlan, edges: Edge[], paths: Set<string>): Road[] {
   return edges.filter((e) => paths.has(e.from) && paths.has(e.to)).map((e) => roadOf(plan, e)).filter((r) => r !== undefined);
+}
+
+/** The route of a guided tour: from each stop to the next. */
+export function tourRoute(plan: CityPlan, paths: string[]): Road[] {
+  const stops = paths.map((path) => plan.byPath.get(path)).filter((i) => i !== undefined);
+  return stops.slice(1).map((to, i) => ({ from: roofOf(plan, stops[i]), to: roofOf(plan, to), type: "tour", estimated: false, count: 2 }));
 }
 
 /** Every road, most important destinations first, up to a limit the graphics card can handle. */

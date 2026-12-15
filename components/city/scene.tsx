@@ -5,11 +5,11 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, type Ref } from "react";
 import { BackSide, Color, DirectionalLight, Fog, HemisphereLight, Mesh, Raycaster, ShaderMaterial, Vector2, type PerspectiveCamera } from "three";
-import type { CityPlan } from "../../lib/city/layout.ts";
-import { pick, type Pick } from "../../lib/city/picking.ts";
+import { sunkHeight, type CityPlan } from "../../lib/city/layout.ts";
+import { pick, type HeightNow, type Pick } from "../../lib/city/picking.ts";
 import type { Road } from "../../lib/city/roads.ts";
 import { createBuildings, createUniforms, type SharedUniforms } from "./buildings.ts";
-import { CameraRig, FIELD_OF_VIEW, type CameraHandle } from "./camera.tsx";
+import { CameraRig, FIELD_OF_VIEW, type CameraHandle, type StartAt } from "./camera.tsx";
 import { createGround } from "./ground.ts";
 import { createRoads } from "./road-mesh.ts";
 import type { Sign } from "../../lib/city/signs.ts";
@@ -32,7 +32,7 @@ export interface SceneProps {
   coveredBelow: number;
   reducedMotion: boolean;
   showcase?: boolean;
-  startAt?: { kind: "building" | "district"; index: number } | null;
+  startAt?: StartAt | null;
   camera: Ref<CameraHandle>;
   onHover?: (pick: Pick, x: number, y: number) => void;
   onPick?: (pick: Pick) => void;
@@ -55,7 +55,7 @@ export function Scene(props: SceneProps) {
         aria-label={`A 3D city with ${props.plan.buildings.length} buildings in ${props.plan.districts.length} districts. The list view has the same information as text.`}
       >
         <City {...props} far={far} home={home} />
-        <CameraRig plan={props.plan} handle={props.camera} covered={props.covered} coveredBelow={props.coveredBelow} reducedMotion={props.reducedMotion} showcase={!!props.showcase} home={home} startAt={props.startAt} />
+        <CameraRig plan={props.plan} handle={props.camera} covered={props.covered} coveredBelow={props.coveredBelow} reducedMotion={props.reducedMotion} showcase={!!props.showcase} home={home} startAt={props.startAt} height={heightNow(props.lit, props.selected)} />
         <SignMover signs={props.signs} layer={layer} hidden={hidden} />
       </Canvas>
       <SignLayer signs={props.signs} layer={layer} onPick={props.onSign} />
@@ -110,7 +110,15 @@ function City({ plan, night, lit, selected, hovered, roads, roadsKey, reducedMot
     return () => { scene.fog = null; };
   }, [gl, scene, plan]);
 
-  usePointer(plan, far, onHover, onPick);
+  const sinking = useRef(0);
+  useEffect(() => {
+    // Shadows follow while buildings sink, and once more while they come back up.
+    const timer = setTimeout(() => { sinking.current = lit.size; }, 1500);
+    if (lit.size) sinking.current = lit.size;
+    return () => clearTimeout(timer);
+  }, [lit]);
+
+  usePointer(plan, far, heightNow(lit, selected), onHover, onPick);
 
   const skyMaterial = useMemo(() => createSky(), []);
   useEffect(() => () => skyMaterial.dispose(), [skyMaterial]);
@@ -158,7 +166,7 @@ function City({ plan, night, lit, selected, hovered, roads, roadsKey, reducedMot
       mix(THEME.ambientDown, now, sky.current!.groundColor);
       sky.current!.intensity = 1.75 - 0.35 * now;
     }
-    buildings.update(seconds);
+    if (buildings.update(seconds) && lit.size + sinking.current > 0) gl.shadowMap.needsUpdate = true;
     dome.current?.position.copy(camera.position);
   });
 
@@ -188,6 +196,10 @@ function City({ plan, night, lit, selected, hovered, roads, roadsKey, reducedMot
   );
 }
 
+/** Buildings outside an answer are sunk, except the one that's open in the panel. */
+export const heightNow = (lit: Set<number>, selected: number | null): HeightNow => (b) =>
+  lit.size && !lit.has(b.index) && b.index !== selected ? sunkHeight(b.h) : b.h;
+
 const smooth = (from: number, to: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
   return t * t * (3 - 2 * t);
@@ -215,7 +227,7 @@ function createSky(): ShaderMaterial {
 }
 
 /** Turns mouse and finger events into "this building" or "this district". */
-function usePointer(plan: CityPlan, far: { current: number }, onHover: SceneProps["onHover"], onPick: SceneProps["onPick"]) {
+function usePointer(plan: CityPlan, far: { current: number }, height: HeightNow, onHover: SceneProps["onHover"], onPick: SceneProps["onPick"]) {
   const { gl, camera } = useThree();
   const handlers = useRef({ onHover, onPick });
   handlers.current = { onHover, onPick };
@@ -226,7 +238,7 @@ function usePointer(plan: CityPlan, far: { current: number }, onHover: SceneProp
     const box = gl.domElement.getBoundingClientRect();
     tools.at.set(((e.clientX - box.left) / box.width) * 2 - 1, 1 - ((e.clientY - box.top) / box.height) * 2);
     tools.caster.setFromCamera(tools.at, camera);
-    return pick(plan, tools.caster.ray, far.current > 0.5);
+    return pick(plan, tools.caster.ray, far.current > 0.5, height);
   };
 
   useEffect(() => {

@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { planCity } from "../lib/city/layout.ts";
 import type { Pick } from "../lib/city/picking.ts";
-import { allRoads, highways, roadsBetween, roadsOfBuilding } from "../lib/city/roads.ts";
+import { allRoads, highways, roadsBetween, roadsOfBuilding, tourRoute } from "../lib/city/roads.ts";
 import type { SearchHit } from "../lib/search.ts";
 import type { ProjectSource } from "../lib/source.ts";
 import type { RepoMap } from "../lib/types.ts";
@@ -19,7 +19,13 @@ import { Legend, type RoadLayer } from "./legend.tsx";
 import { ListView } from "./list-view.tsx";
 import { FilePanel, FolderPanel } from "./place-panel.tsx";
 import { SearchBox } from "./search-box.tsx";
+import { AnswerPanel, WaitingPanel } from "./answer-panel.tsx";
+import { ExplanationView } from "./explanation.tsx";
+import { Permission } from "./permission.tsx";
+import { TourBar } from "./tour-bar.tsx";
+import { useGuide } from "./use-guide.ts";
 import { useMedia } from "./use-media.ts";
+import { mediaKind } from "../lib/files.ts";
 
 // The 3D code is big and needs a browser, so load it apart from the rest of the page.
 const Scene = dynamic(() => import("./city/scene.tsx").then((m) => m.Scene), { ssr: false });
@@ -38,7 +44,12 @@ export function Explorer({ map, source }: { map: RepoMap; source: ProjectSource 
   const [nightChoice, setNightChoice] = useState<boolean | null>(null);
   const [view, setView] = useState<"city" | "list">("city");
   const [code, setCode] = useState<{ path: string; from?: number; to?: number } | null>(null);
-  const [lit] = useState<string[]>([]);
+  /** Which stop of the tour we're at. null means looking at all of them. */
+  const [stop, setStop] = useState<number | null>(null);
+  const guide = useGuide(map, source);
+  const answer = guide.answer;
+  const lit = useMemo(() => answer?.stops.map((s) => s.path) ?? [], [answer]);
+  const labels = useMemo(() => Object.fromEntries(Object.entries(guide.names?.districts ?? {}).map(([path, d]) => [path, d.name])), [guide.names]);
   const camera = useRef<CameraHandle>(null);
   const has3D = useHas3D();
 
@@ -53,29 +64,39 @@ export function Explorer({ map, source }: { map: RepoMap; source: ProjectSource 
 
   const roads = useMemo(() => {
     if (selected !== null) return roadsOfBuilding(plan, map.edges, plan.buildings[selected].file.path);
-    if (lit.length) return roadsBetween(plan, map.edges, new Set(lit));
+    if (lit.length) return [...roadsBetween(plan, map.edges, new Set(lit)), ...tourRoute(plan, lit)];
     if (layer === "all") return allRoads(plan, map.edges);
     return layer === "main" ? highways(plan, map.edges) : [];
   }, [plan, map, selected, lit, layer]);
 
   const signs = useMemo(() => {
-    const list = districtSigns(plan, {});
-    const tag = (index: number, kind: Sign["kind"], priority: number, detail?: string) => {
+    // The signs of the stops say enough about the district they're in. Its own sign would cover them.
+    const busy = new Set([...litSet].map((i) => plan.districts[plan.buildings[i].district].district.path));
+    const list = districtSigns(plan, labels).filter((s) => !busy.has(s.key.slice(2)));
+    const tag = (index: number, text: string, kind: Sign["kind"], priority: number) => {
       const b = plan.buildings[index];
-      list.push({ key: `b:${b.file.path}`, x: b.x, y: b.h + 1, z: b.z, text: nameOfFile(b.file.path), detail, kind, priority });
+      list.push({ key: `b:${b.file.path}`, x: b.x, y: b.h + 1, z: b.z, text, kind, priority });
     };
-    for (const index of litSet) if (index !== selected) tag(index, "building", 5000);
-    if (selected !== null) tag(selected, "building", 9000);
+    answer?.stops.forEach((s, i) => {
+      const index = plan.byPath.get(s.path);
+      if (index !== undefined && index !== selected) tag(index, `${i + 1}. ${s.title}`, i === stop ? "building" : "stop", i === stop ? 9000 : 5000 - i);
+    });
+    if (selected !== null) tag(selected, nameOfFile(plan.buildings[selected].file.path), "building", 9500);
     return list;
-  }, [plan, litSet, selected]);
+  }, [plan, labels, answer, litSet, stop, selected]);
+
+  /** Waits for the next frame, so the camera already knows how much room an opening panel takes. */
+  const fly = useCallback((move: (camera: CameraHandle) => void) => {
+    requestAnimationFrame(() => camera.current && move(camera.current));
+  }, []);
 
   const goToFile = useCallback((path: string, byClick = false) => {
     const index = plan.byPath.get(path);
     if (index === undefined) return;
     setView("city");
     setPlace({ kind: "building", index, byClick });
-    camera.current?.visitBuilding(index);
-  }, [plan]);
+    fly((c) => c.visitBuilding(index));
+  }, [plan, fly]);
 
   const goToFolder = useCallback((path: string, byClick = false) => {
     const exact = plan.districts.find((d) => d.district.path === path);
@@ -83,16 +104,15 @@ export function Explorer({ map, source }: { map: RepoMap; source: ProjectSource 
     if (index === undefined) return;
     setView("city");
     setPlace({ kind: "district", index, byClick });
-    camera.current?.visitDistrict(index);
-  }, [plan]);
+    fly((c) => c.visitDistrict(index));
+  }, [plan, fly]);
 
   const onPick = useCallback((pick: Pick) => {
     setHover(null);
     if (!pick) return setPlace(null);
     setPlace({ ...pick, byClick: true });
-    if (pick.kind === "building") camera.current?.visitBuilding(pick.index);
-    else camera.current?.visitDistrict(pick.index);
-  }, []);
+    fly((c) => (pick.kind === "building" ? c.visitBuilding(pick.index) : c.visitDistrict(pick.index)));
+  }, [fly]);
 
   const onHover = useCallback((pick: Pick, x: number, y: number) => setHover(pick && { pick, x, y }), []);
   const onSign = useCallback((sign: Sign) => {
@@ -100,6 +120,39 @@ export function Explorer({ map, source }: { map: RepoMap; source: ProjectSource 
     if (sign.key.startsWith("d:")) goToFolder(path, true);
     else goToFile(path, true);
   }, [goToFile, goToFolder]);
+
+  // Asking something turns day into night, so the buildings that matter can light up.
+  const timeBefore = useRef<{ night: boolean | null } | null>(null);
+  const open = guide.asking !== null || answer !== null;
+  useEffect(() => {
+    if (open) {
+      timeBefore.current ??= { night: nightChoice };
+      setNightChoice(true);
+    } else if (timeBefore.current) {
+      setNightChoice(timeBefore.current.night);
+      timeBefore.current = null;
+    }
+  }, [open]);
+
+  useEffect(() => {
+    setStop(null);
+    if (!answer) return;
+    setPlace(null);
+    setView("city");
+    fly((c) => c.showBuildings(answer.stops.map((s) => plan.byPath.get(s.path)).filter((i) => i !== undefined)));
+  }, [answer, plan, fly]);
+
+  const goToStop = useCallback((index: number) => {
+    const building = answer && plan.byPath.get(answer.stops[index].path);
+    if (building === null || building === undefined) return;
+    setPlace(null);
+    setStop(index);
+    fly((c) => c.visitBuilding(building));
+  }, [answer, plan, fly]);
+  const finishTour = () => {
+    setStop(null);
+    fly((c) => c.showBuildings([...litSet]));
+  };
 
   const onSearch = (hit: SearchHit) => {
     if (hit.kind === "folder") goToFolder(hit.path);
@@ -110,15 +163,21 @@ export function Explorer({ map, source }: { map: RepoMap; source: ProjectSource 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || code || (e.target as HTMLElement).closest("input, dialog")) return;
-      setPlace(null);
+      if (place) setPlace(null);
+      else if (stop !== null) setStop(null);
+      else guide.close();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [code]);
+  }, [code, place, stop, guide]);
 
   const title = map.repo.owner ? `${map.repo.owner}/${map.repo.name}` : map.repo.name;
   const hovered = hover?.pick.kind === "building" ? hover.pick.index : null;
   const showList = view === "list" || has3D === false;
+  const touring = answer !== null && stop !== null;
+  // On a phone the caption bar replaces the panel during a tour, or there'd be no city left to see.
+  const answerPanel = !place && open && !(small && touring);
+  const panelOpen = !!place || answerPanel;
 
   return (
     <div className="explorer">
@@ -130,7 +189,7 @@ export function Explorer({ map, source }: { map: RepoMap; source: ProjectSource 
         <h1 className="repo-name" title={title}>
           {title}
         </h1>
-        <SearchBox map={map} busy={false} onGo={onSearch} onAsk={() => {}} />
+        <SearchBox map={map} onGo={onSearch} onAsk={guide.ask} onTour={guide.firstTour} />
         <div className="top-actions">
           <button type="button" onClick={() => setNightChoice(!night)}>{night ? "Day" : "Night"}</button>
           <button type="button" onClick={() => setView(showList ? "city" : "list")} disabled={has3D === false}>{showList ? "City" : "List"}</button>
@@ -140,7 +199,7 @@ export function Explorer({ map, source }: { map: RepoMap; source: ProjectSource 
       {showList ? (
         <main className="list-page">
           {has3D === false && <p className="note">Your browser can&apos;t show 3D, so here is the same map as a list.</p>}
-          <ListView map={map} onGo={(path) => (plan.byPath.has(path) ? goToFile(path) : goToFolder(path))} />
+          <ListView map={map} labels={labels} onGo={(path) => (plan.byPath.has(path) ? goToFile(path) : goToFolder(path))} />
         </main>
       ) : (
         <main className="stage">
@@ -153,16 +212,21 @@ export function Explorer({ map, source }: { map: RepoMap; source: ProjectSource 
             roads={roads}
             roadsKey={`${selected ?? ""}|${lit.join()}|${layer}`}
             signs={signs}
-            covered={!small && place ? 404 : 0}
-            coveredBelow={small && place ? window.innerHeight * 0.48 : 0}
+            covered={!small && panelOpen ? 404 : 0}
+            coveredBelow={small && panelOpen ? window.innerHeight * 0.48 : touring ? 190 : 0}
             reducedMotion={reducedMotion}
             camera={camera}
-            startAt={place}
+            startAt={place ?? (litSet.size ? { kind: "buildings", indexes: [...litSet] } : null)}
             onHover={onHover}
             onPick={onPick}
             onSign={onSign}
           />
-          <Legend map={map} layer={layer} onLayer={setLayer} camera={camera} />
+          <Legend map={map} layer={layer} onLayer={setLayer} camera={camera} quiet={open} />
+          {!open && !place && (
+            <button type="button" className="primary first-tour" onClick={guide.firstTour}>
+              Take a first tour
+            </button>
+          )}
           {hover && <Tooltip plan={plan} hover={hover} />}
           {place?.kind === "building" && (
             <FilePanel
@@ -170,6 +234,7 @@ export function Explorer({ map, source }: { map: RepoMap; source: ProjectSource 
               file={plan.buildings[place.index].file}
               source={source}
               focus={!place.byClick}
+              explanation={guide.ai && !mediaKind(plan.buildings[place.index].file.path) ? <ExplanationView state={guide.explained[plan.buildings[place.index].file.path]} onExplain={() => guide.explain(plan.buildings[place.index].file.path)} /> : null}
               onGo={goToFile}
               onGoFolder={goToFolder}
               onShowCode={(from, to) => setCode({ path: plan.buildings[place.index].file.path, from, to })}
@@ -177,10 +242,25 @@ export function Explorer({ map, source }: { map: RepoMap; source: ProjectSource 
             />
           )}
           {place?.kind === "district" && (
-            <FolderPanel map={map} district={plan.districts[place.index].district} label={plan.districts[place.index].district.label} focus={!place.byClick} onGo={goToFile} onClose={() => setPlace(null)} />
+            <FolderPanel map={map} district={plan.districts[place.index].district} label={labels[plan.districts[place.index].district.path] ?? ""} summary={guide.names?.districts[plan.districts[place.index].district.path]?.about} focus={!place.byClick} onGo={goToFile} onClose={() => setPlace(null)} />
           )}
+          {answerPanel && guide.asking !== null && <WaitingPanel question={guide.asking} onClose={guide.close} />}
+          {answerPanel && answer && (
+            <AnswerPanel
+              answer={answer}
+              note={guide.note}
+              night={night}
+              stop={stop}
+              onStop={goToStop}
+              onGo={goToFile}
+              onClose={guide.close}
+              onUseAi={guide.declined ? guide.askWithAi : undefined}
+            />
+          )}
+          {touring && !place && <TourBar stops={answer.stops} current={stop} onStop={goToStop} onFinish={finishTour} onOpenFile={goToFile} />}
         </main>
       )}
+      {guide.permission && <Permission folder={map.repo.name} onChoice={guide.permission} />}
       {code && <CodeViewer source={source} {...code} onClose={() => setCode(null)} />}
     </div>
   );

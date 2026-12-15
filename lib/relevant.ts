@@ -1,0 +1,127 @@
+// Finds the files a question is about, by comparing its words with file, folder and function names.
+// No AI involved. It picks what the AI gets to read, and answers by itself when there is no AI.
+import { mediaKind } from "./files.ts";
+import { isSecretFile } from "./secrets.ts";
+import type { RepoFile, RepoMap } from "./types.ts";
+
+const SMALL_WORDS = new Set(("a against all an and any are as at be between by can come could do does doing done each every find for from function functions get gets go goes happen happening happens has have how i if in into is it " +
+  "its just know like look made make makes me most my need of on one or our out over part place please project right remember code file files app application program repo repository see should show " +
+  "so some tell than that the their them then there these they thing things this through to up us use used user uses using want was way we what when where which who why will with work works would you your").split(" "));
+
+/** People and code often use different words for the same thing. */
+const SAME_THING = [
+  "login signin signup sign auth authentication authenticate session password credential account jwt oauth",
+  "pay payment payments checkout billing invoice stripe purchase cart order price",
+  "save store storage persist database db sql query model models schema migration repository record",
+  "request http fetch api endpoint route routes router routing handler controller url",
+  "page screen view template render layout html display draw",
+  "error errors exception fail failure crash catch retry",
+  "setting settings config configuration option options env preference",
+  "test tests testing spec check verify assert",
+  "start begin main entry boot bootstrap init launch run cli command index server",
+  "send email mail smtp message notify notification",
+  "read parse parser decode load import input",
+  "write encode serialize export output print format dump",
+  "style styles css theme color colour design",
+  "cache caching memo store redis",
+  "search find filter lookup index",
+  "upload download attachment blob stream",
+  "security secure protect protection attack attacks permission permissions role access policy guard csrf cors xss sanitize escape",
+  "log logs logger logging trace debug monitor metric",
+  "time date schedule cron job queue worker background task",
+].map((line) => line.split(" "));
+
+/** "parseRequestBody" → ["pars", "request", "body"]. Endings go, so "routes" and "routing" are the same word. */
+export function wordsIn(text: string): string[] {
+  return text
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+    .map(stem);
+}
+function stem(word: string): string {
+  if (word.length < 4) return word;
+  const base = word.replace(/(ies|ied)$/, "y").replace(/s$/, "").replace(/(ing|ers|er|ed|e)$/, "");
+  return (base.length < 3 ? word : base).replace(/([bdglmnprt])\1$/, "$1"); // "running" → "runn" → "run"
+}
+
+const SUPPORTING = /(^|\/)(tests?|__tests__|specs?|e2e|fixtures?|testdata|examples?|samples?|benchmarks?|docs?)(\/|$)|[._-](test|spec)\.\w+$|(^|\/)test_[^/]+$/i;
+
+/** Tests, examples and documents: they talk about the code, but aren't how it works. */
+export const isSupporting = (path: string) => SUPPORTING.test(path);
+
+export interface Match {
+  file: RepoFile;
+  score: number;
+  /** The words from the question that led here. */
+  words: string[];
+}
+
+/** The words in a question that could be in a name. */
+function askedWords(question: string): string[] {
+  const plain = question.toLowerCase().replace(/\b(log|sign)(s|ged|ging|ed|ing)?[ -](in|on|out|up)\b/g, "login"); // "logged in" isn't about logs
+  return [...new Set(plain.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1 && !SMALL_WORDS.has(w)))];
+}
+
+/** True for questions about the whole project, such as "How does this work?" */
+export const isGeneral = (question: string) => askedWords(question).length === 0;
+
+export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[] {
+  const asked = askedWords(question);
+  if (!asked.length) return [];
+  // Each asked word, plus weaker matches for words that mean the same.
+  const wanted = asked.map((word) => {
+    const same = new Map<string, number>([[stem(word), 1]]);
+    for (const group of SAME_THING) if (group.some((g) => stem(g) === stem(word))) for (const g of group) if (!same.has(stem(g))) same.set(stem(g), 0.45);
+    return { word, same };
+  });
+
+  const files = map.files.filter((f) => !mediaKind(f.path) && !isSecretFile(f.path));
+  const known = files.map((file) => {
+    const parts = file.path.split("/");
+    const inside = new Map<string, number>();
+    for (const s of file.symbols ?? []) for (const w of wordsIn(s.name)) inside.set(w, (inside.get(w) ?? 0) + 1);
+    return { file, name: new Set(wordsIn(parts.pop()!.replace(/\.[^.]+$/, ""))), folders: new Set(parts.flatMap(wordsIn)), inside };
+  });
+
+  // A word that's everywhere says little: "flask" in the flask project, for example.
+  const common = new Map<string, number>();
+  for (const k of known) for (const w of new Set([...k.name, ...k.folders, ...k.inside.keys()])) common.set(w, (common.get(w) ?? 0) + 1);
+  const rarity = (w: string) => Math.log(1 + files.length / (1 + (common.get(w) ?? 0)));
+
+  const aboutTests = asked.some((w) => ["test", "tests", "testing", "example", "examples", "docs", "documentation"].includes(w));
+  const scores = new Map<string, Match>();
+  for (const k of known) {
+    let score = 0;
+    const words: string[] = [];
+    for (const { word, same } of wanted) {
+      let best = 0;
+      for (const [w, weight] of same) {
+        const place = (k.name.has(w) ? 6 : 0) + (k.inside.has(w) ? 2 + Math.log2(k.inside.get(w)!) : 0) + (k.folders.has(w) ? 2 : 0);
+        if (place) best = Math.max(best, place * weight * rarity(w));
+      }
+      if (best) words.push(word);
+      score += best;
+    }
+    if (!score) continue;
+    score *= 1 + Math.log2(1 + k.file.importedBy) * 0.08;
+    if (k.file.parsedBy === "none" && !aboutTests) score *= 0.6;
+    scores.set(k.file.path, { file: k.file, score, words });
+  }
+
+  // Files next to a good match often matter too, so let some of the score travel along the roads.
+  const best = [...scores.values()].sort((a, b) => b.score - a.score).slice(0, 4);
+  for (const { file, score } of best) {
+    for (const e of map.edges) {
+      const other = e.from === file.path ? e.to : e.to === file.path ? e.from : null;
+      const match = other && other !== file.path ? scores.get(other) : undefined;
+      if (match) match.score += Math.min(score * 0.15, match.score);
+    }
+  }
+  const sorted = [...scores.values()].sort((a, b) => b.score - a.score || a.file.path.localeCompare(b.file.path));
+  // Tests and documents use the same words as the code they're about. Show them only when asked, or when there's nothing else.
+  const main = sorted.filter((m) => aboutTests || !isSupporting(m.file.path));
+  return (main.length ? main : sorted).slice(0, limit);
+}

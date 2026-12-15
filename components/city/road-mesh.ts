@@ -5,7 +5,7 @@ import type { SharedUniforms } from "./buildings.ts";
 import { ROAD_COLORS, mix } from "./theme.ts";
 
 const SIDES = 5;
-const TYPES = ["import", "link", "media"] as const;
+const TYPES = ["import", "link", "media", "tour"] as const;
 
 export interface RoadMesh {
   mesh: Mesh;
@@ -65,7 +65,7 @@ export function createRoads(roads: Road[], uniforms: SharedUniforms, strength = 
       uTime: uniforms.uTime,
       uReveal: { value: 0 },
       uNight: uniforms.uNight,
-      uColors: { value: [new Color(), new Color(), new Color()] },
+      uColors: { value: TYPES.map(() => new Color()) },
       uOpacity: { value: roads.length > 600 ? 0.5 : 0.92 },
     },
     vertexShader: /* glsl */ `
@@ -80,13 +80,13 @@ export function createRoads(roads: Road[], uniforms: SharedUniforms, strength = 
     fragmentShader: /* glsl */ `
       #include <common>
       #include <fog_pars_fragment>
-      uniform float uTime; uniform float uReveal; uniform float uNight; uniform float uOpacity; uniform vec3 uColors[3];
+      uniform float uTime; uniform float uReveal; uniform float uNight; uniform float uOpacity; uniform vec3 uColors[4];
       varying vec4 vInfo; // how far along (0 to 1), distance, type, estimated
       void main() {
         if (vInfo.x > uReveal) discard;
         // An estimated road is dashed: we found it by searching text, so it may be wrong.
         if (vInfo.w > 0.5 && fract(vInfo.y * 0.9) > 0.58) discard;
-        vec3 color = vInfo.z < 0.5 ? uColors[0] : vInfo.z < 1.5 ? uColors[1] : uColors[2];
+        vec3 color = vInfo.z < 0.5 ? uColors[0] : vInfo.z < 1.5 ? uColors[1] : vInfo.z < 2.5 ? uColors[2] : uColors[3];
         // Light travels towards the file being used.
         float pulse = pow(1.0 - abs(fract(vInfo.y * 0.07 - uTime * 0.32) * 2.0 - 1.0), 14.0);
         color = mix(color, vec3(1.0, 0.82, 0.42), pulse * 0.9) * (1.0 + uNight * pulse);

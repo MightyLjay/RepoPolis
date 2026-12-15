@@ -47,6 +47,9 @@ const VERTEX_BODY = /* glsl */ `
   vLocal = position * aSize + fixedPart;
   vSize = aSize; vPaint = aColor; vInfo = aInfo; vLit = aLit;
   vec3 transformed = vLocal;
+  // While an answer is open, buildings that aren't part of it sink into the ground. Same sum as sunkHeight().
+  float sunk = smoothstep(0.5, 1.0, -aLit);
+  transformed.y -= sunk * (aSize.y - min(aSize.y, 1.0 + aSize.y * 0.12));
   transformed.y *= growth(instanceMatrix[3].xz);`;
 
 const FRAGMENT_HEAD = /* glsl */ `
@@ -121,7 +124,8 @@ export interface Buildings {
   group: Object3D;
   /** 1 = lit up, 0 = normal, -1 = dimmed. Changes fade in over a moment. */
   setLight: (index: number, light: number) => void;
-  update: (seconds: number) => void;
+  /** Returns true while something is still changing. */
+  update: (seconds: number) => boolean;
   dispose: () => void;
 }
 
@@ -192,7 +196,7 @@ export function createBuildings(plan: CityPlan, uniforms: SharedUniforms): Build
       target[index] = light;
     },
     update: (seconds) => {
-      if (!changing) return;
+      if (!changing) return false;
       changing = false;
       const step = 1 - Math.exp(-seconds * 7);
       for (let i = 0; i < target.length; i++) {
@@ -203,6 +207,7 @@ export function createBuildings(plan: CityPlan, uniforms: SharedUniforms): Build
         slots[i].light.setX(slots[i].at, current[i]);
         slots[i].light.needsUpdate = true;
       }
+      return true;
     },
     dispose: () => {
       for (const mesh of group.children) if (mesh instanceof InstancedMesh) { mesh.geometry.dispose(); mesh.dispose(); }

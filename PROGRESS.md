@@ -4,7 +4,34 @@ What we're doing, what's finished, and what to improve. Tick a box when the work
 
 ## Doing now
 
-- [ ] Phase 3: names, explanations, questions and guided tours
+- [ ] Phase 4: tour links, README badge and preview image
+
+## Questions for you
+
+Saved up while you were away. Nothing waits on them, but some features only come alive after the first three.
+
+1. **AI key:** can you make a free Gemini key at https://aistudio.google.com/apikey and put it in `.env.local`? Everything was tested with a pretend Gemini, never the real one, so the prompts still need a check with real answers.
+2. **Supabase:** can you make a free project, run `supabase/schema.sql` in it, and put its two settings in `.env.local`? It keeps results for good and makes tour links short. The code is tested with a pretend Supabase only.
+3. **Vercel:** can you connect the GitHub repo to a free Vercel project? I can't make accounts or handle your keys.
+4. **Name:** the GitHub repo is RepoPolis and the app says RepoAtlas. Which one stays?
+5. **Explain button:** a file is explained when you press "Explain in plain English", not on every click, to save the free limit. Keep it that way?
+6. **Look:** green highway signs, the island, the Overpass typeface. Do you like the direction?
+7. **Next.js 16:** it fixes 2 security warnings, but it's a big update. Shall we do it?
+8. **Dev log:** what did you change or rewrite yourself? I never guess that part. Is "Built (with AI help)" fine in a public file?
+
+## Finished: phase 3, names, explanations, questions and tours
+
+- [x] Ask a question: night falls, the buildings that matter light up and the rest sink, so nothing hides them
+- [x] An answer in plain English with a diagram. Click a box in the diagram to fly to its file
+- [x] A guided tour with numbered stops, captions, and the arrow keys to walk on
+- [x] "Take a first tour", and example questions that fit the project
+- [x] "Explain in plain English" for any file, with a comparison from everyday life
+- [x] Plain-English names for the folders
+- [x] Works without AI too: questions are then answered from the names and roads on the map
+- [x] A picked folder asks before anything goes to Google. Checked: nothing is sent before the OK, and `.env` files, passwords and keys aren't sent after it either
+- [x] File names the AI makes up are dropped, and the diagram can't contain scripts or links
+- [x] Results are remembered per commit, and each visitor can only ask so often
+- [ ] Try it with a real Gemini key (question 1)
 
 ## Finished: phase 2, the 3D city
 
@@ -58,10 +85,7 @@ What we're doing, what's finished, and what to improve. Tick a box when the work
 - [ ] Show PDFs and minified scripts that pages link to
 - [ ] Read Swift, Dart and Astro with tree-sitter (the Swift grammar crashes Node, Dart's is too new)
 - [ ] Kotlin projects for several platforms: pick the right version of a file
-- [ ] Decide whether saving maps in Supabase belongs in phase 1
-- [ ] Choose one name: the GitHub repo is RepoPolis, the app says RepoAtlas
 
 ## Later phases
 
-- [ ] **Phase 3, AI layer (weeks 8–10):** plain-English names, explanations, diagrams and guided tours
 - [ ] **Phase 4, sharing and launch (weeks 11–12):** tour links, README badge, feedback from real users

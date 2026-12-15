@@ -1,0 +1,60 @@
+"use client";
+
+import { useEffect, useId, useRef, useState } from "react";
+import { toMermaid, type Diagram } from "../lib/tour.ts";
+
+interface Props {
+  diagram: Diagram;
+  night: boolean;
+  onGo: (path: string) => void;
+}
+
+/** Draws the diagram with Mermaid, which is big and only downloaded when there's something to draw. */
+export function DiagramView({ diagram, night, onGo }: Props) {
+  const holder = useRef<HTMLDivElement>(null);
+  const id = `diagram${useId().replace(/\W/g, "")}`;
+  const [failed, setFailed] = useState(false);
+  const go = useRef(onGo);
+  go.current = onGo;
+
+  useEffect(() => {
+    let current = true;
+    setFailed(false);
+    (async () => {
+      const { default: mermaid } = await import("mermaid");
+      const ink = night ? "#e8f0f2" : "#12303a", paper = night ? "#1a3449" : "#eef4f2", line = night ? "#9db4bd" : "#4d6871";
+      mermaid.initialize({
+        startOnLoad: false,
+        securityLevel: "strict", // text stays text: no scripts, no links, no HTML
+        theme: "base",
+        themeVariables: { primaryColor: paper, primaryTextColor: ink, primaryBorderColor: line, lineColor: line, edgeLabelBackground: night ? "#12273a" : "#ffffff", fontFamily: "inherit", fontSize: "15px" },
+        flowchart: { htmlLabels: false, curve: "basis", nodeSpacing: 28, rankSpacing: 38, padding: 10 },
+      });
+      const { svg } = await mermaid.render(id, toMermaid(diagram));
+      if (!current || !holder.current) return;
+      holder.current.innerHTML = svg;
+      // Boxes that stand for a file fly there when clicked. The numbers come from toMermaid().
+      holder.current.querySelectorAll<SVGGElement>("g.node").forEach((node) => {
+        const path = diagram.boxes[Number(/-n(\d+)-/.exec(node.id)?.[1])]?.path;
+        if (!path) return;
+        node.classList.add("goes-somewhere");
+        node.addEventListener("click", () => go.current(path));
+      });
+    })().catch(() => {
+      document.getElementById(`d${id}`)?.remove(); // Mermaid leaves its workspace behind when it fails
+      if (current) setFailed(true);
+    });
+    return () => { current = false; };
+  }, [diagram, night, id]);
+
+  const nameOf = (box: string) => diagram.boxes.find((b) => b.id === box)!.label;
+  return (
+    <figure className="diagram">
+      {!failed && <div ref={holder} aria-hidden />}
+      {/* The same steps as text, for screen readers and for when the drawing fails. */}
+      <ol className={failed ? undefined : "visually-hidden"}>
+        {diagram.arrows.map((a, i) => <li key={i}>{nameOf(a.from)} {a.label || "leads to"}: {nameOf(a.to)}</li>)}
+      </ol>
+    </figure>
+  );
+}
