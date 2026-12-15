@@ -1,5 +1,6 @@
 // What an answer looks like, whoever made it: some text, stops to visit in the city, and a diagram.
 import type { Edge } from "./types.ts";
+import { namesOfFiles } from "./words.ts";
 
 export interface Stop {
   path: string;
@@ -84,7 +85,8 @@ export function diagramOf(stops: Stop[], edges: Edge[]): Diagram | null {
   const paths = new Set(stops.map((s) => s.path));
   const arrows = edges.filter((e) => paths.has(e.from) && paths.has(e.to) && e.from !== e.to).slice(0, LIMITS.arrows).map((e) => ({ from: e.from, to: e.to, label: VERBS[e.type] }));
   const used = new Set(arrows.flatMap((a) => [a.from, a.to]));
-  const boxes = stops.filter((s) => used.has(s.path)).map((s) => ({ id: s.path, label: s.path.split("/").pop()!, path: s.path }));
+  const names = namesOfFiles(stops.map((s) => s.path));
+  const boxes = stops.filter((s) => used.has(s.path)).map((s) => ({ id: s.path, label: names.get(s.path)!, path: s.path }));
   return arrows.length ? { boxes, arrows } : null;
 }
 

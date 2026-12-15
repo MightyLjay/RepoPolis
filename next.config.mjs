@@ -10,7 +10,8 @@ const nextConfig = {
   // they'd be missing on Vercel, and the live site would quietly fall back to regex.
   outputFileTracingIncludes: {
     "/api/analyze": treeSitterFiles,
-    // The AI routes make the map too, when no server has it in memory yet.
+    // These routes make the map too, when no server has it in memory yet.
+    "/picture/**": treeSitterFiles,
     "/api/names": treeSitterFiles,
     "/api/explain": treeSitterFiles,
     "/api/ask": treeSitterFiles,

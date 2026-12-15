@@ -43,7 +43,7 @@ export function AnswerPanel({ answer, note, night, stop, onStop, onGo, onClose, 
                   <span className="stop-number">{i + 1}</span>
                   <span>
                     <strong>{s.title}</strong>
-                    {s.title !== nameOfFile(s.path) && <span className="path">{nameOfFile(s.path)}</span>}
+                    {!s.title.endsWith(nameOfFile(s.path)) && <span className="path">{nameOfFile(s.path)}</span>}
                     <span className="stop-caption">{s.caption}</span>
                   </span>
                 </button>

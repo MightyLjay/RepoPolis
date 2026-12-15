@@ -10,4 +10,11 @@ export function fileSize(bytes: number): string {
   return `${(bytes / 1_000_000).toFixed(1)} MB`;
 }
 
+/** Names for a few files together. Two called "app.py" become "flask/app.py" and "sansio/app.py". */
+export function namesOfFiles(paths: string[]): Map<string, string> {
+  const twins = new Map<string, number>();
+  for (const path of paths) twins.set(nameOfFile(path), (twins.get(nameOfFile(path)) ?? 0) + 1);
+  return new Map(paths.map((path) => [path, twins.get(nameOfFile(path))! > 1 ? path.split("/").slice(-2).join("/") : nameOfFile(path)]));
+}
+
 export const nameOfFile = (path: string) => path.slice(path.lastIndexOf("/") + 1);

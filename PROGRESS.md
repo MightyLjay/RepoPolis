@@ -4,7 +4,7 @@ What we're doing, what's finished, and what to improve. Tick a box when the work
 
 ## Doing now
 
-- [ ] Test everything in a production build
+Nothing. All four phases are built. What's left needs your answers below, or is under "To improve".
 
 ## Questions for you
 
@@ -18,6 +18,16 @@ Saved up while you were away. Nothing waits on them, but some features only come
 6. **Look:** green highway signs, the island, the Overpass typeface. Do you like the direction?
 7. **Next.js 16:** it fixes 2 security warnings, but it's a big update. Shall we do it?
 8. **Dev log:** what did you change or rewrite yourself? I never guess that part. Is "Built (with AI help)" fine in a public file?
+
+## Finished: testing the production build
+
+Walked through by a script in Chrome, the way a visitor would use it. The last two full walks had no failures.
+
+- [x] Without any keys: start page, first tour, diagram, code, questions, tour link, share window, list, unknown repo, and Django's big map
+- [x] With a pretend Gemini and a pretend Supabase: short tour links work, and asking the same question again costs no AI request
+- [x] A picked folder: nothing is sent before the OK, no secrets after it, and nothing about it is stored. One run got stuck and had to be stopped. The five after it passed, and the cause isn't known
+- [x] Fix: the picture route was missing tree-sitter's files. On Vercel, a link preview would have made a poor map and kept it
+- [x] Fix: two files with the same name looked the same in diagrams and tours. Now they read "flask/app.py" and "sansio/app.py"
 
 ## Finished: making the 3D city look better
 
@@ -68,7 +78,7 @@ Saved up while you were away. Nothing waits on them, but some features only come
 - [x] Start page with a live city of this app's own code
 - [x] Every repo has its own address, like GitHub: `/pallets/flask`
 - [x] Works on a phone, with the keyboard only, with less motion, and as a list without 3D
-- [x] The first page download is 123 kB. The 3D code loads after it
+- [x] The first page download is 135 kB. The 3D code loads after it
 - [x] Fix: after the dev server reloaded, tree-sitter stopped working and every road became an estimate
 
 ## Finished: phase 1, map data
@@ -99,6 +109,8 @@ Saved up while you were away. Nothing waits on them, but some features only come
 
 ## To improve
 
+- [ ] Find out why one run of the folder test got stuck (see "testing the production build")
+- [ ] Try it on Vercel, with the real Gemini and the real Supabase (questions 1 to 3)
 - [ ] Test the real folder window and dragging a folder in, in Chrome and Firefox (tested so far: everything after the window, with a folder made by a script)
 - [ ] Try the city in Firefox and Safari, and on a real phone (tested so far: Chrome, and Chrome pretending to be a phone)
 - [ ] Update Next.js to 16: version 15 has 2 known security warnings that don't affect this app much, but the fix is a big update

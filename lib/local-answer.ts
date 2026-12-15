@@ -3,7 +3,7 @@ import { mediaKind } from "./files.ts";
 import { isGeneral, isSupporting, relevantFiles } from "./relevant.ts";
 import { diagramOf, type Answer, type Stop } from "./tour.ts";
 import type { RepoFile, RepoMap } from "./types.ts";
-import { count, nameOfFile } from "./words.ts";
+import { count, nameOfFile, namesOfFiles } from "./words.ts";
 
 export function answerBySearch(map: RepoMap, question: string): Answer {
   const matches = relevantFiles(map, question, 6);
@@ -12,7 +12,8 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
   const good = matches.filter((m) => m.score >= matches[0].score * 0.3);
   const ordered = inOrderOfUse(map, good.map((m) => m.file));
   const wordsOf = new Map(good.map((m) => [m.file.path, m.words]));
-  const stops = ordered.map((file): Stop => ({ path: file.path, title: nameOfFile(file.path), caption: `${found(wordsOf.get(file.path)!)} ${facts(file)}` }));
+  const names = namesOfFiles(ordered.map((f) => f.path));
+  const stops = ordered.map((file): Stop => ({ path: file.path, title: names.get(file.path)!, caption: `${found(wordsOf.get(file.path)!)} ${facts(file)}` }));
   return {
     question,
     text: stops.length === 1

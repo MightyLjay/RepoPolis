@@ -40,7 +40,7 @@ export function TourBar({ stops, current, onStop, onFinish, onOpenFile }: Props)
           <span className="stop-number">{current + 1}</span>
           <strong>{stop.title}</strong>
           <span className="visually-hidden"> Stop {current + 1} of {stops.length}.</span>
-          {stop.title !== nameOfFile(stop.path) && <span className="path">{nameOfFile(stop.path)}</span>}
+          {!stop.title.endsWith(nameOfFile(stop.path)) && <span className="path">{nameOfFile(stop.path)}</span>}
         </p>
         <p className="tour-caption">{stop.caption}</p>
       </div>

@@ -2,6 +2,8 @@
 
 Explore any codebase as a 3D city. Paste a GitHub link, or pick any code folder on your computer, and walk through it.
 
+![This project drawn as a city at night: every file is a building, every folder a district](docs/city.png)
+
 - **Buildings** are files. Taller means more lines, wider means more files use it, and each row of windows is a function.
 - **Districts** are folders near the top of the repo. Big ones are split into their subfolders automatically.
 - **Roads** show which file uses which: imports, links between web pages, and pages showing images. Roads found by searching text instead of reading the code properly are marked as estimates.
@@ -70,6 +72,7 @@ The 3D city is split in two. The maths knows nothing about 3D libraries, so it c
 | `lib/city/roads.ts` | Choose which roads to draw, and bend each one over the rooftops |
 | `lib/city/framing.ts`, `lib/city/picking.ts` | Work out where the camera should stand, and which building is under the mouse |
 | `components/city/geometry.ts`, `buildings.ts`, `ground.ts`, `road-mesh.ts`, `traffic.ts` | Draw it. All buildings of one shape are a single draw call, and their windows are painted by the graphics card |
+| `components/city/street-life.ts`, `glow.ts` | Street lamps, sailboats, soft shadows, and the light on the ground around an answer |
 | `components/city/scene.tsx`, `camera.tsx`, `signs.tsx` | Put it together: light, time of day, camera and the signs above the districts |
 | `components/explorer.tsx` | The page around the city: search, panels, map key and list view |
 

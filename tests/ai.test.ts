@@ -65,6 +65,13 @@ test("an answer without AI only states facts, and goes from the start to what it
 
 // --- Checking answers from outside ---
 
+test("files with the same name can be told apart", async () => {
+  const map = await mapOf({ "web/login.ts": `import { a } from "../api/login";\nexport function login() {}`, "api/login.ts": "export const a = 1;", "api/login-form.ts": "export function form() {}" });
+  const answer = answerBySearch(map, "How does login work?");
+  assert.deepEqual(answer.stops.map((s) => s.title).sort(), ["api/login.ts", "login-form.ts", "web/login.ts"]);
+  assert.deepEqual(answer.diagram?.boxes.map((b) => b.label).sort(), ["api/login.ts", "web/login.ts"]);
+});
+
 test("answers can only point to files on the map, and are cut to size", () => {
   const answer = checkAnswer({
     question: "q", text: "x".repeat(5000), by: "ai",

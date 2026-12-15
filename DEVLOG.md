@@ -25,3 +25,29 @@ One entry per session: what was built, what I decided, and what I changed or rew
 **Known problems**
 - Flask: 43 of 218 roads go to a test file named `flask.py` instead of the real Flask package.
 - Grouped imports are missed in Rust (`use crate::{a, b}`) and PHP.
+
+## 2026-12-16, later: phases 2 to 4
+
+**Built (with AI help)**
+- The 3D city: districts, streets, four kinds of buildings, roads that bend over the rooftops, day and night, search, a list view, and a start page with a live city of this app's own code.
+- Better map data: functions inside files, grouped imports in Rust and PHP, monorepos, and files that use each other without an import. Measured on 13 real projects ([docs/accuracy.md](docs/accuracy.md)). This fixed both known problems of the entry above.
+- Questions, explanations, diagrams and guided tours. Without an AI key, questions are answered from the map.
+- Sharing: tour links, a README badge, and a picture of every city.
+- Extra time on the 3D look: a building style per folder, street lamps, sailboats, a beach, and a glow around the buildings in an answer.
+- A test of the production build. It found that the picture route was missing tree-sitter's files, which would have gone wrong only on Vercel.
+
+**Decided by me**
+- Build all phases in one go, keep questions for later, and track everything in `PROGRESS.md`.
+- Spend the time left over on the 3D city.
+
+**Chosen for me, still to confirm**
+- A file is explained when you press a button, not on every click.
+- The look: an island, green highway signs, the Overpass typeface.
+
+**Changed or rewrote myself**
+- _To fill in._
+
+**Known problems**
+- Never tried with the real Gemini, the real Supabase, or on Vercel. The tests used pretend versions.
+- Never tried in Firefox, Safari or on a real phone.
+- One run of the folder test got stuck. Five runs after it passed, and the cause isn't known.
