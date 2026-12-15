@@ -1,0 +1,171 @@
+// Which language each file is, and how to find its imports.
+// Tree-sitter queries read the real syntax tree. Regex patterns are the fallback, and
+// anything found that way is marked "estimated" on the map.
+
+const EXTENSIONS: Record<string, string> = {
+  js: "javascript", mjs: "javascript", cjs: "javascript", jsx: "javascript",
+  ts: "typescript", mts: "typescript", cts: "typescript", tsx: "tsx",
+  py: "python", pyi: "python",
+  go: "go",
+  java: "java", kt: "kotlin", kts: "kotlin", scala: "scala",
+  rs: "rust",
+  rb: "ruby",
+  c: "c", h: "c",
+  cpp: "cpp", cc: "cpp", cxx: "cpp", hpp: "cpp", hh: "cpp", hxx: "cpp",
+  cs: "c_sharp",
+  php: "php",
+  swift: "swift",
+  dart: "dart",
+  vue: "vue", svelte: "svelte", astro: "astro",
+  css: "css", scss: "scss", sass: "scss", less: "less",
+  html: "html", htm: "html",
+  md: "markdown", mdx: "markdown",
+  json: "json", yml: "yaml", yaml: "yaml", toml: "toml",
+  sql: "sql", sh: "shell", bash: "shell",
+};
+
+export function languageOf(path: string): string {
+  const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
+  if (name === "dockerfile") return "docker";
+  if (name === "makefile") return "make";
+  const dot = name.lastIndexOf(".");
+  if (dot <= 0) return "other";
+  return EXTENSIONS[name.slice(dot + 1)] ?? "other";
+}
+
+/**
+ * One tree-sitter pattern. Capture names the code understands:
+ * @src the import string, @fn a called function's name (checked against `calls`),
+ * @name an imported name (Python "from . import x"), @mod a Rust `mod x;` item.
+ */
+export interface QueryPattern {
+  query: string;
+  calls?: string[];
+}
+
+export interface LanguageSpec {
+  /** File name inside tree-sitter-wasms/out, without "tree-sitter-" and ".wasm". */
+  grammar?: string;
+  queries?: QueryPattern[];
+  /** Each regex's first group is the import string. */
+  regex?: RegExp[];
+}
+
+const JS_QUERIES: QueryPattern[] = [
+  { query: "(import_statement source: (string) @src)" },
+  { query: "(export_statement source: (string) @src)" },
+  { query: "(call_expression function: (identifier) @fn arguments: (arguments (string) @src))", calls: ["require"] },
+  { query: "(call_expression function: (import) arguments: (arguments (string) @src))" },
+];
+
+const JS_REGEX = [
+  /(?:import|export)\s[^'"]*?\sfrom\s*['"]([^'"\n]+)['"]/g,
+  /import\s*['"]([^'"\n]+)['"]/g,
+  /require\(\s*['"]([^'"\n]+)['"]\s*\)/g,
+  /import\(\s*['"]([^'"\n]+)['"]\s*\)/g,
+];
+
+export const LANGUAGES: Record<string, LanguageSpec> = {
+  javascript: { grammar: "javascript", queries: JS_QUERIES, regex: JS_REGEX },
+  typescript: {
+    grammar: "typescript",
+    queries: [...JS_QUERIES, { query: "(import_require_clause source: (string) @src)" }],
+    regex: JS_REGEX,
+  },
+  tsx: {
+    grammar: "tsx",
+    queries: [...JS_QUERIES, { query: "(import_require_clause source: (string) @src)" }],
+    regex: JS_REGEX,
+  },
+  vue: { regex: JS_REGEX },
+  svelte: { regex: JS_REGEX },
+  astro: { regex: JS_REGEX },
+  python: {
+    grammar: "python",
+    queries: [
+      { query: "(import_statement name: (dotted_name) @src)" },
+      { query: "(import_statement name: (aliased_import name: (dotted_name) @src))" },
+      { query: "(import_from_statement module_name: (dotted_name) @src)" },
+      { query: "(import_from_statement module_name: (relative_import) @src)" },
+      { query: "(import_from_statement module_name: (_) @src name: (dotted_name) @name)" },
+      { query: "(import_from_statement module_name: (_) @src name: (aliased_import name: (dotted_name) @name))" },
+    ],
+    regex: [/^[ \t]*from[ \t]+(\.+[\w.]*|[\w.]+)[ \t]+import/gm, /^[ \t]*import[ \t]+([\w.]+)/gm],
+  },
+  go: {
+    grammar: "go",
+    queries: [{ query: "(import_spec path: (interpreted_string_literal) @src)" }],
+    // Single-line imports here; `import ( ... )` blocks are read in parser.ts.
+    regex: [/^[ \t]*import[ \t]+(?:[\w.]+[ \t]+)?"([^"]+)"/gm],
+  },
+  java: {
+    grammar: "java",
+    queries: [
+      { query: "(import_declaration (scoped_identifier) @src)" },
+      { query: "(import_declaration (identifier) @src)" },
+    ],
+    regex: [/^[ \t]*import[ \t]+(?:static[ \t]+)?([\w.]+(?:\.\*)?)/gm],
+  },
+  kotlin: { regex: [/^[ \t]*import[ \t]+([\w.]+(?:\.\*)?)/gm] },
+  scala: { regex: [/^[ \t]*import[ \t]+([\w.]+)/gm] },
+  rust: {
+    grammar: "rust",
+    queries: [{ query: "(use_declaration argument: (_) @src)" }, { query: "(mod_item) @mod" }],
+    regex: [/^[ \t]*(?:pub(?:\([\w ]+\))?[ \t]+)?use[ \t]+([\w:]+)/gm, /^[ \t]*(?:pub(?:\([\w ]+\))?[ \t]+)?mod[ \t]+(\w+)[ \t]*;/gm],
+  },
+  ruby: {
+    grammar: "ruby",
+    queries: [
+      {
+        query: "(call method: (identifier) @fn arguments: (argument_list (string (string_content) @src)))",
+        calls: ["require", "require_relative", "load", "autoload"],
+      },
+    ],
+    regex: [/require_relative[ \t(]+['"]([^'"]+)['"]/g, /\brequire[ \t(]+['"]([^'"]+)['"]/g],
+  },
+  c: {
+    grammar: "c",
+    queries: [{ query: "(preproc_include path: (_) @src)" }],
+    regex: [/#[ \t]*include[ \t]*([<"][^>"\n]+[>"])/g],
+  },
+  cpp: {
+    grammar: "cpp",
+    queries: [{ query: "(preproc_include path: (_) @src)" }],
+    regex: [/#[ \t]*include[ \t]*([<"][^>"\n]+[>"])/g],
+  },
+  c_sharp: {
+    grammar: "c_sharp",
+    queries: [
+      { query: "(using_directive (qualified_name) @src)" },
+      { query: "(using_directive (identifier) @src)" },
+    ],
+    regex: [/^[ \t]*using[ \t]+(?:static[ \t]+)?([\w.]+)[ \t]*;/gm],
+  },
+  php: {
+    regex: [/^[ \t]*use[ \t]+([\w\\]+)/gm, /(?:require|include)(?:_once)?[ \t(]*['"]([^'"]+)['"]/g],
+  },
+  swift: { regex: [/^[ \t]*import[ \t]+(\w+)/gm] },
+  dart: { regex: [/^[ \t]*(?:import|export|part)[ \t]+['"]([^'"]+)['"]/gm] },
+  css: { regex: [/@import[ \t]+(?:url\()?['"]([^'"]+)['"]/g] },
+  scss: { regex: [/@(?:import|use|forward)[ \t]+['"]([^'"]+)['"]/g] },
+  less: { regex: [/@import[ \t]+(?:\([\w, ]+\)[ \t]*)?['"]([^'"]+)['"]/g] },
+  html: { regex: [/<script[^>]+src=['"]([^'"]+)['"]/g, /<link[^>]+href=['"]([^'"]+\.css)['"]/g] },
+};
+
+/**
+ * Tidies a raw import string into the form the resolver expects:
+ * quotes removed, Ruby's require_relative made relative, Rust's `use a::{b, c}` trimmed.
+ */
+export function cleanSpec(language: string, raw: string, fn?: string): string {
+  let s = raw.trim();
+  if (language === "c" || language === "cpp") return s; // keep "" or <> so system headers stay external
+  s = s.replace(/^['"`]|['"`]$/g, "");
+  if (language === "ruby" && fn === "require_relative" && !s.startsWith(".")) s = `./${s}`;
+  if (language === "rust") {
+    s = s.replace(/\s+as\s+\w+$/, "").replace(/\s+/g, "");
+    const brace = s.indexOf("{");
+    if (brace !== -1) s = s.slice(0, brace);
+    s = s.replace(/::\*?$/, "").replace(/::$/, "");
+  }
+  return s;
+}

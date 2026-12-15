@@ -1,0 +1,28 @@
+{
+  "name": "repoatlas",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Explore any codebase as a 3D city. Phase 1: turn a GitHub repo into map data.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "analyze": "tsx scripts/analyze.ts",
+    "selftest": "tsx scripts/selftest.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "next": "^15.5.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "tree-sitter-wasms": "^0.1.11",
+    "web-tree-sitter": "~0.22.6"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  }
+}
