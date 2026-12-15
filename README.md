@@ -67,14 +67,6 @@ Tree-sitter is set up for JavaScript, TypeScript, Python, Go, Java, Rust, Ruby, 
 
 `label` stays empty until the AI layer writes plain-English district names. Use `commit` as the cache key: the same commit always gives the same map.
 
-## What's left for weeks 2–3
+## Progress
 
-- [x] Make tree-sitter do the reading
-- [x] Map any folder from the page
-- [ ] Add roads for links between web pages, and buildings for images and media
-- [ ] Run it on 10 real repos in different languages and fix whatever roads go missing
-- [ ] Read `tsconfig.json` `paths` so custom aliases like `~/lib` resolve (only `@/` and `~/` are guessed today)
-- [ ] Monorepos: link `import "@myorg/ui"` to the repo's own `packages/ui`
-- [ ] Save maps in Supabase by commit, so a repo is only analyzed once
-- [ ] Add tree-sitter queries for Kotlin, PHP and Swift
-- [ ] List the functions inside each file
+See [PROGRESS.md](PROGRESS.md) for what's finished, what's next and what to improve.
