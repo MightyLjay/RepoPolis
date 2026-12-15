@@ -4,8 +4,7 @@ What we're doing, what's finished, and what to improve. Tick a box when the work
 
 ## Doing now
 
-- [ ] Roads for links between web pages
-- [ ] Buildings and roads for images, fonts, video and audio
+Nothing right now. The next item is at the top of "Next in phase 1".
 
 ## Finished
 
@@ -18,6 +17,11 @@ What we're doing, what's finished, and what to improve. Tick a box when the work
 - [x] Refuse repos that unpack to a huge size
 - [x] Pick or drop any folder on the page, read in the browser and never uploaded
 - [x] Page fixes: clearer errors, landmarks for Go projects, details by touch and keyboard
+- [x] Roads for links between web pages
+- [x] Buildings and roads for images, fonts, video and audio
+- [x] Read HTML and CSS with tree-sitter, so website roads are exact
+- [x] Connect Python and Express code to the HTML pages it shows (estimated)
+- [x] Mark each estimated road, not only whole files
 
 ## Next in phase 1
 
@@ -32,6 +36,10 @@ What we're doing, what's finished, and what to improve. Tick a box when the work
 ## To improve
 
 - [ ] Test the real folder window and dragging a folder in, in Chrome and Firefox
+- [ ] Show broken links: pages and images a site points to that don't exist
+- [ ] Draw page links, imports and media roads differently in the 3D city
+- [ ] Websites that keep files in folders named `vendor`, `dist` or `build`: we skip those today
+- [ ] Show PDFs and minified scripts that pages link to
 - [ ] Add tree-sitter rules for PHP, Kotlin and Swift
 - [ ] Decide whether saving maps in Supabase belongs in phase 1
 - [ ] Choose one name: the GitHub repo is RepoPolis, the app says RepoAtlas

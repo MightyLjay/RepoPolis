@@ -1,8 +1,9 @@
 // Builds the map data for the city: files (buildings), districts (neighbourhoods) and
 // edges (roads between files that use each other).
+import { mediaKind } from "./files.ts";
 import { languageOf } from "./languages.ts";
-import type { ImportParser } from "./parser.ts";
-import { Resolver } from "./resolve.ts";
+import type { CodeParser } from "./parser.ts";
+import { Resolver, type Resolution } from "./resolve.ts";
 import type { District, Edge, RepoFile, RepoMap, SourceFile } from "./types.ts";
 
 export interface AnalyzeInput {
@@ -12,7 +13,7 @@ export interface AnalyzeInput {
   truncated: boolean;
 }
 
-export async function buildRepoMap(input: AnalyzeInput, parser: ImportParser): Promise<RepoMap> {
+export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser): Promise<RepoMap> {
   const sources = [...input.files].sort((a, b) => a.path.localeCompare(b.path));
   const resolver = new Resolver(sources.map((f) => f.path));
 
@@ -22,21 +23,29 @@ export async function buildRepoMap(input: AnalyzeInput, parser: ImportParser): P
 
   for (const src of sources) {
     const language = languageOf(src.path);
-    const { specs, parsedBy } = await parser.extractImports(language, src.content);
+    const { imports, urls, parsedBy } = await parser.read(language, src.content);
     const external = new Set<string>();
 
-    for (const spec of specs) {
-      const r = resolver.resolve(language, spec, src.path);
-      if (!r) continue;
-      if (r.kind === "external") {
-        external.add(r.name);
-        continue;
-      }
-      if (r.to === src.path) continue;
+    const addRoad = (r: Resolution, link: boolean, estimated: boolean) => {
+      if (!r || r.kind === "external" || r.to === src.path) return;
       const key = `${src.path}\u0000${r.to}`;
-      if (edgeKeys.has(key)) continue;
+      if (edgeKeys.has(key)) return;
       edgeKeys.add(key);
-      edges.push({ from: src.path, to: r.to, kind: r.kind });
+      const type = r.kind === "file" && mediaKind(r.to) ? "media" : link ? "link" : "import";
+      edges.push({ from: src.path, to: r.to, kind: r.kind, type, estimated });
+    };
+
+    for (const spec of imports) {
+      const r = resolver.resolve(language, spec, src.path);
+      if (r?.kind === "external") external.add(r.name);
+      addRoad(r, false, parsedBy === "regex");
+    }
+    // Exact addresses come before guesses, so a road found both ways isn't marked as estimated.
+    for (const ref of urls) {
+      const r = resolver.url(ref.url, src.path, ref.guess);
+      // A link to another website isn't something this project uses, but a script or font from one is.
+      if (r?.kind === "external" && !ref.link && !ref.guess) external.add(r.name);
+      addRoad(r, ref.link, ref.estimated);
     }
 
     files.push({
@@ -46,7 +55,7 @@ export async function buildRepoMap(input: AnalyzeInput, parser: ImportParser): P
       bytes: src.bytes,
       district: "",
       parsedBy,
-      imports: specs.filter((s) => !s.startsWith("mod:")),
+      imports: [...new Set([...imports.filter((s) => !s.startsWith("mod:")), ...urls.filter((u) => !u.link && !u.guess).map((u) => u.url)])],
       external: [...external].sort(),
       importedBy: 0,
     });

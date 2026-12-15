@@ -1,8 +1,9 @@
-// Finds the imports in one file: tree-sitter first, regex when tree-sitter can't.
+// Finds what one file uses: tree-sitter first, regex when tree-sitter can't.
 // This runs on the server and in the browser, so it never looks for files itself:
 // each place passes in a WasmSource that says where tree-sitter's files are.
 import { LANGUAGES, cleanSpec } from "./languages.ts";
 import type { ParsedBy } from "./types.ts";
+import { attributeUrls, quotedUrls, tagUrls, unwrapCssUrl, type UrlRef } from "./urls.ts";
 
 /** Where to get tree-sitter's .wasm files: from disk on the server, by URL in the browser. */
 export interface WasmSource {
@@ -12,8 +13,17 @@ export interface WasmSource {
   readGrammar(name: string): Promise<Uint8Array>;
 }
 
-export interface ImportParser {
-  extractImports(language: string, content: string): Promise<{ specs: string[]; parsedBy: ParsedBy }>;
+/** Everything one file uses, as written in its code. */
+export interface FileRefs {
+  /** Imports, e.g. "./utils" or "react". */
+  imports: string[];
+  /** Addresses of pages, styles, scripts and media. */
+  urls: UrlRef[];
+  parsedBy: ParsedBy;
+}
+
+export interface CodeParser {
+  read(language: string, content: string): Promise<FileRefs>;
   /** Plain-English warning when tree-sitter isn't working properly. Shown on the map. */
   note(): string | undefined;
 }
@@ -43,7 +53,10 @@ interface LoadedLanguage {
   queries: { query: TSQuery; calls?: string[] }[];
 }
 
-export function createParser(wasm: WasmSource): ImportParser {
+/** Languages that mix HTML tags with other code, which tree-sitter's HTML rules can't read. */
+const HAS_TAGS = new Set(["html", "php", "vue", "svelte", "astro"]);
+
+export function createParser(wasm: WasmSource): CodeParser {
   let enginePromise: Promise<{ Parser: any; Language: any; Query?: any } | null> | null = null;
   let engineFailed = false;
   const failedLanguages = new Set<string>();
@@ -103,21 +116,39 @@ export function createParser(wasm: WasmSource): ImportParser {
     return pending;
   }
 
-  return {
-    async extractImports(language, content) {
-      const spec = LANGUAGES[language];
-      if (!spec) return { specs: [], parsedBy: "none" };
+  async function readCode(language: string, content: string): Promise<FileRefs> {
+    const spec = LANGUAGES[language];
+    if (!spec) return { imports: [], urls: [], parsedBy: "none" };
 
-      const loaded = await loadLanguage(language);
-      if (loaded) {
-        try {
-          return { specs: unique(withTreeSitter(language, loaded, content)), parsedBy: "tree-sitter" };
-        } catch {
-          // A file tree-sitter can't handle: fall through to regex.
+    const loaded = await loadLanguage(language);
+    if (loaded) {
+      try {
+        const { imports, urls, inside } = withTreeSitter(language, loaded, content);
+        // Styles and scripts written inside an HTML page get read with their own language's rules.
+        for (const block of inside) {
+          const refs = await readCode(block.language, block.code);
+          urls.push(...refs.urls);
+          if (block.language === "css") urls.push(...refs.imports.map((url) => ({ url, link: false, estimated: refs.parsedBy === "regex" })));
+          else imports.push(...refs.imports);
         }
+        return { imports: unique(imports), urls, parsedBy: "tree-sitter" };
+      } catch {
+        // A file tree-sitter can't handle: fall through to regex.
       }
-      if (spec.regex?.length) return { specs: unique(withRegex(language, content)), parsedBy: "regex" };
-      return { specs: [], parsedBy: "none" };
+    }
+    if (!spec.regex) return { imports: [], urls: [], parsedBy: "none" };
+    return { imports: unique(withRegex(language, content)), urls: HAS_TAGS.has(language) ? tagUrls(content) : [], parsedBy: "regex" };
+  }
+
+  return {
+    async read(language, content) {
+      const refs = await readCode(language, content);
+      // CSS names files only inside url() and @import, and tree-sitter already read those.
+      if (language === "css" && refs.parsedBy === "tree-sitter") return refs;
+      // Skip addresses we already know exactly. Guessing at those could turn a broken link into a working one.
+      const known = new Set(refs.urls.map((u) => u.url));
+      refs.urls.push(...quotedUrls(content).filter((u) => !known.has(u.url)));
+      return refs;
     },
     note() {
       if (engineFailed) return "The code reader couldn't start, so every road on this map is an estimate.";
@@ -127,9 +158,18 @@ export function createParser(wasm: WasmSource): ImportParser {
   };
 }
 
-function withTreeSitter(language: string, loaded: LoadedLanguage, content: string): string[] {
+interface TreeResult {
+  imports: string[];
+  urls: UrlRef[];
+  /** Styles and scripts written inside an HTML page. */
+  inside: { language: string; code: string }[];
+}
+
+function withTreeSitter(language: string, loaded: LoadedLanguage, content: string): TreeResult {
   const tree = loaded.parser.parse(content);
   const specs: string[] = [];
+  const urls: UrlRef[] = [];
+  const inside: TreeResult["inside"] = [];
   try {
     for (const { query, calls } of loaded.queries) {
       for (const match of query.matches(tree.rootNode)) {
@@ -145,6 +185,20 @@ function withTreeSitter(language: string, loaded: LoadedLanguage, content: strin
           continue;
         }
 
+        const tag = get("tag"), attr = get("attr"), value = get("value");
+        if (tag && attr && value) {
+          urls.push(...attributeUrls(tag.text, attr.text, value.text));
+          continue;
+        }
+        const cssUrl = get("url");
+        if (cssUrl) {
+          urls.push(...attributeUrls("css", "src", unwrapCssUrl(cssUrl.text)));
+          continue;
+        }
+        const css = get("css"), js = get("js");
+        if (css) inside.push({ language: "css", code: css.text });
+        if (js) inside.push({ language: "javascript", code: js.text });
+
         const src = get("src")?.text;
         if (!src) continue;
         const cleaned = cleanSpec(language, src, fn);
@@ -159,7 +213,7 @@ function withTreeSitter(language: string, loaded: LoadedLanguage, content: strin
   } finally {
     tree.delete();
   }
-  return specs;
+  return { imports: specs, urls, inside };
 }
 
 function withRegex(language: string, content: string): string[] {

@@ -2,6 +2,8 @@
 // Tree-sitter queries read the real syntax tree. Regex patterns are the fallback, and
 // anything found that way is marked "estimated" on the map.
 
+import { mediaKind } from "./files.ts";
+
 const EXTENSIONS: Record<string, string> = {
   js: "javascript", mjs: "javascript", cjs: "javascript", jsx: "javascript",
   ts: "typescript", mts: "typescript", cts: "typescript", tsx: "tsx",
@@ -25,6 +27,8 @@ const EXTENSIONS: Record<string, string> = {
 };
 
 export function languageOf(path: string): string {
+  const media = mediaKind(path);
+  if (media) return media;
   const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
   if (name === "dockerfile") return "docker";
   if (name === "makefile") return "make";
@@ -36,7 +40,9 @@ export function languageOf(path: string): string {
 /**
  * One tree-sitter pattern. Capture names the code understands:
  * @src the import string, @fn a called function's name (checked against `calls`),
- * @name an imported name (Python "from . import x"), @mod a Rust `mod x;` item.
+ * @name an imported name (Python "from . import x"), @mod a Rust `mod x;` item,
+ * @tag, @attr and @value an HTML attribute, @url the brackets after CSS's url,
+ * @css and @js code written inside an HTML page.
  */
 export interface QueryPattern {
   query: string;
@@ -146,10 +152,27 @@ export const LANGUAGES: Record<string, LanguageSpec> = {
   },
   swift: { regex: [/^[ \t]*import[ \t]+(\w+)/gm] },
   dart: { regex: [/^[ \t]*(?:import|export|part)[ \t]+['"]([^'"]+)['"]/gm] },
-  css: { regex: [/@import[ \t]+(?:url\()?['"]([^'"]+)['"]/g] },
+  css: {
+    grammar: "css",
+    queries: [
+      { query: "(import_statement (string_value) @src)" },
+      // Take the whole bracket: for url(../a.png) the grammar loses the "../" from the value itself.
+      { query: "(call_expression (function_name) @fn (arguments) @url)", calls: ["url"] },
+    ],
+    regex: [/@import[ \t]+(?:url\()?['"]([^'"]+)['"]/g],
+  },
   scss: { regex: [/@(?:import|use|forward)[ \t]+['"]([^'"]+)['"]/g] },
   less: { regex: [/@import[ \t]+(?:\([\w, ]+\)[ \t]*)?['"]([^'"]+)['"]/g] },
-  html: { regex: [/<script[^>]+src=['"]([^'"]+)['"]/g, /<link[^>]+href=['"]([^'"]+\.css)['"]/g] },
+  html: {
+    grammar: "html",
+    queries: [
+      { query: "(_ (tag_name) @tag (attribute (attribute_name) @attr (quoted_attribute_value (attribute_value) @value)))" },
+      { query: "(_ (tag_name) @tag (attribute (attribute_name) @attr (attribute_value) @value))" },
+      { query: "(style_element (raw_text) @css)" },
+      { query: "(script_element (raw_text) @js)" },
+    ],
+    regex: [], // tagUrls in urls.ts is the fallback
+  },
 };
 
 /**

@@ -1,15 +1,10 @@
 // A tiny reader for .tar.gz archives, so the whole repo arrives in one download
 // with no extra npm packages. Handles the ustar, pax and GNU long-name headers GitHub uses.
 import { gunzipSync } from "node:zlib";
-import { LIMITS } from "./files.ts";
-
-export interface TarEntry {
-  path: string;
-  data: Buffer;
-}
+import { LIMITS, mediaKind, type RawFile } from "./files.ts";
 
 export interface TarResult {
-  entries: TarEntry[];
+  entries: RawFile[];
   /** GitHub puts the commit SHA in the archive's global header comment. */
   comment?: string;
 }
@@ -55,7 +50,7 @@ export function readTarGz(
     if ((err as NodeJS.ErrnoException).code === "ERR_BUFFER_TOO_LARGE") throw new Error("This repo is too big for RepoAtlas right now.");
     throw new Error("The download from GitHub was damaged. Please try again.");
   }
-  const entries: TarEntry[] = [];
+  const entries: RawFile[] = [];
   let comment: string | undefined;
   let nextPath: string | undefined;
   let offset = 0;
@@ -101,7 +96,7 @@ export function readTarGz(
     }
     if (!path) continue;
     if (opts.keep && !opts.keep(path, size)) continue;
-    entries.push({ path, data: Buffer.from(data) });
+    entries.push({ path, size, data: mediaKind(path) ? new Uint8Array() : Buffer.from(data) });
   }
 
   return { entries, comment };

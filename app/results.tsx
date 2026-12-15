@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { mediaKind } from "../lib/files.ts";
 import type { District, RepoFile, RepoMap } from "../lib/types.ts";
 
 // One colour per language, so the skyline already hints at what each district is made of.
@@ -9,11 +10,19 @@ const LANGUAGE_COLORS: Record<string, string> = {
   java: "#e76f00", kotlin: "#a97bff", rust: "#dea584", ruby: "#cc342d", c: "#8a8f98", cpp: "#f34b7d",
   c_sharp: "#68217a", php: "#777bb4", swift: "#f05138", dart: "#00b4ab", vue: "#41b883",
   svelte: "#ff3e00", css: "#a86fd1", scss: "#c6538c", html: "#e34c26", markdown: "#9aa3ad",
+  image: "#e58fb1", video: "#d9663d", audio: "#57a773", font: "#b49a67",
 };
 const colorOf = (language: string) => LANGUAGE_COLORS[language] ?? "#c3c8cf";
 
 /** "1 file", "2 files", "1,200 files" */
 const count = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
+
+/** "840 bytes", "12 KB", "3.4 MB" */
+function fileSize(bytes: number): string {
+  if (bytes < 1000) return count(bytes, "byte");
+  if (bytes < 1_000_000) return `${Math.round(bytes / 1000)} KB`;
+  return `${(bytes / 1_000_000).toFixed(1)} MB`;
+}
 
 /** More bars than this get too thin to see. */
 const MAX_BARS = 80;
@@ -45,6 +54,21 @@ export function Results({ map }: { map: RepoMap }) {
   }, [map]);
 
   const maxLines = useMemo(() => map.files.reduce((max, f) => Math.max(max, f.lines), 1), [map]);
+  const media = useMemo(() => map.files.filter((f) => mediaKind(f.path)).length, [map]);
+  const roads = useMemo(() => {
+    const totals = { import: 0, link: 0, media: 0, estimated: 0 };
+    for (const e of map.edges) {
+      totals[e.type]++;
+      if (e.estimated) totals.estimated++;
+    }
+    return totals;
+  }, [map]);
+  const roadKinds = [
+    roads.import && count(roads.import, "import"),
+    roads.link && count(roads.link, "page link"),
+    roads.media && `${roads.media.toLocaleString()} to media`,
+  ].filter(Boolean);
+
   const { repo, stats: s } = map;
   const title = repo.owner ? `${repo.owner}/${repo.name}` : repo.name;
 
@@ -70,23 +94,23 @@ export function Results({ map }: { map: RepoMap }) {
       </div>
 
       <div className="stats">
-        <Stat label="Files (buildings)" value={s.files} />
+        <Stat label="Files (buildings)" value={s.files} detail={media ? `${media.toLocaleString()} are images or other media` : undefined} />
         <Stat label="Lines" value={s.lines} />
         <Stat label="Districts" value={map.districts.length} />
-        <Stat label="Roads (imports)" value={s.edges} />
+        <Stat label="Roads" value={s.edges} detail={roadKinds.join(" · ")} />
       </div>
 
-      {(s.estimatedFiles > 0 || s.truncated || s.parserNote) && (
+      {(roads.estimated > 0 || s.truncated || s.parserNote) && (
         <p className="note">
           {s.parserNote ??
-            (s.estimatedFiles > 0 &&
-              `Roads from ${count(s.estimatedFiles, "file")} are estimated, because RepoAtlas can't fully read their languages yet.`)}
+            (roads.estimated > 0 &&
+              `${roads.estimated.toLocaleString()} of ${count(s.edges, "road")} ${roads.estimated === 1 ? "is an estimate" : "are estimates"}, found by searching the text, so double-check before relying on ${roads.estimated === 1 ? "it" : "them"}.`)}
           {s.truncated && " This project is very big, so only part of it is mapped."}
         </p>
       )}
 
       <h3>Skyline preview</h3>
-      <p className="muted">Each bar is a file, and taller means more lines. Point at or tap a bar to see which file it is.</p>
+      <p className="muted">Each bar is a file, and taller means more lines. Images and other media are the shortest bars. Point at or tap a bar to see which file it is.</p>
       <div className="districts">
         {map.districts.map((d) => (
           <DistrictCard key={d.path} district={d} files={byDistrict.get(d.path) ?? []} maxLines={maxLines} />
@@ -182,8 +206,8 @@ function DistrictCard({ district, files, maxLines }: { district: District; files
           <>
             <code>{file.path}</code>
             <span className="muted">
-              {count(file.lines, "line")} · used by {count(file.importedBy, "file")}
-              {file.parsedBy === "regex" && " · estimated"}
+              {mediaKind(file.path) ? fileSize(file.bytes) : count(file.lines, "line")} · used by {count(file.importedBy, "file")}
+              {file.parsedBy === "regex" && " · its roads are estimates"}
             </span>
           </>
         ) : (
@@ -194,11 +218,12 @@ function DistrictCard({ district, files, maxLines }: { district: District; files
   );
 }
 
-function Stat({ label, value }: { label: string; value: number }) {
+function Stat({ label, value, detail }: { label: string; value: number; detail?: string }) {
   return (
     <div className="stat">
       <span className="muted">{label}</span>
       <strong>{value.toLocaleString()}</strong>
+      {detail && <span className="muted stat-detail">{detail}</span>}
     </div>
   );
 }

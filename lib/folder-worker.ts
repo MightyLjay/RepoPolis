@@ -1,13 +1,16 @@
 // Maps a picked folder in a background thread, so the page doesn't freeze on big projects.
 import { buildRepoMap } from "./analyze.ts";
-import { toSourceFiles } from "./files.ts";
+import { mediaKind, toSourceFiles, type RawFile } from "./files.ts";
 import type { PickedFolder } from "./folder.ts";
 import { browserParser } from "./parser-browser.ts";
 
 self.onmessage = async ({ data: folder }: MessageEvent<PickedFolder>) => {
   try {
-    const entries = [];
-    for (const { path, file } of folder.files) entries.push({ path, data: new Uint8Array(await file.arrayBuffer()) });
+    const entries: RawFile[] = [];
+    for (const { path, file } of folder.files) {
+      const data = mediaKind(path) ? new Uint8Array() : new Uint8Array(await file.arrayBuffer());
+      entries.push({ path, size: file.size, data });
+    }
     const { files, skipped, truncated } = toSourceFiles(entries);
     const map = await buildRepoMap(
       {

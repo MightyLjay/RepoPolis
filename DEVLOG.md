@@ -10,6 +10,9 @@ One entry per session: what was built, what I decided, and what I changed or rew
 - GitHub links to folders, files and README tabs now work. Downloads use codeload, because the GitHub API allows only about 60 an hour per address and Vercel sites share addresses.
 - Added folder mapping that runs in the browser, in a background thread.
 - Fixed the page: clearer errors, landmarks for Go projects, and file details that work by touch and keyboard.
+- Added roads for page links, images, fonts, video and audio. HTML and CSS are now read by tree-sitter. Page and image names inside other code become estimated roads, and only when the file exists.
+- Checked four real website repos: 362 exact addresses connected, and none went anywhere a browser wouldn't. 28 didn't connect: 25 point to files that aren't in the repo, and 3 to file types we skip.
+- Started `PROGRESS.md` to track what's done and what's next.
 
 **Decided by me**
 - RepoAtlas maps any code folder, not only GitHub repos.
@@ -22,4 +25,3 @@ One entry per session: what was built, what I decided, and what I changed or rew
 **Known problems**
 - Flask: 43 of 218 roads go to a test file named `flask.py` instead of the real Flask package.
 - Grouped imports are missed in Rust (`use crate::{a, b}`) and PHP.
-- Links between web pages and images aren't roads yet.

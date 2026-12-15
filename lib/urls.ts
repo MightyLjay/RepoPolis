@@ -1,0 +1,80 @@
+// Finds the addresses a file uses: links to other pages, stylesheets, scripts, images and fonts.
+// lib/resolve.ts then works out which file in the repo each address points to.
+
+import { MEDIA_EXTENSIONS } from "./files.ts";
+
+export interface UrlRef {
+  url: string;
+  /** True for links that open another page, false for things a page loads, like images. */
+  link: boolean;
+  /** True when it was found by searching text instead of by tree-sitter. */
+  estimated: boolean;
+  /** True when it's only a file name in quotes, so we don't know which folder it starts from. */
+  guess?: boolean;
+}
+
+/** Tags that send people to another page, or show one inside this page. */
+const LINK_TAGS = new Set(["a", "area", "form", "frame", "iframe"]);
+const URL_ATTRIBUTES = new Set(["href", "xlink:href", "src", "data-src", "action", "poster", "data", "background"]);
+
+const usable = (url: string) => url !== "" && !url.startsWith("#") && !url.startsWith("data:");
+
+/** The addresses in one HTML attribute, e.g. tag "img", attribute "src". */
+export function attributeUrls(tag: string, attribute: string, value: string, estimated = false): UrlRef[] {
+  const name = attribute.toLowerCase();
+  let urls: string[] = [];
+  if (name === "style") urls = cssUrls(value);
+  // srcset lists several sizes: "small.jpg 480w, large.jpg 1080w"
+  else if (name === "srcset" || name === "data-srcset") urls = value.split(",").map((part) => part.trim().split(/\s+/)[0]);
+  else if (URL_ATTRIBUTES.has(name)) urls = [value.trim()];
+  const link = LINK_TAGS.has(tag.toLowerCase());
+  return urls.filter(usable).map((url) => ({ url, link, estimated }));
+}
+
+/** Takes the address out of CSS's url(...), with or without quotes. */
+export function unwrapCssUrl(text: string): string {
+  return text.trim().replace(/^\(|\)$/g, "").trim().replace(/^["']|["']$/g, "");
+}
+
+function cssUrls(css: string): string[] {
+  return [...css.matchAll(/url(\([^)]*\))/gi)].map((m) => unwrapCssUrl(m[1]));
+}
+
+/** HTML addresses by text search, for files that mix HTML with other code, like PHP and Vue. */
+export function tagUrls(content: string): UrlRef[] {
+  const found: UrlRef[] = [];
+  for (const [, tag, attributes] of withoutComments(content).matchAll(/<([a-z][\w-]*)\s([^>]*)>/gi)) {
+    for (const [, name, double, single] of attributes.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+      found.push(...attributeUrls(tag, name, double ?? single, true));
+    }
+  }
+  return found;
+}
+
+const PAGE = "html?|php";
+const MEDIA = MEDIA_EXTENSIONS.join("|");
+const FILE_NAME = `[^\\n]{1,300}?\\.(?:${PAGE}|${MEDIA})(?:[?#][^\\n]*?)?`;
+// One pattern per kind of quote, because the name can't contain the quote that ends it.
+const QUOTED_FILES = [["\"", "\""], ["'", "'"], ["`", "`"], ["\\(", "\\)"]].map(
+  ([open, close]) => new RegExp(`${open}(${FILE_NAME.replaceAll("[^\\n]", `[^\\n${close}${open}]`)})${close}`, "gi"),
+);
+const IS_PAGE = new RegExp(`\\.(?:${PAGE})(?:[?#]|$)`, "i");
+
+/**
+ * Page and media names inside any code, like location.href = "about.html" or "images/logo.png".
+ * We can't be sure what they mean, so they only become roads when such a file really exists.
+ */
+export function quotedUrls(content: string): UrlRef[] {
+  const text = withoutComments(content);
+  return QUOTED_FILES.flatMap((pattern) =>
+    [...text.matchAll(pattern)].map(([, name]) => {
+      const url = name.trim().replace(/^location:\s*/i, ""); // PHP: header("Location: login.php")
+      return { url, link: IS_PAGE.test(url), estimated: true, guess: true };
+    }),
+  );
+}
+
+/** Drops <!-- ... --> so images and links that were switched off don't become roads. */
+function withoutComments(content: string): string {
+  return content.replace(/<!--[\s\S]*?-->/g, "");
+}

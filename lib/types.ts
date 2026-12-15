@@ -7,9 +7,9 @@ export type ParsedBy = "tree-sitter" | "regex" | "none";
 export interface RepoFile {
   /** Path inside the repo, always with forward slashes, e.g. "src/app/page.tsx". */
   path: string;
-  /** Language id, e.g. "typescript", "python", or "other". */
+  /** Language id, e.g. "typescript" or "python", a kind of media ("image", "font", "video", "audio"), or "other". */
   language: string;
-  /** Number of lines. Building height in the city. */
+  /** Number of lines. Building height in the city. Always 0 for media. */
   lines: number;
   bytes: number;
   /** Which district (neighbourhood) the file belongs to. */
@@ -19,7 +19,7 @@ export interface RepoFile {
   imports: string[];
   /** Outside packages this file uses, e.g. "react", "numpy". */
   external: string[];
-  /** How many files in the repo import this one. Busy roads lead here. */
+  /** How many files in the repo import, link to or show this one. Busy roads lead here. */
   importedBy: number;
 }
 
@@ -28,6 +28,10 @@ export interface Edge {
   /** A file path, or a folder path when kind is "folder" (Go, Java wildcards, C#). */
   to: string;
   kind: "file" | "folder";
+  /** Why the road exists: code that uses other code, a link to a page, or a picture, font or video being shown. */
+  type: "import" | "link" | "media";
+  /** True when the road was found by searching text instead of by tree-sitter, so it may be wrong. */
+  estimated: boolean;
 }
 
 export interface District {

@@ -1,11 +1,11 @@
 // Reads a folder on your computer, so you can test RepoAtlas on your own projects offline.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import { shouldSkip, toSourceFiles } from "./files.ts";
+import { mediaKind, shouldSkip, toSourceFiles, type RawFile } from "./files.ts";
 import type { SourceFile } from "./types.ts";
 
 export function readLocalFolder(root: string): { files: SourceFile[]; skipped: number; truncated: boolean } {
-  const entries: { path: string; data: Buffer }[] = [];
+  const entries: RawFile[] = [];
   let skippedEarly = 0;
 
   const walk = (dir: string) => {
@@ -23,7 +23,7 @@ export function readLocalFolder(root: string): { files: SourceFile[]; skipped: n
         skippedEarly++;
         continue;
       }
-      entries.push({ path: rel, data: readFileSync(full) });
+      entries.push({ path: rel, size: info.size, data: mediaKind(rel) ? new Uint8Array() : readFileSync(full) });
     }
   };
   walk(root);

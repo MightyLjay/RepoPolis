@@ -59,6 +59,7 @@ button:disabled { opacity: 0.6; cursor: wait; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 20px 0; }
 .stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
 .stat strong { font-size: 26px; font-weight: 600; }
+.stat-detail { font-size: 13px; line-height: 1.4; }
 
 .note { background: var(--card); border-left: 3px solid var(--accent); padding: 10px 14px; }
 

@@ -8,6 +8,9 @@ export type Resolution =
   | { kind: "external"; name: string }
   | null; // looked local but isn't in the repo
 
+/** Folders that often hold a website's files without being part of the address. */
+const SITE_FOLDERS = ["", "public/", "static/", "assets/", "src/", "templates/", "views/"];
+
 const JS_EXTS = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".vue", ".svelte", ".astro", ".json"];
 
 export class Resolver {
@@ -45,6 +48,7 @@ export class Resolver {
       case "vue":
       case "svelte":
       case "astro":
+      case "html": // code inside <script> tags
         return this.js(spec, from);
       case "python":
         return this.python(spec, from);
@@ -71,8 +75,6 @@ export class Resolver {
       case "scss":
       case "less":
         return this.style(spec, from);
-      case "html":
-        return this.web(spec, from);
       default:
         return this.generic(spec, from);
     }
@@ -246,7 +248,7 @@ export class Resolver {
   }
 
   private style(spec: string, from: string): Resolution {
-    if (/^(https?:)?\/\//.test(spec)) return null;
+    if (/^(https?:)?\//.test(spec)) return this.url(spec, from);
     if (spec.startsWith("~") || spec.startsWith("sass:")) return { kind: "external", name: spec.replace(/^~/, "").split("/")[0] };
     // Bare names like "variables" are usually local partials (_variables.scss), so look locally first.
     const base = joinPath(dirOf(from), spec);
@@ -262,10 +264,48 @@ export class Resolver {
     return spec.startsWith(".") ? null : { kind: "external", name: spec.split("/")[0] };
   }
 
-  private web(spec: string, from: string): Resolution {
-    if (/^(https?:)?\/\//.test(spec)) return { kind: "external", name: spec.replace(/^(https?:)?\/\//, "").split("/")[0] };
-    const base = spec.startsWith("/") ? spec.slice(1) : joinPath(dirOf(from), spec);
-    return this.files.has(base) ? { kind: "file", to: base } : null;
+  /**
+   * An address from HTML, CSS or a quoted file name. With `guess` we don't know which folder it
+   * starts from, so the folders above are tried too, but only an exact file counts.
+   */
+  url(address: string, from: string, guess = false): Resolution {
+    const site = /^(?:https?:)?\/\/([^/?#]+)/i.exec(address);
+    if (site) return { kind: "external", name: site[1] };
+    // "mailto:", "javascript:" and template placeholders like {{ url }} don't point to a file.
+    if (/^[a-z][\w+.-]*:/i.test(address) || /[{}<>]/.test(address)) return null;
+
+    let path = address.split(/[?#]/)[0].replace(/\\/g, "/");
+    try {
+      path = decodeURIComponent(path); // "my%20photo.png" is the file "my photo.png"
+    } catch {
+      // A stray % sign: use the address as it is.
+    }
+    if (!path) return null;
+
+    const fromTop = /^~?@?\//.test(path); // "/logo.png", or "@/logo.png" in Vue
+    const rest = path.replace(/^~?@?\//, "");
+    const folders = [dirOf(from)];
+    while (folders[folders.length - 1]) folders.push(dirOf(folders[folders.length - 1]));
+
+    let bases: string[] = [];
+    if (!fromTop) bases.push(joinPath(dirOf(from), path));
+    // "/logo.png" starts at the website's top folder, which can be any folder above this file.
+    // Look from the top down for those, and from the nearest folder up for guesses.
+    if (fromTop) folders.reverse();
+    if (fromTop || guess) bases.push(...folders.flatMap((dir) => SITE_FOLDERS.map((site) => joinPath(dir, site + rest))));
+    // joinPath gives "" for the top folder, but also when a path with a name in it climbs out of the repo.
+    if (/[^./]/.test(path)) bases = bases.filter(Boolean);
+
+    for (const base of bases) {
+      const hit = this.firstFile([base]) ?? (guess ? undefined : this.firstFile(pageCandidates(base)));
+      if (hit) return { kind: "file", to: hit };
+    }
+    // "Images/Logo.PNG" works on Windows even when the file is images/logo.png, so people write it.
+    for (const base of bases) {
+      const hit = this.lowerSuffix.get(base.toLowerCase())?.find((p) => p.length === base.length);
+      if (hit) return { kind: "file", to: hit };
+    }
+    return null;
   }
 
   private generic(spec: string, from: string): Resolution {
@@ -320,6 +360,12 @@ function jsCandidates(base: string): string[] {
     out.push(`${stem}.ts`, `${stem}.tsx`, `${stem}.mts`, `${stem}.cts`);
   }
   return out;
+}
+
+/** The files a web server tries for "/about" or for a folder like "/". */
+function pageCandidates(base: string): string[] {
+  const inside = base && `${base}/`;
+  return [`${base}.html`, `${base}.php`, `${inside}index.html`, `${inside}index.htm`, `${inside}index.php`].filter((p) => !p.startsWith("."));
 }
 
 /** "react-dom/client" → "react-dom", "@scope/pkg/sub" → "@scope/pkg". */

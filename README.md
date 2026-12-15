@@ -4,7 +4,8 @@ Explore any codebase as a 3D city. This is **phase 1 (weeks 1–3)**: turning a 
 
 - **Buildings** are files. Height = lines of code.
 - **Districts** are folders near the top of the repo. Big ones are split into their subfolders automatically.
-- **Roads** are imports: which file uses which.
+- **Roads** show which file uses which: imports, links between web pages, and pages showing images. Roads found by searching text instead of reading the code properly are marked as estimates.
+- **Images, fonts, video and audio** are small buildings. They're never opened, only listed.
 
 ## Run it
 
@@ -37,7 +38,8 @@ Each run saves `maps/<owner>-<repo>.json`.
 |---|---|
 | `lib/github.ts` | Downloads the whole repo as one `.tar.gz` (one request, not one per file) |
 | `lib/tar.ts` | Unpacks it in memory, with no extra packages |
-| `lib/files.ts` | Leaves out `node_modules`, builds, lockfiles, images and other binaries |
+| `lib/files.ts` | Leaves out `node_modules`, builds, lockfiles and binaries, and recognizes images and other media |
+| `lib/urls.ts` | Finds the pages, styles and media that HTML, CSS and other code point to |
 | `lib/languages.ts` | Works out each file's language, plus the tree-sitter queries and regex fallbacks for imports |
 | `lib/parser.ts` | Reads imports with tree-sitter. Where tree-sitter can't, it uses regex and marks the file `"parsedBy": "regex"` (estimated) |
 | `lib/parser-node.ts`, `lib/parser-browser.ts` | Tell the parser where tree-sitter's files are: on disk, or by URL |
@@ -48,7 +50,7 @@ Each run saves `maps/<owner>-<repo>.json`.
 | `app/page.tsx`, `app/results.tsx` | The page: a GitHub link or folder in, a 2D skyline preview of every district out |
 | `scripts/copy-wasm.ts` | Copies tree-sitter's files into `public/` for the browser. Runs by itself before `dev` and `build` |
 
-Tree-sitter is set up for JavaScript, TypeScript, Python, Go, Java, Rust, Ruby, C, C++ and C#; if a grammar fails to load, that language falls back to regex. Kotlin, PHP, Swift, Dart, Vue, Svelte, CSS and HTML use regex for now, so their roads are marked estimated.
+Tree-sitter is set up for JavaScript, TypeScript, Python, Go, Java, Rust, Ruby, C, C++, C#, HTML and CSS; if a grammar fails to load, that language falls back to regex. Kotlin, PHP, Swift, Dart, Vue, Svelte, SCSS and Less use regex for now, so their roads are marked estimated.
 
 ## The map data
 
@@ -61,7 +63,7 @@ Tree-sitter is set up for JavaScript, TypeScript, Python, Go, Java, Rust, Ruby, 
   "stats": { "files": 42, "edges": 97, "estimatedFiles": 0 },
   "districts": [{ "path": "source", "label": "", "files": 18, "lines": 2400 }],
   "files": [{ "path": "source/core/Ky.ts", "lines": 380, "importedBy": 6, "parsedBy": "tree-sitter" }],
-  "edges": [{ "from": "source/index.ts", "to": "source/core/Ky.ts", "kind": "file" }]
+  "edges": [{ "from": "source/index.ts", "to": "source/core/Ky.ts", "kind": "file", "type": "import", "estimated": false }]
 }
 ```
 

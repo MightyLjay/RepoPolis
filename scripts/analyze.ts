@@ -50,6 +50,8 @@ async function main() {
   const s = map.stats;
   console.log(`\n${map.repo.owner ? `${map.repo.owner}/` : ""}${map.repo.name}  (${((Date.now() - started) / 1000).toFixed(1)}s)`);
   console.log(`  ${s.files} files, ${s.lines.toLocaleString()} lines, ${map.districts.length} districts, ${s.edges} roads`);
+  const roads = (type: string) => map.edges.filter((e) => e.type === type).length;
+  console.log(`  roads: ${roads("import")} imports, ${roads("link")} page links, ${roads("media")} to media   estimated: ${map.edges.filter((e) => e.estimated).length}`);
   console.log(`  read with tree-sitter: ${s.parsedFiles}   estimated with regex: ${s.estimatedFiles}   skipped: ${s.skippedFiles}`);
   if (s.parserNote) console.log(`  note: ${s.parserNote}`);
   console.log("\n  Biggest districts:");
