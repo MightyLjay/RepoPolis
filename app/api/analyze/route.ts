@@ -2,6 +2,7 @@
 import { NextResponse } from "next/server";
 import { buildRepoMap } from "../../../lib/analyze.ts";
 import { fetchGitHubRepo, parseGitHubUrl } from "../../../lib/github.ts";
+import { nodeParser } from "../../../lib/parser-node.ts";
 import type { RepoMap } from "../../../lib/types.ts";
 
 export const runtime = "nodejs";
@@ -41,7 +42,7 @@ export async function POST(request: Request) {
       files: repo.files,
       skipped: repo.skipped,
       truncated: repo.truncated,
-    });
+    }, nodeParser);
     cache.set(key, { map, at: Date.now() });
     return NextResponse.json(map);
   } catch (err) {

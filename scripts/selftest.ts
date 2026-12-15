@@ -5,7 +5,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { buildRepoMap } from "../lib/analyze.ts";
+import { LANGUAGES } from "../lib/languages.ts";
 import { readLocalFolder } from "../lib/local.ts";
+import { nodeParser } from "../lib/parser-node.ts";
 
 const SAMPLE: Record<string, string> = {
   "package.json": `{ "name": "sample" }\n`,
@@ -66,7 +68,7 @@ async function main() {
       writeFileSync(join(dir, path), content);
     }
     const { files, skipped, truncated } = readLocalFolder(dir);
-    const map = await buildRepoMap({ repo: { source: "local", name: "sample", ref: "local" }, files, skipped, truncated });
+    const map = await buildRepoMap({ repo: { source: "local", name: "sample", ref: "local" }, files, skipped, truncated }, nodeParser);
 
     const roads = new Set(map.edges.map((e) => `${e.from} → ${e.to}`));
     const packages = new Set(map.files.flatMap((f) => f.external));
@@ -85,6 +87,12 @@ async function main() {
     const leaked = map.files.some((f) => f.path.startsWith("node_modules/"));
     if (leaked) failures++;
     console.log(`${leaked ? "MISS" : "ok  "}  node_modules left off the map`);
+
+    // The roads can all be right even when only regex ran, so check who did the reading too.
+    const notRead = map.files.filter((f) => LANGUAGES[f.language]?.grammar && f.parsedBy !== "tree-sitter");
+    if (notRead.length || map.stats.parserNote) failures++;
+    console.log(`${notRead.length || map.stats.parserNote ? "MISS" : "ok  "}  tree-sitter read every file it has rules for`);
+    for (const f of notRead) console.log(`        not read: ${f.path}`);
 
     const s = map.stats;
     console.log(`\n${s.files} files, ${s.edges} roads, ${map.districts.length} districts: ${map.districts.map((d) => d.path).join(", ")}`);

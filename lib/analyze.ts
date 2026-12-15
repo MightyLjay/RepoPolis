@@ -1,7 +1,7 @@
 // Builds the map data for the city: files (buildings), districts (neighbourhoods) and
 // edges (roads between files that use each other).
 import { languageOf } from "./languages.ts";
-import { extractImports, parserNote } from "./parser.ts";
+import type { ImportParser } from "./parser.ts";
 import { Resolver } from "./resolve.ts";
 import type { District, Edge, RepoFile, RepoMap, SourceFile } from "./types.ts";
 
@@ -12,7 +12,7 @@ export interface AnalyzeInput {
   truncated: boolean;
 }
 
-export async function buildRepoMap(input: AnalyzeInput): Promise<RepoMap> {
+export async function buildRepoMap(input: AnalyzeInput, parser: ImportParser): Promise<RepoMap> {
   const sources = [...input.files].sort((a, b) => a.path.localeCompare(b.path));
   const resolver = new Resolver(sources.map((f) => f.path));
 
@@ -22,7 +22,7 @@ export async function buildRepoMap(input: AnalyzeInput): Promise<RepoMap> {
 
   for (const src of sources) {
     const language = languageOf(src.path);
-    const { specs, parsedBy } = await extractImports(language, src.content);
+    const { specs, parsedBy } = await parser.extractImports(language, src.content);
     const external = new Set<string>();
 
     for (const spec of specs) {
@@ -74,7 +74,7 @@ export async function buildRepoMap(input: AnalyzeInput): Promise<RepoMap> {
       lines: files.reduce((n, f) => n + f.lines, 0),
       languages: sortCounts(languages),
       truncated: input.truncated,
-      parserNote: parserNote(),
+      parserNote: parser.note(),
     },
     districts,
     files,

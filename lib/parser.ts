@@ -1,8 +1,22 @@
 // Finds the imports in one file: tree-sitter first, regex when tree-sitter can't.
-import { createRequire } from "node:module";
-import path from "node:path";
+// This runs on the server and in the browser, so it never looks for files itself:
+// each place passes in a WasmSource that says where tree-sitter's files are.
 import { LANGUAGES, cleanSpec } from "./languages.ts";
 import type { ParsedBy } from "./types.ts";
+
+/** Where to get tree-sitter's .wasm files: from disk on the server, by URL in the browser. */
+export interface WasmSource {
+  /** Path or URL of tree-sitter's own engine. */
+  engine: string;
+  /** Reads the grammar for one language, e.g. "python". */
+  readGrammar(name: string): Promise<Uint8Array>;
+}
+
+export interface ImportParser {
+  extractImports(language: string, content: string): Promise<{ specs: string[]; parsedBy: ParsedBy }>;
+  /** Plain-English warning when tree-sitter isn't working properly. Shown on the map. */
+  note(): string | undefined;
+}
 
 // Small local shapes for the parts of web-tree-sitter we use, so the code compiles even
 // before `npm install` and works with both the 0.22 and the newer 0.25 APIs.
@@ -29,67 +43,88 @@ interface LoadedLanguage {
   queries: { query: TSQuery; calls?: string[] }[];
 }
 
-const requireFromProject = createRequire(path.join(process.cwd(), "package.json"));
+export function createParser(wasm: WasmSource): ImportParser {
+  let enginePromise: Promise<{ Parser: any; Language: any; Query?: any } | null> | null = null;
+  let engineFailed = false;
+  const failedLanguages = new Set<string>();
+  const languageCache = new Map<string, Promise<LoadedLanguage | null>>();
 
-let initPromise: Promise<{ Parser: any; Language: any; Query?: any } | null> | null = null;
-let initError: string | undefined;
-const languageCache = new Map<string, Promise<LoadedLanguage | null>>();
-
-/** Why tree-sitter isn't running, if it isn't. Shown in the map's stats. */
-export function parserNote(): string | undefined {
-  return initError;
-}
-
-function initTreeSitter() {
-  if (!initPromise) {
-    initPromise = (async () => {
+  function startEngine() {
+    enginePromise ??= (async () => {
       try {
         const mod: any = await import("web-tree-sitter");
         const Parser = mod.Parser ?? mod.default ?? mod;
+        await Parser.init({ locateFile: () => wasm.engine });
+        // Read Language only after init(): version 0.22 creates it during init, so before that it's undefined.
         const Language = mod.Language ?? Parser.Language;
-        const packageDir = path.dirname(requireFromProject.resolve("web-tree-sitter"));
-        await Parser.init({ locateFile: (file: string) => path.join(packageDir, file) });
         return { Parser, Language, Query: mod.Query };
       } catch (err) {
-        initError = `Tree-sitter couldn't start, so all imports are estimated with regex (${(err as Error).message}).`;
+        engineFailed = true;
+        console.warn("Tree-sitter couldn't start:", err);
         return null;
       }
     })();
+    return enginePromise;
   }
-  return initPromise;
-}
 
-function loadLanguage(language: string): Promise<LoadedLanguage | null> {
-  const spec = LANGUAGES[language];
-  if (!spec?.grammar || !spec.queries?.length) return Promise.resolve(null);
-  let pending = languageCache.get(language);
-  if (!pending) {
-    pending = (async () => {
-      const ts = await initTreeSitter();
-      if (!ts) return null;
-      try {
-        const wasmDir = path.join(path.dirname(requireFromProject.resolve("tree-sitter-wasms/package.json")), "out");
-        const lang = await ts.Language.load(path.join(wasmDir, `tree-sitter-${spec.grammar}.wasm`));
-        const parser: TSParser = new ts.Parser();
-        parser.setLanguage(lang);
-        // Compile each pattern on its own: one pattern a grammar doesn't know shouldn't sink the rest.
-        const queries: LoadedLanguage["queries"] = [];
-        for (const p of spec.queries!) {
-          try {
-            const query: TSQuery = typeof lang.query === "function" ? lang.query(p.query) : new ts.Query(lang, p.query);
-            queries.push({ query, calls: p.calls });
-          } catch {
-            // Unknown node type for this grammar version: skip this pattern.
+  function loadLanguage(language: string): Promise<LoadedLanguage | null> {
+    const spec = LANGUAGES[language];
+    if (!spec?.grammar || !spec.queries?.length) return Promise.resolve(null);
+    let pending = languageCache.get(language);
+    if (!pending) {
+      pending = (async () => {
+        const ts = await startEngine();
+        if (!ts) return null;
+        try {
+          const lang = await ts.Language.load(await wasm.readGrammar(spec.grammar!));
+          const parser: TSParser = new ts.Parser();
+          parser.setLanguage(lang);
+          // Compile each pattern on its own: one pattern a grammar doesn't know shouldn't sink the rest.
+          const queries: LoadedLanguage["queries"] = [];
+          for (const p of spec.queries!) {
+            try {
+              const query: TSQuery = typeof lang.query === "function" ? lang.query(p.query) : new ts.Query(lang, p.query);
+              queries.push({ query, calls: p.calls });
+            } catch (err) {
+              failedLanguages.add(language);
+              console.warn(`Tree-sitter pattern skipped for ${language}: ${p.query}`, err);
+            }
           }
+          return queries.length ? { parser, queries } : null;
+        } catch (err) {
+          // Say so out loud. A silent fallback here once hid that tree-sitter never ran at all.
+          failedLanguages.add(language);
+          console.warn(`Tree-sitter couldn't load ${language}:`, err);
+          return null;
         }
-        return queries.length ? { parser, queries } : null;
-      } catch {
-        return null; // grammar file missing or incompatible: this language uses regex
-      }
-    })();
-    languageCache.set(language, pending);
+      })();
+      languageCache.set(language, pending);
+    }
+    return pending;
   }
-  return pending;
+
+  return {
+    async extractImports(language, content) {
+      const spec = LANGUAGES[language];
+      if (!spec) return { specs: [], parsedBy: "none" };
+
+      const loaded = await loadLanguage(language);
+      if (loaded) {
+        try {
+          return { specs: unique(withTreeSitter(language, loaded, content)), parsedBy: "tree-sitter" };
+        } catch {
+          // A file tree-sitter can't handle: fall through to regex.
+        }
+      }
+      if (spec.regex?.length) return { specs: unique(withRegex(language, content)), parsedBy: "regex" };
+      return { specs: [], parsedBy: "none" };
+    },
+    note() {
+      if (engineFailed) return "The code reader couldn't start, so every road on this map is an estimate.";
+      if (failedLanguages.size) return `The code reader had trouble with ${[...failedLanguages].join(", ")}, so some of those roads are missing or estimated.`;
+      return undefined;
+    },
+  };
 }
 
 function withTreeSitter(language: string, loaded: LoadedLanguage, content: string): string[] {
@@ -152,22 +187,6 @@ function withRegex(language: string, content: string): string[] {
     }
   }
   return specs;
-}
-
-export async function extractImports(language: string, content: string): Promise<{ specs: string[]; parsedBy: ParsedBy }> {
-  const spec = LANGUAGES[language];
-  if (!spec) return { specs: [], parsedBy: "none" };
-
-  const loaded = await loadLanguage(language);
-  if (loaded) {
-    try {
-      return { specs: unique(withTreeSitter(language, loaded, content)), parsedBy: "tree-sitter" };
-    } catch {
-      // A file tree-sitter can't handle: fall through to regex.
-    }
-  }
-  if (spec.regex?.length) return { specs: unique(withRegex(language, content)), parsedBy: "regex" };
-  return { specs: [], parsedBy: "none" };
 }
 
 function unique(list: string[]): string[] {

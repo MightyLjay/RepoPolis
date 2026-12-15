@@ -8,6 +8,7 @@ import { basename, resolve } from "node:path";
 import { buildRepoMap } from "../lib/analyze.ts";
 import { fetchGitHubRepo, parseGitHubUrl } from "../lib/github.ts";
 import { readLocalFolder } from "../lib/local.ts";
+import { nodeParser } from "../lib/parser-node.ts";
 import type { RepoMap } from "../lib/types.ts";
 
 async function main() {
@@ -22,7 +23,7 @@ async function main() {
   if (args[0] === "--dir") {
     const dir = resolve(args[1] ?? ".");
     const { files, skipped, truncated } = readLocalFolder(dir);
-    map = await buildRepoMap({ repo: { source: "local", name: basename(dir), ref: "local" }, files, skipped, truncated });
+    map = await buildRepoMap({ repo: { source: "local", name: basename(dir), ref: "local" }, files, skipped, truncated }, nodeParser);
   } else {
     const ref = parseGitHubUrl(args[0]);
     console.log(`Downloading ${ref.owner}/${ref.name}…`);
@@ -39,7 +40,7 @@ async function main() {
       files: repo.files,
       skipped: repo.skipped,
       truncated: repo.truncated,
-    });
+    }, nodeParser);
   }
 
   mkdirSync("maps", { recursive: true });
