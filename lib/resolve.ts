@@ -1,6 +1,6 @@
 // Turns an import string like "../utils" or "app.models" into a file in the repo,
 // a folder in the repo, or the name of an outside package.
-import { posix } from "node:path";
+import { dirOf, joinPath, nameOf } from "./paths.ts";
 
 export type Resolution =
   | { kind: "file"; to: string }
@@ -83,7 +83,7 @@ export class Resolver {
   private js(spec: string, from: string): Resolution {
     const clean = spec.split(/[?#]/)[0];
     let bases: string[];
-    if (clean.startsWith(".")) bases = [this.join(posix.dirname(from), clean)];
+    if (clean.startsWith(".")) bases = [joinPath(dirOf(from), clean)];
     else if (clean.startsWith("@/") || clean.startsWith("~/")) {
       const rest = clean.slice(2);
       bases = [`src/${rest}`, rest, `app/${rest}`];
@@ -105,7 +105,7 @@ export class Resolver {
     if (dots > 0) {
       let dir = dirOf(from);
       for (let i = 1; i < dots; i++) dir = dirOf(dir);
-      const base = rest ? this.join(dir, rest) : dir;
+      const base = rest ? joinPath(dir, rest) : dir;
       const hit = this.firstFile([`${base}.py`, `${base}/__init__.py`, `${base}.pyi`]);
       if (hit) return { kind: "file", to: hit };
       if (base && this.dirs.has(base)) return { kind: "folder", to: base };
@@ -148,7 +148,7 @@ export class Resolver {
 
   private rust(spec: string, from: string): Resolution {
     // The folder where this file's child modules live: "a/b.rs" → "a/b", "a/b/mod.rs" → "a/b".
-    const fileName = posix.basename(from);
+    const fileName = nameOf(from);
     const isModRoot = ["mod.rs", "lib.rs", "main.rs"].includes(fileName);
     const moduleDir = isModRoot ? dirOf(from) : stripDotSlash(`${dirOf(from)}/${fileName.replace(/\.rs$/, "")}`);
 
@@ -193,7 +193,7 @@ export class Resolver {
 
   private ruby(spec: string, from: string): Resolution {
     if (spec.startsWith(".")) {
-      const base = this.join(posix.dirname(from), spec);
+      const base = joinPath(dirOf(from), spec);
       const hit = this.firstFile([base, `${base}.rb`]);
       return hit ? { kind: "file", to: hit } : null;
     }
@@ -206,7 +206,7 @@ export class Resolver {
     const system = spec.startsWith("<");
     const name = spec.replace(/^[<"]|[>"]$/g, "");
     if (!system) {
-      const local = this.join(posix.dirname(from), name);
+      const local = joinPath(dirOf(from), name);
       if (this.files.has(local)) return { kind: "file", to: local };
     }
     const hit = this.bySuffix([name], from);
@@ -230,7 +230,7 @@ export class Resolver {
       if (hit) return { kind: "file", to: hit };
       return { kind: "external", name: p.split("/")[0] };
     }
-    const hit = this.firstFile([this.join(posix.dirname(from), spec)]) ?? this.bySuffix([spec.replace(/^\.?\//, "")], from);
+    const hit = this.firstFile([joinPath(dirOf(from), spec)]) ?? this.bySuffix([spec.replace(/^\.?\//, "")], from);
     return hit ? { kind: "file", to: hit } : null;
   }
 
@@ -241,7 +241,7 @@ export class Resolver {
       const hit = this.bySuffix([`lib/${rest.join("/")}`], from);
       return hit ? { kind: "file", to: hit } : { kind: "external", name: pkg };
     }
-    const base = this.join(posix.dirname(from), spec);
+    const base = joinPath(dirOf(from), spec);
     return this.files.has(base) ? { kind: "file", to: base } : null;
   }
 
@@ -249,10 +249,10 @@ export class Resolver {
     if (/^(https?:)?\/\//.test(spec)) return null;
     if (spec.startsWith("~") || spec.startsWith("sass:")) return { kind: "external", name: spec.replace(/^~/, "").split("/")[0] };
     // Bare names like "variables" are usually local partials (_variables.scss), so look locally first.
-    const base = this.join(posix.dirname(from), spec);
+    const base = joinPath(dirOf(from), spec);
     if (base) {
       const dir = dirOf(base);
-      const name = posix.basename(base);
+      const name = nameOf(base);
       const prefix = dir ? `${dir}/` : "";
       const hit = this.firstFile([
         base, `${base}.scss`, `${base}.css`, `${base}.less`, `${prefix}_${name}.scss`, `${prefix}_${name}`, `${base}/_index.scss`,
@@ -264,13 +264,13 @@ export class Resolver {
 
   private web(spec: string, from: string): Resolution {
     if (/^(https?:)?\/\//.test(spec)) return { kind: "external", name: spec.replace(/^(https?:)?\/\//, "").split("/")[0] };
-    const base = spec.startsWith("/") ? spec.slice(1) : this.join(posix.dirname(from), spec);
+    const base = spec.startsWith("/") ? spec.slice(1) : joinPath(dirOf(from), spec);
     return this.files.has(base) ? { kind: "file", to: base } : null;
   }
 
   private generic(spec: string, from: string): Resolution {
     if (spec.startsWith(".")) {
-      const hit = this.firstFile([this.join(posix.dirname(from), spec)]);
+      const hit = this.firstFile([joinPath(dirOf(from), spec)]);
       return hit ? { kind: "file", to: hit } : null;
     }
     const hit = this.bySuffix([spec], from);
@@ -278,12 +278,6 @@ export class Resolver {
   }
 
   // ---------- helpers ----------
-
-  /** Joins and normalizes; returns "" when the path climbs out of the repo. */
-  private join(dir: string, rel: string): string {
-    const p = posix.normalize(posix.join(dir === "." ? "" : dir, rel));
-    return p.startsWith("..") ? "" : stripDotSlash(p);
-  }
 
   private firstFile(candidates: string[]): string | undefined {
     return candidates.find((c) => c && this.files.has(c));
@@ -357,12 +351,6 @@ function crateRoot(from: string): string {
   const parts = from.split("/");
   const src = parts.lastIndexOf("src");
   return src >= 0 ? parts.slice(0, src + 1).join("/") : dirOf(from);
-}
-
-/** posix.dirname, but "" instead of "." for the repo root. */
-function dirOf(p: string): string {
-  const d = posix.dirname(p);
-  return d === "." || d === "/" ? "" : d;
 }
 
 function stripDotSlash(p: string): string {

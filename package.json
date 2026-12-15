@@ -4,7 +4,9 @@
   "private": true,
   "description": "Explore any codebase as a 3D city. Phase 1: turn a GitHub repo into map data.",
   "scripts": {
+    "predev": "tsx scripts/copy-wasm.ts",
     "dev": "next dev",
+    "prebuild": "tsx scripts/copy-wasm.ts",
     "build": "next build",
     "start": "next start",
     "analyze": "tsx scripts/analyze.ts",

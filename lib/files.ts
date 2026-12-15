@@ -45,18 +45,19 @@ export function shouldSkip(path: string, size: number): boolean {
 }
 
 /** Files with a zero byte near the start are binary, whatever their name says. */
-export function looksBinary(data: Buffer): boolean {
+export function looksBinary(data: Uint8Array): boolean {
   const n = Math.min(data.length, 8000);
   for (let i = 0; i < n; i++) if (data[i] === 0) return true;
   return false;
 }
 
 /** Turns raw entries into text files, applying the skip rules and the file limit. */
-export function toSourceFiles(entries: { path: string; data: Buffer }[]): {
+export function toSourceFiles(entries: { path: string; data: Uint8Array }[]): {
   files: SourceFile[];
   skipped: number;
   truncated: boolean;
 } {
+  const decoder = new TextDecoder(); // works in Node and in the browser
   const files: SourceFile[] = [];
   let skipped = 0;
   let truncated = false;
@@ -70,7 +71,7 @@ export function toSourceFiles(entries: { path: string; data: Buffer }[]): {
       skipped++;
       continue;
     }
-    files.push({ path: e.path, content: e.data.toString("utf8"), bytes: e.data.length });
+    files.push({ path: e.path, content: decoder.decode(e.data), bytes: e.data.length });
   }
   return { files, skipped, truncated };
 }

@@ -2,6 +2,7 @@ node_modules/
 .next/
 out/
 maps/
+public/tree-sitter/
 .env
 .env.local
 next-env.d.ts

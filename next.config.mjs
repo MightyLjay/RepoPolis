@@ -7,6 +7,11 @@ const nextConfig = {
   outputFileTracingIncludes: {
     "/api/analyze": ["./node_modules/web-tree-sitter/*.wasm", "./node_modules/tree-sitter-wasms/out/*.wasm"],
   },
+  webpack: (config, { isServer }) => {
+    // web-tree-sitter mentions these Node modules but never uses them in a browser.
+    if (!isServer) config.resolve.fallback = { ...config.resolve.fallback, fs: false, path: false };
+    return config;
+  },
 };
 
 export default nextConfig;
