@@ -1,9 +1,10 @@
 // Builds the map data for the city: files (buildings), districts (neighbourhoods) and
 // edges (roads between files that use each other).
-import { mediaKind } from "./files.ts";
+import { mediaKind, shouldSkip } from "./files.ts";
 import { languageOf } from "./languages.ts";
+import { NameIndex, goAliases, type ReadFile } from "./names.ts";
 import type { CodeParser } from "./parser.ts";
-import { Resolver, type Resolution } from "./resolve.ts";
+import { Resolver } from "./resolve.ts";
 import type { District, Edge, RepoFile, RepoMap, SourceFile } from "./types.ts";
 
 export interface AnalyzeInput {
@@ -15,49 +16,34 @@ export interface AnalyzeInput {
 
 export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser): Promise<RepoMap> {
   const sources = [...input.files].sort((a, b) => a.path.localeCompare(b.path));
-  const resolver = new Resolver(sources.map((f) => f.path));
+  const resolver = new Resolver(sources);
+
+  // Read every file first: some roads depend on what the other files contain.
+  const read: ReadFile[] = [];
+  for (const source of sources) {
+    const language = languageOf(source.path);
+    read.push({ source, language, refs: await parser.read(language, source.content) });
+  }
+  const names = new NameIndex(read);
 
   const files: RepoFile[] = [];
-  const edgeKeys = new Set<string>();
   const edges: Edge[] = [];
-
-  for (const src of sources) {
-    const language = languageOf(src.path);
-    const { imports, urls, parsedBy } = await parser.read(language, src.content);
-    const external = new Set<string>();
-
-    const addRoad = (r: Resolution, link: boolean, estimated: boolean) => {
-      if (!r || r.kind === "external" || r.to === src.path) return;
-      const key = `${src.path}\u0000${r.to}`;
-      if (edgeKeys.has(key)) return;
-      edgeKeys.add(key);
-      const type = r.kind === "file" && mediaKind(r.to) ? "media" : link ? "link" : "import";
-      edges.push({ from: src.path, to: r.to, kind: r.kind, type, estimated });
-    };
-
-    for (const spec of imports) {
-      const r = resolver.resolve(language, spec, src.path);
-      if (r?.kind === "external") external.add(r.name);
-      addRoad(r, false, parsedBy === "regex");
-    }
-    // Exact addresses come before guesses, so a road found both ways isn't marked as estimated.
-    for (const ref of urls) {
-      const r = resolver.url(ref.url, src.path, ref.guess);
-      // A link to another website isn't something this project uses, but a script or font from one is.
-      if (r?.kind === "external" && !ref.link && !ref.guess) external.add(r.name);
-      addRoad(r, ref.link, ref.estimated);
-    }
-
+  for (const file of read) {
+    const found = findRoads(file, resolver, names);
+    edges.push(...found.roads);
+    const { source, language, refs } = file;
     files.push({
-      path: src.path,
+      path: source.path,
       language,
-      lines: countLines(src.content),
-      bytes: src.bytes,
+      lines: countLines(source.content),
+      bytes: source.bytes,
       district: "",
-      parsedBy,
-      imports: [...new Set([...imports.filter((s) => !s.startsWith("mod:")), ...urls.filter((u) => !u.link && !u.guess).map((u) => u.url)])],
-      external: [...external].sort(),
+      parsedBy: refs.parsedBy,
+      imports: [...new Set([...refs.imports.filter((s) => !s.startsWith("mod:")), ...refs.urls.filter((u) => !u.link && !u.guess).map((u) => u.url)])],
+      external: [...found.external].sort(),
       importedBy: 0,
+      ...(refs.symbols ? { symbols: refs.symbols } : {}),
+      ...(found.broken.size ? { broken: [...found.broken] } : {}),
     });
   }
 
@@ -89,6 +75,62 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser): Pro
     files,
     edges,
   };
+}
+
+/** Works out where one file's roads lead, which outside packages it uses, and which addresses are broken. */
+function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex) {
+  const { source, language, refs } = file;
+  const roads = new Map<string, Edge>();
+  const external = new Set<string>();
+  const broken = new Set<string>();
+
+  const addRoad = (to: string, kind: Edge["kind"], link: boolean, estimated: boolean) => {
+    if (to === source.path || roads.has(to)) return;
+    const type = kind === "file" && mediaKind(to) ? "media" : link ? "link" : "import";
+    roads.set(to, { from: source.path, to, kind, type, estimated });
+  };
+
+  // Folders imported as a whole (Go, Java's a.b.*). The names used from them show which files matter.
+  const folders: { dir: string; alias: string }[] = [];
+  const aliases = language === "go" ? goAliases(source.content) : undefined;
+  for (const spec of refs.imports) {
+    const r = resolver.resolve(language, spec, source.path);
+    if (!r) continue;
+    if (r.kind === "external") external.add(r.name);
+    else if (r.kind === "file") addRoad(r.to, "file", false, refs.parsedBy === "regex");
+    else {
+      const exact = r.name && names.find(language, r.to, r.name);
+      if (exact) addRoad(exact, "file", false, false);
+      else folders.push({ dir: r.to, alias: aliases?.get(spec) ?? spec.split("/").pop()! });
+    }
+  }
+
+  // Exact addresses come before guesses, so a road found both ways isn't marked as an estimate.
+  for (const ref of refs.urls) {
+    const r = resolver.url(ref.url, source.path, ref.guess);
+    if (r?.kind === "external") {
+      // A link to another website isn't something this project uses, but a script or font from one is.
+      if (!ref.link && !ref.guess) external.add(r.name);
+    } else if (r) addRoad(r.to, r.kind, ref.link, ref.estimated);
+    else if (!ref.estimated && refs.parsedBy === "tree-sitter" && looksBroken(ref.url)) broken.add(ref.url);
+  }
+
+  const narrowed = new Set<string>();
+  for (const { to, folder } of names.filesUsedBy(file, folders)) {
+    addRoad(to, "file", false, true);
+    if (folder !== undefined) narrowed.add(folder);
+  }
+  // Keep the road to the whole folder only when we couldn't tell which files in it are used.
+  for (const { dir } of folders) if (!narrowed.has(dir)) addRoad(dir || "(root)", "folder", false, refs.parsedBy === "regex");
+
+  return { roads: roads.values(), external, broken };
+}
+
+/** True for an address like "images/logo.png" that names a file we'd have on the map if it existed. */
+function looksBroken(url: string): boolean {
+  const path = url.split(/[?#]/)[0];
+  if (/^[a-z][\w+.-]*:|^\/\/|[{}<>$]/i.test(path) || !/\.(html?|css|js|png|jpe?g|gif|svg|webp|ico|mp4|webm|mp3|woff2?|ttf)$/i.test(path)) return false;
+  return !shouldSkip(path.replace(/^[./]+/, ""), 0); // we leave these off the map ourselves, so we can't tell
 }
 
 function countLines(text: string): number {

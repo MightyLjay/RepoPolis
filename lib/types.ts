@@ -4,6 +4,20 @@
 /** How a file's imports were found. "estimated" parts of the map come from regex. */
 export type ParsedBy = "tree-sitter" | "regex" | "none";
 
+export type SymbolKind = "function" | "class" | "method" | "type";
+
+/** A named part of a file. In the city, the floors of its building. */
+export interface CodeSymbol {
+  name: string;
+  kind: SymbolKind;
+  /** First line, counted from 1. */
+  line: number;
+  /** How many lines it takes up. */
+  lines: number;
+  /** The class or type it belongs to, if any. */
+  in?: string;
+}
+
 export interface RepoFile {
   /** Path inside the repo, always with forward slashes, e.g. "src/app/page.tsx". */
   path: string;
@@ -21,6 +35,10 @@ export interface RepoFile {
   external: string[];
   /** How many files in the repo import, link to or show this one. Busy roads lead here. */
   importedBy: number;
+  /** Functions, classes and types in this file. Missing when we can't read them in this language yet. */
+  symbols?: CodeSymbol[];
+  /** Addresses in a page or stylesheet that should be a file in the repo, but there's no such file. */
+  broken?: string[];
 }
 
 export interface Edge {
@@ -28,7 +46,7 @@ export interface Edge {
   /** A file path, or a folder path when kind is "folder" (Go, Java wildcards, C#). */
   to: string;
   kind: "file" | "folder";
-  /** Why the road exists: code that uses other code, a link to a page, or a picture, font or video being shown. */
+  /** Why the road exists: code that uses other code (with or without an import), a link to a page, or media being shown. */
   type: "import" | "link" | "media";
   /** True when the road was found by searching text instead of by tree-sitter, so it may be wrong. */
   estimated: boolean;

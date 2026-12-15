@@ -1,14 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildRepoMap } from "../lib/analyze.ts";
 import { toSourceFiles } from "../lib/files.ts";
-import { nodeParser } from "../lib/parser-node.ts";
-
-/** Maps a small made-up project. Media files get an empty string, because they're never opened. */
-async function mapOf(project: Record<string, string>) {
-  const entries = Object.entries(project).map(([path, text]) => ({ path, size: text.length, data: new TextEncoder().encode(text) }));
-  return buildRepoMap({ repo: { source: "local", name: "test", ref: "" }, ...toSourceFiles(entries) }, nodeParser);
-}
+import { mapOf } from "./helpers.ts";
 
 /** Roads as text: "index.html -> about.html (link)", with "~" in front when it's an estimate. */
 async function roadsOf(project: Record<string, string>) {

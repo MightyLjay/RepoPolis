@@ -42,7 +42,8 @@ export function languageOf(path: string): string {
  * @src the import string, @fn a called function's name (checked against `calls`),
  * @name an imported name (Python "from . import x"), @mod a Rust `mod x;` item,
  * @tag, @attr and @value an HTML attribute, @url the brackets after CSS's url,
- * @css and @js code written inside an HTML page.
+ * @css, @js and @ts code written inside an HTML page or a Vue or Svelte component,
+ * @use a whole import statement that can name several things, like Rust's `use a::{b, c}`.
  */
 export interface QueryPattern {
   query: string;
@@ -83,8 +84,19 @@ export const LANGUAGES: Record<string, LanguageSpec> = {
     queries: [...JS_QUERIES, { query: "(import_require_clause source: (string) @src)" }],
     regex: JS_REGEX,
   },
-  vue: { regex: JS_REGEX },
-  svelte: { regex: JS_REGEX },
+  vue: { grammar: "vue", queries: [
+      { query: "(_ (tag_name) @tag (attribute (attribute_name) @attr (quoted_attribute_value (attribute_value) @value)))" },
+      { query: "(_ (tag_name) @tag (attribute (attribute_name) @attr (attribute_value) @value))" },
+      { query: "(style_element (raw_text) @css)" },
+      { query: "(script_element (raw_text) @ts)" },
+    ], regex: JS_REGEX },
+  // Svelte has no grammar of its own here, but its files are close enough to HTML.
+  svelte: { grammar: "html", queries: [
+      { query: "(_ (tag_name) @tag (attribute (attribute_name) @attr (quoted_attribute_value (attribute_value) @value)))" },
+      { query: "(_ (tag_name) @tag (attribute (attribute_name) @attr (attribute_value) @value))" },
+      { query: "(style_element (raw_text) @css)" },
+      { query: "(script_element (raw_text) @ts)" },
+    ], regex: JS_REGEX },
   astro: { regex: JS_REGEX },
   python: {
     grammar: "python",
@@ -112,11 +124,19 @@ export const LANGUAGES: Record<string, LanguageSpec> = {
     ],
     regex: [/^[ \t]*import[ \t]+(?:static[ \t]+)?([\w.]+(?:\.\*)?)/gm],
   },
-  kotlin: { regex: [/^[ \t]*import[ \t]+([\w.]+(?:\.\*)?)/gm] },
-  scala: { regex: [/^[ \t]*import[ \t]+([\w.]+)/gm] },
+  kotlin: {
+    grammar: "kotlin",
+    queries: [{ query: "(import_header) @use" }],
+    regex: [/^[ \t]*import[ \t]+([\w.]+(?:\.\*)?)/gm],
+  },
+  scala: {
+    grammar: "scala",
+    queries: [{ query: "(import_declaration) @use" }],
+    regex: [/^[ \t]*import[ \t]+([\w.]+)/gm],
+  },
   rust: {
     grammar: "rust",
-    queries: [{ query: "(use_declaration argument: (_) @src)" }, { query: "(mod_item) @mod" }],
+    queries: [{ query: "(use_declaration) @use" }, { query: "(mod_item) @mod" }],
     regex: [/^[ \t]*(?:pub(?:\([\w ]+\))?[ \t]+)?use[ \t]+([\w:]+)/gm, /^[ \t]*(?:pub(?:\([\w ]+\))?[ \t]+)?mod[ \t]+(\w+)[ \t]*;/gm],
   },
   ruby: {
@@ -148,8 +168,14 @@ export const LANGUAGES: Record<string, LanguageSpec> = {
     regex: [/^[ \t]*using[ \t]+(?:static[ \t]+)?([\w.]+)[ \t]*;/gm],
   },
   php: {
+    grammar: "php",
+    queries: [
+      { query: "(namespace_use_declaration) @use" },
+      { query: "[(require_expression) (require_once_expression) (include_expression) (include_once_expression)] @include" },
+    ],
     regex: [/^[ \t]*use[ \t]+([\w\\]+)/gm, /(?:require|include)(?:_once)?[ \t(]*['"]([^'"]+)['"]/g],
   },
+  // tree-sitter-wasms has a Swift grammar, but loading it crashes Node, so Swift stays on regex.
   swift: { regex: [/^[ \t]*import[ \t]+(\w+)/gm] },
   dart: { regex: [/^[ \t]*(?:import|export|part)[ \t]+['"]([^'"]+)['"]/gm] },
   css: {
@@ -174,6 +200,44 @@ export const LANGUAGES: Record<string, LanguageSpec> = {
     regex: [], // tagUrls in urls.ts is the fallback
   },
 };
+
+/**
+ * Splits one import statement into the things it names:
+ * Rust `use a::{b, c::d as e}` → a::b, a::c::d. PHP `use A\{B, C}` → A\B, A\C. Scala `import a.{B, C}`.
+ */
+export function expandUse(statement: string): string[] {
+  const text = statement
+    .replace(/^\s*(?:pub(?:\([^)]*\))?\s+)?(?:use|import)\s+(?:function\s+|const\s+|static\s+)?/, "")
+    .replace(/;\s*$/, "")
+    .trim();
+  const open = text.indexOf("{");
+  if (open === -1) return splitOutside(text).map(withoutAlias).filter(Boolean);
+
+  // Several groups can follow each other, so handle the top-level commas first.
+  const parts = splitOutside(text);
+  if (parts.length > 1) return parts.flatMap(expandUse);
+  const before = text.slice(0, open).trim();
+  const inner = text.slice(open + 1, text.lastIndexOf("}"));
+  return splitOutside(inner).flatMap((item) => expandUse(item).map((name) => (name === "self" ? before.replace(/::$/, "") : before + name)));
+}
+
+/** Splits on commas, but not on commas inside { }. */
+function splitOutside(text: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i <= text.length; i++) {
+    if (text[i] === "{") depth++;
+    else if (text[i] === "}") depth--;
+    else if (i === text.length || (text[i] === "," && depth === 0)) {
+      if (text.slice(start, i).trim()) parts.push(text.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  return parts;
+}
+
+const withoutAlias = (name: string) => name.replace(/\s*(?:\bas\b|=>)[\s\S]*$/, "").replace(/(?:::|\.)[*_]$/, "").trim();
 
 /**
  * Tidies a raw import string into the form the resolver expects:

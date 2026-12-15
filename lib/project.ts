@@ -1,0 +1,134 @@
+// Reads the project's own settings files, so imports resolve the way the project's tools would
+// resolve them instead of by guessing.
+import { dirOf, joinPath, nameOf } from "./paths.ts";
+import type { SourceFile } from "./types.ts";
+
+/** One package.json. Monorepos have several, and they import each other by name. */
+export interface JsPackage {
+  dir: string;
+  name: string;
+  /** Paths the package says it starts from, e.g. "dist/index.js". Often a build we don't have. */
+  entries: string[];
+  /** The "exports" setting: which file each "@org/ui/button" style import points to. */
+  exports: Record<string, string[]>;
+  /** The "imports" setting: private names that start with "#". */
+  imports: Record<string, string[]>;
+}
+
+/** One tsconfig.json or jsconfig.json, for shortcuts like "@/components". */
+export interface TsConfig {
+  dir: string;
+  baseUrl?: string;
+  /** Shortcut pattern → places to look, already relative to the repo. */
+  paths: Record<string, string[]>;
+}
+
+export interface ProjectConfig {
+  packages: Map<string, JsPackage>;
+  tsConfigs: TsConfig[];
+  /** Go module path → folder, e.g. "github.com/gin-gonic/gin" → "". */
+  goModules: Map<string, string>;
+  /** Rust crate name → folder. */
+  crates: Map<string, string>;
+  /** PHP namespace prefix → folders, e.g. "App/" → ["app/"]. */
+  phpNamespaces: Map<string, string[]>;
+}
+
+export function readProjectConfig(files: SourceFile[]): ProjectConfig {
+  const config: ProjectConfig = { packages: new Map(), tsConfigs: [], goModules: new Map(), crates: new Map(), phpNamespaces: new Map() };
+  const byPath = new Map(files.map((f) => [f.path, f.content]));
+
+  for (const { path, content } of files) {
+    const dir = dirOf(path);
+    const name = nameOf(path);
+    if (name === "package.json") {
+      const pkg = readPackage(dir, parseJson(content));
+      if (pkg && !config.packages.has(pkg.name)) config.packages.set(pkg.name, pkg);
+    } else if (/^(ts|js)config(\.\w+)?\.json$/.test(name)) {
+      const ts = readTsConfig(path, byPath);
+      if (ts) config.tsConfigs.push(ts);
+    } else if (name === "go.mod") {
+      const module = /^\s*module\s+"?([^\s"]+)/m.exec(content)?.[1];
+      if (module) config.goModules.set(module, dir);
+    } else if (name === "Cargo.toml") {
+      const crate = /^\s*\[package\][^[]*?^\s*name\s*=\s*"([^"]+)"/ms.exec(content)?.[1];
+      if (crate) config.crates.set(crate.replaceAll("-", "_"), dir); // code writes my-crate as my_crate
+    } else if (name === "composer.json") {
+      const json = parseJson(content);
+      for (const key of ["autoload", "autoload-dev"]) {
+        for (const [prefix, target] of Object.entries(asObject(asObject(json?.[key])["psr-4"]))) {
+          const folders = strings(target).map((t) => joinPath(dir, t));
+          config.phpNamespaces.set(prefix.replaceAll("\\", "/"), folders);
+        }
+      }
+    }
+  }
+  // The nearest settings file wins, so put the deepest folders first.
+  config.tsConfigs.sort((a, b) => b.dir.length - a.dir.length);
+  return config;
+}
+
+function readPackage(dir: string, json: Record<string, unknown> | undefined): JsPackage | undefined {
+  if (!json || typeof json.name !== "string") return undefined;
+  const exports: Record<string, string[]> = {};
+  const raw = json.exports;
+  if (typeof raw === "string") exports["."] = [raw];
+  else {
+    const entries = Object.entries(asObject(raw));
+    // { "import": "./a.js" } has no "./" keys: the whole object describes the main entry.
+    if (entries.length && !entries[0][0].startsWith(".")) exports["."] = strings(raw);
+    else for (const [key, value] of entries) exports[key] = strings(value);
+  }
+  return {
+    dir,
+    name: json.name,
+    entries: [json.source, json.types, json.module, json.main].filter((v): v is string => typeof v === "string"),
+    exports,
+    imports: Object.fromEntries(Object.entries(asObject(json.imports)).map(([key, value]) => [key, strings(value)])),
+  };
+}
+
+function readTsConfig(path: string, files: Map<string, string>, depth = 0): TsConfig | undefined {
+  const json = parseJson(files.get(path) ?? "");
+  if (!json) return undefined;
+  const dir = dirOf(path);
+  const options = asObject(json.compilerOptions);
+
+  // "extends" copies settings from another file. Only files inside the repo can be followed.
+  let parent: TsConfig | undefined;
+  for (const other of strings(json.extends)) {
+    if (!other.startsWith(".") || depth > 4) continue;
+    const target = joinPath(dir, other);
+    parent = readTsConfig(files.has(target) ? target : `${target}.json`, files, depth + 1) ?? parent;
+  }
+
+  const baseUrl = typeof options.baseUrl === "string" ? joinPath(dir, options.baseUrl) : parent?.baseUrl;
+  const paths = options.paths
+    ? Object.fromEntries(Object.entries(asObject(options.paths)).map(([key, value]) => [key, strings(value).map((v) => joinPath(baseUrl ?? dir, v))]))
+    : (parent?.paths ?? {});
+  return { dir, baseUrl, paths };
+}
+
+/** JSON that may contain comments and trailing commas, as tsconfig files usually do. */
+export function parseJson(text: string): Record<string, unknown> | undefined {
+  // Match strings first so that "//" inside "https://..." isn't taken for a comment.
+  const clean = text
+    .replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (_, string) => string ?? "")
+    .replace(/("(?:\\.|[^"\\])*")|,(?=\s*[}\]])/g, (_, string) => string ?? "");
+  try {
+    return asObject(JSON.parse(clean));
+  } catch {
+    return undefined;
+  }
+}
+
+function asObject(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+}
+
+/** Every string inside a value, however deeply it's nested in lists and objects. */
+function strings(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (value && typeof value === "object") return Object.values(value).flatMap(strings);
+  return [];
+}

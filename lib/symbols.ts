@@ -1,0 +1,149 @@
+// Finds the functions, classes and other named parts inside a file. In the city these are the
+// floors of a building. They also show which files use each other without an import.
+import type { CodeSymbol, SymbolKind } from "./types.ts";
+
+/**
+ * Tree-sitter patterns per kind of symbol. @name is its name, @def the whole piece of code.
+ * "container" holds other symbols without being one itself, like Rust's `impl`.
+ */
+type SymbolQueries = Partial<Record<SymbolKind | "container", string[]>>;
+
+const def = (node: string, name = "name: (_) @name") => `(${node} ${name}) @def`;
+
+const JS_SYMBOLS: SymbolQueries = {
+  function: [
+    def("function_declaration"),
+    def("generator_function_declaration"),
+    // const save = () => {}
+    "(variable_declarator name: (identifier) @name value: [(arrow_function) (function_expression)]) @def",
+    // exports.save = function () {}
+    "(assignment_expression left: (member_expression property: (property_identifier) @name) right: [(arrow_function) (function_expression)]) @def",
+  ],
+  class: [def("class_declaration")],
+  method: [def("method_definition")],
+};
+const TS_SYMBOLS: SymbolQueries = {
+  ...JS_SYMBOLS,
+  class: [def("class_declaration"), def("abstract_class_declaration")],
+  type: [def("interface_declaration"), def("type_alias_declaration"), def("enum_declaration")],
+};
+const C_FUNCTIONS = [
+  "(function_definition declarator: (function_declarator declarator: (_) @name)) @def",
+  "(function_definition declarator: (pointer_declarator declarator: (function_declarator declarator: (_) @name))) @def",
+];
+
+export const SYMBOL_QUERIES: Record<string, SymbolQueries> = {
+  javascript: JS_SYMBOLS,
+  typescript: TS_SYMBOLS,
+  tsx: TS_SYMBOLS,
+  python: { function: [def("function_definition")], class: [def("class_definition")] },
+  go: { function: [def("function_declaration")], method: [def("method_declaration")], type: [def("type_spec")] },
+  java: {
+    class: [def("class_declaration"), def("record_declaration")],
+    type: [def("interface_declaration"), def("enum_declaration")],
+    method: [def("method_declaration"), def("constructor_declaration")],
+  },
+  kotlin: {
+    function: [def("function_declaration", "(simple_identifier) @name")],
+    class: [def("class_declaration", "(type_identifier) @name"), def("object_declaration", "(type_identifier) @name")],
+  },
+  scala: { function: [def("function_definition")], class: [def("class_definition"), def("object_definition")], type: [def("trait_definition")] },
+  rust: {
+    function: [def("function_item")],
+    class: [def("struct_item")],
+    type: [def("enum_item"), def("trait_item")],
+    container: [def("impl_item", "type: (_) @name")],
+  },
+  ruby: { method: [def("method"), def("singleton_method")], class: [def("class"), def("module")] },
+  c: { function: C_FUNCTIONS, type: ["(struct_specifier name: (_) @name body: (_)) @def"] },
+  cpp: {
+    function: C_FUNCTIONS,
+    class: ["(class_specifier name: (_) @name body: (_)) @def", "(struct_specifier name: (_) @name body: (_)) @def"],
+  },
+  c_sharp: {
+    class: [def("class_declaration"), def("record_declaration"), def("struct_declaration")],
+    type: [def("interface_declaration"), def("enum_declaration")],
+    method: [def("method_declaration"), def("constructor_declaration")],
+  },
+  php: {
+    function: [def("function_definition")],
+    class: [def("class_declaration")],
+    type: [def("interface_declaration"), def("trait_declaration"), def("enum_declaration")],
+    method: [def("method_declaration")],
+  },
+};
+
+/** One thing a symbol pattern found, before sorting out what sits inside what. */
+export interface FoundSymbol {
+  kind: SymbolKind | "container";
+  name: string;
+  start: number;
+  end: number;
+}
+
+/** Enough for any readable file. Generated code can have thousands. */
+const MAX_SYMBOLS = 200;
+
+/**
+ * Orders the symbols and works out what's inside what. Small helpers hidden inside another
+ * function are left out: they're details, not floors.
+ */
+export function arrangeSymbols(found: FoundSymbol[]): CodeSymbol[] {
+  const sorted = [...found].sort((a, b) => a.start - b.start || b.end - a.end);
+  const out: CodeSymbol[] = [];
+  const around: FoundSymbol[] = [];
+  for (const symbol of sorted) {
+    while (around.length && around[around.length - 1].end < symbol.start) around.pop();
+    // A one-line "class A { run() {} }" starts and ends on the same line, so compare ranges too.
+    const parent = around[around.length - 1];
+    const insideFunction = around.some((s) => s.kind === "function" || s.kind === "method");
+    around.push(symbol);
+    if (symbol.kind === "container" || insideFunction) continue;
+    if (out.length >= MAX_SYMBOLS) break;
+    out.push({
+      name: symbol.name,
+      // A function inside a class is a method, whatever the language calls it.
+      kind: parent && symbol.kind === "function" ? "method" : symbol.kind,
+      line: symbol.start + 1,
+      lines: symbol.end - symbol.start + 1,
+      ...(parent ? { in: parent.name } : {}),
+    });
+  }
+  return out;
+}
+
+/**
+ * Languages where files use each other's names without importing the file:
+ * "folder" = files in the same folder see each other, "project" = names work everywhere.
+ */
+export const NAME_SCOPE: Record<string, "folder" | "project"> = {
+  go: "folder", java: "folder", kotlin: "folder", scala: "folder", php: "folder",
+  c_sharp: "project", ruby: "project",
+};
+
+/** Comments and strings can mention a name without using it, so they're blanked out first. */
+export function codeOnly(language: string, content: string): string {
+  const strings = language === "go" ? /`[^`]*`|"(?:\\.|[^"\\\n])*"/g : /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g;
+  const comments = language === "ruby" ? /#[^\n{]*$/gm : language === "php" ? /\/\*[\s\S]*?\*\/|\/\/[^\n]*|#[^\n]*/g : /\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
+  return content.replace(strings, '""').replace(comments, "");
+}
+
+/** Names used on their own, like `Context` or `save(`. `pkg.Save` and `Rack::Request` are kept apart as qualified names. */
+export function usedNames(code: string): { plain: Set<string>; qualified: Set<string> } {
+  const plain = new Set<string>();
+  const qualified = new Set<string>();
+  // Rack::Protection::Base gives "Rack::Protection" and "Protection::Base".
+  for (const [chain] of code.matchAll(/\b[A-Z]\w*(?:::[A-Z]\w*)+/g)) {
+    const parts = chain.split("::");
+    for (let i = 1; i < parts.length; i++) qualified.add(`${parts[i - 1]}::${parts[i]}`);
+  }
+  for (const m of code.matchAll(/(\b[A-Za-z_]\w*(?:\.|::))?\b([A-Za-z_]\w{2,})\b(\s*\()?/g)) {
+    const [, owner, name, call] = m;
+    if (owner) {
+      qualified.add(owner + name);
+      plain.add(owner.replace(/\W+$/, "")); // Config.load() uses Config
+    } else if (/[.:]/.test(code[m.index - 1] ?? "") && code[m.index - 2] !== " ") continue; // .save in a longer chain belongs to something else
+    else if (/^[A-Z]/.test(name) || call) plain.add(name); // a lowercase word is often just a local variable
+  }
+  return { plain, qualified };
+}

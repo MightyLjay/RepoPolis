@@ -1,8 +1,9 @@
 // Finds what one file uses: tree-sitter first, regex when tree-sitter can't.
 // This runs on the server and in the browser, so it never looks for files itself:
 // each place passes in a WasmSource that says where tree-sitter's files are.
-import { LANGUAGES, cleanSpec } from "./languages.ts";
-import type { ParsedBy } from "./types.ts";
+import { LANGUAGES, cleanSpec, expandUse } from "./languages.ts";
+import { SYMBOL_QUERIES, arrangeSymbols, type FoundSymbol } from "./symbols.ts";
+import type { CodeSymbol, ParsedBy } from "./types.ts";
 import { attributeUrls, quotedUrls, tagUrls, unwrapCssUrl, type UrlRef } from "./urls.ts";
 
 /** Where to get tree-sitter's .wasm files: from disk on the server, by URL in the browser. */
@@ -20,6 +21,8 @@ export interface FileRefs {
   /** Addresses of pages, styles, scripts and media. */
   urls: UrlRef[];
   parsedBy: ParsedBy;
+  /** Missing when we can't list them for this language. */
+  symbols?: CodeSymbol[];
 }
 
 export interface CodeParser {
@@ -32,6 +35,10 @@ export interface CodeParser {
 // before `npm install` and works with both the 0.22 and the newer 0.25 APIs.
 interface TSNode {
   text: string;
+  type: string;
+  parent: TSNode | null;
+  startPosition: { row: number };
+  endPosition: { row: number };
   childForFieldName(name: string): TSNode | null;
 }
 interface TSMatch {
@@ -51,6 +58,7 @@ interface TSParser {
 interface LoadedLanguage {
   parser: TSParser;
   queries: { query: TSQuery; calls?: string[] }[];
+  symbols: { query: TSQuery; kind: FoundSymbol["kind"] }[];
 }
 
 /** Languages that mix HTML tags with other code, which tree-sitter's HTML rules can't read. */
@@ -93,17 +101,27 @@ export function createParser(wasm: WasmSource): CodeParser {
           const parser: TSParser = new ts.Parser();
           parser.setLanguage(lang);
           // Compile each pattern on its own: one pattern a grammar doesn't know shouldn't sink the rest.
-          const queries: LoadedLanguage["queries"] = [];
-          for (const p of spec.queries!) {
+          const compile = (text: string): TSQuery | undefined => {
             try {
-              const query: TSQuery = typeof lang.query === "function" ? lang.query(p.query) : new ts.Query(lang, p.query);
-              queries.push({ query, calls: p.calls });
+              return typeof lang.query === "function" ? lang.query(text) : new ts.Query(lang, text);
             } catch (err) {
               failedLanguages.add(language);
-              console.warn(`Tree-sitter pattern skipped for ${language}: ${p.query}`, err);
+              console.warn(`Tree-sitter pattern skipped for ${language}: ${text}`, err);
+            }
+          };
+          const queries: LoadedLanguage["queries"] = [];
+          for (const p of spec.queries!) {
+            const query = compile(p.query);
+            if (query) queries.push({ query, calls: p.calls });
+          }
+          const symbols: LoadedLanguage["symbols"] = [];
+          for (const [kind, patterns] of Object.entries(SYMBOL_QUERIES[language] ?? {})) {
+            for (const text of patterns) {
+              const query = compile(text);
+              if (query) symbols.push({ query, kind: kind as FoundSymbol["kind"] });
             }
           }
-          return queries.length ? { parser, queries } : null;
+          return queries.length ? { parser, queries, symbols } : null;
         } catch (err) {
           // Say so out loud. A silent fallback here once hid that tree-sitter never ran at all.
           failedLanguages.add(language);
@@ -123,15 +141,19 @@ export function createParser(wasm: WasmSource): CodeParser {
     const loaded = await loadLanguage(language);
     if (loaded) {
       try {
-        const { imports, urls, inside } = withTreeSitter(language, loaded, content);
+        const { imports, urls, inside, symbols } = withTreeSitter(language, loaded, content);
+        // PHP pages are part code, part HTML. The code is read above, the HTML by text search.
+        if (language === "php") urls.push(...tagUrls(content));
         // Styles and scripts written inside an HTML page get read with their own language's rules.
         for (const block of inside) {
           const refs = await readCode(block.language, block.code);
           urls.push(...refs.urls);
           if (block.language === "css") urls.push(...refs.imports.map((url) => ({ url, link: false, estimated: refs.parsedBy === "regex" })));
           else imports.push(...refs.imports);
+          symbols.push(...(refs.symbols ?? []).map((s) => ({ ...s, line: s.line + block.row })));
         }
-        return { imports: unique(imports), urls, parsedBy: "tree-sitter" };
+        const canList = language in SYMBOL_QUERIES || symbols.length > 0;
+        return { imports: unique(imports), urls, parsedBy: "tree-sitter", ...(canList ? { symbols } : {}) };
       } catch {
         // A file tree-sitter can't handle: fall through to regex.
       }
@@ -162,7 +184,8 @@ interface TreeResult {
   imports: string[];
   urls: UrlRef[];
   /** Styles and scripts written inside an HTML page. */
-  inside: { language: string; code: string }[];
+  inside: { language: string; code: string; row: number }[];
+  symbols: CodeSymbol[];
 }
 
 function withTreeSitter(language: string, loaded: LoadedLanguage, content: string): TreeResult {
@@ -170,6 +193,7 @@ function withTreeSitter(language: string, loaded: LoadedLanguage, content: strin
   const specs: string[] = [];
   const urls: UrlRef[] = [];
   const inside: TreeResult["inside"] = [];
+  const found: FoundSymbol[] = [];
   try {
     for (const { query, calls } of loaded.queries) {
       for (const match of query.matches(tree.rootNode)) {
@@ -195,9 +219,24 @@ function withTreeSitter(language: string, loaded: LoadedLanguage, content: strin
           urls.push(...attributeUrls("css", "src", unwrapCssUrl(cssUrl.text)));
           continue;
         }
-        const css = get("css"), js = get("js");
-        if (css) inside.push({ language: "css", code: css.text });
-        if (js) inside.push({ language: "javascript", code: js.text });
+        const css = get("css"), js = get("js"), tsCode = get("ts");
+        if (css) inside.push({ language: "css", code: css.text, row: css.startPosition.row });
+        if (js) inside.push({ language: "javascript", code: js.text, row: js.startPosition.row });
+        if (tsCode) inside.push({ language: "typescript", code: tsCode.text, row: tsCode.startPosition.row });
+
+        const use = get("use");
+        if (use) {
+          const names = expandUse(use.text);
+          specs.push(...(language === "rust" ? names.map((name) => outsideInlineModules(name, use)).filter((n) => n !== "") : names));
+          continue;
+        }
+        const include = get("include");
+        if (include) {
+          // PHP: require __DIR__ . '/config.php' is a file next to this one, so keep the last string.
+          const file = /["']([^"']+)["']\s*\)?\s*$/.exec(include.text)?.[1];
+          if (file) specs.push(/__DIR__|__FILE__/.test(include.text) ? `./${file.replace(/^\//, "")}` : file);
+          continue;
+        }
 
         const src = get("src")?.text;
         if (!src) continue;
@@ -210,10 +249,33 @@ function withTreeSitter(language: string, loaded: LoadedLanguage, content: strin
         specs.push(cleaned);
       }
     }
+    for (const { query, kind } of loaded.symbols) {
+      for (const { captures } of query.matches(tree.rootNode)) {
+        const name = captures.find((c) => c.name === "name")?.node.text;
+        const whole = captures.find((c) => c.name === "def")?.node;
+        if (name && whole) found.push({ kind, name, start: whole.startPosition.row, end: whole.endPosition.row });
+      }
+    }
   } finally {
     tree.delete();
   }
-  return { imports: specs, urls, inside };
+  return { imports: specs, urls, inside, symbols: arrangeSymbols(found) };
+}
+
+/**
+ * Rust's `mod tests { use super::*; }` means "the rest of this same file", not the parent module.
+ * Each `super` first climbs out of the inline modules around it. Returns "" when it stays in the file.
+ */
+function outsideInlineModules(name: string, node: TSNode): string {
+  let inline = 0;
+  for (let up = node.parent; up; up = up.parent) if (up.type === "mod_item") inline++;
+  let rest = name;
+  for (; inline > 0; inline--) {
+    if (!/^super\b/.test(rest)) return /^(crate|self)\b/.test(rest) || !rest ? rest.replace(/^self\b.*/, "") : rest;
+    rest = rest.replace(/^super(::)?/, "");
+  }
+  if (rest === name || rest.startsWith("super")) return rest;
+  return rest ? `self::${rest}` : "";
 }
 
 function withRegex(language: string, content: string): string[] {

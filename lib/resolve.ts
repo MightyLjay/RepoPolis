@@ -1,10 +1,13 @@
 // Turns an import string like "../utils" or "app.models" into a file in the repo,
 // a folder in the repo, or the name of an outside package.
 import { dirOf, joinPath, nameOf } from "./paths.ts";
+import { readProjectConfig, type JsPackage, type ProjectConfig } from "./project.ts";
+import type { SourceFile } from "./types.ts";
 
 export type Resolution =
   | { kind: "file"; to: string }
-  | { kind: "folder"; to: string }
+  /** `name` is set when the import names one thing inside the folder, so it can be narrowed to a file. */
+  | { kind: "folder"; to: string; name?: string }
   | { kind: "external"; name: string }
   | null; // looked local but isn't in the repo
 
@@ -20,7 +23,11 @@ export class Resolver {
   private lowerSuffix = new Map<string, string[]>();
   private dirSuffix = new Map<string, string[]>();
 
-  constructor(paths: string[]) {
+  private config: ProjectConfig;
+
+  constructor(sources: SourceFile[]) {
+    const paths = sources.map((f) => f.path);
+    this.config = readProjectConfig(sources);
     this.files = new Set(paths);
     for (const p of paths) {
       const parts = p.split("/");
@@ -83,50 +90,132 @@ export class Resolver {
   // ---------- languages ----------
 
   private js(spec: string, from: string): Resolution {
-    const clean = spec.split(/[?#]/)[0];
-    let bases: string[];
-    if (clean.startsWith(".")) bases = [joinPath(dirOf(from), clean)];
-    else if (clean.startsWith("@/") || clean.startsWith("~/")) {
-      const rest = clean.slice(2);
-      bases = [`src/${rest}`, rest, `app/${rest}`];
-    } else if (clean.startsWith("/")) bases = [clean.slice(1)];
-    else return { kind: "external", name: packageName(clean) };
+    const clean = spec.split(/[?#]/)[0] || spec; // "#name" is a private import, not an address
+    const local = (bases: string[]): Resolution => {
+      for (const base of bases) {
+        const hit = base ? this.firstFile(jsCandidates(base)) : undefined;
+        if (hit) return { kind: "file", to: hit };
+      }
+      const dir = bases.find((base) => base && this.dirs.has(base));
+      return dir ? { kind: "folder", to: dir } : null;
+    };
 
-    for (const base of bases) {
-      if (!base) continue;
-      const hit = this.firstFile(jsCandidates(base));
-      if (hit) return { kind: "file", to: hit };
-      if (this.dirs.has(base)) return { kind: "folder", to: base };
+    if (clean.startsWith(".")) {
+      const base = joinPath(dirOf(from), clean);
+      return base ? local([base]) : local(["index"]); // "." or ".." can be the top folder itself
     }
-    return null;
+    const aliased = local(this.tsAliases(clean, from));
+    if (aliased) return aliased;
+    if (clean.startsWith("#")) return local(this.privateImports(clean, from));
+    if (clean.startsWith("@/") || clean.startsWith("~/")) {
+      // No settings file explains the shortcut, so try the folders it usually means.
+      const rest = clean.slice(2);
+      return local([`src/${rest}`, rest, `app/${rest}`]);
+    }
+    if (clean.startsWith("/")) return local([clean.slice(1), `public${clean}`]);
+
+    const name = packageName(clean);
+    const pkg = this.config.packages.get(name);
+    if (pkg) {
+      const hit = local(packageFiles(pkg, clean.slice(name.length + 1)));
+      if (hit) return hit;
+      if (pkg.dir && this.dirs.has(pkg.dir)) return { kind: "folder", to: pkg.dir };
+    }
+    return { kind: "external", name };
+  }
+
+  /** Places a tsconfig shortcut could point to, from the nearest tsconfig above the file. */
+  private tsAliases(spec: string, from: string): string[] {
+    const found: string[] = [];
+    for (const config of this.config.tsConfigs) {
+      if (config.dir && !from.startsWith(`${config.dir}/`)) continue;
+      // The most specific shortcut wins, so try the longest ones first.
+      for (const pattern of Object.keys(config.paths).sort((a, b) => b.length - a.length)) {
+        const rest = matchWildcard(pattern, spec);
+        if (rest !== undefined) found.push(...config.paths[pattern].map((target) => target.replace("*", rest)));
+      }
+      if (config.baseUrl !== undefined) found.push(joinPath(config.baseUrl, spec));
+    }
+    return found;
+  }
+
+  private privateImports(spec: string, from: string): string[] {
+    for (const pkg of this.config.packages.values()) {
+      if (pkg.dir && !from.startsWith(`${pkg.dir}/`)) continue;
+      for (const [pattern, targets] of Object.entries(pkg.imports)) {
+        const rest = matchWildcard(pattern, spec);
+        if (rest !== undefined) return targets.flatMap((t) => withoutBuildFolder(t.replace("*", rest))).map((t) => joinPath(pkg.dir, t));
+      }
+    }
+    return [];
   }
 
   private python(spec: string, from: string): Resolution {
     const dots = /^\.*/.exec(spec)![0].length;
-    const rest = spec.slice(dots).replace(/\./g, "/");
+    const parts = spec.slice(dots).split(".").filter(Boolean);
     if (dots > 0) {
       let dir = dirOf(from);
       for (let i = 1; i < dots; i++) dir = dirOf(dir);
-      const base = rest ? joinPath(dir, rest) : dir;
-      const hit = this.firstFile([`${base}.py`, `${base}/__init__.py`, `${base}.pyi`]);
-      if (hit) return { kind: "file", to: hit };
-      if (base && this.dirs.has(base)) return { kind: "folder", to: base };
+      // "from .app import Flask" arrives as ".app.Flask" too. Flask may be a file or just a name in
+      // app.py, so try the full path first and then without the last part.
+      for (let n = parts.length; n >= Math.max(0, parts.length - 1); n--) {
+        const base = joinPath(dir, parts.slice(0, n).join("/"));
+        const hit = this.firstFile([`${base}.py`, base ? `${base}/__init__.py` : "__init__.py", `${base}.pyi`]);
+        if (hit) return { kind: "file", to: hit };
+        if (n === parts.length && base && this.dirs.has(base)) return { kind: "folder", to: base };
+      }
       return null;
     }
-    const hit = this.bySuffix([`${rest}.py`, `${rest}/__init__.py`, `${rest}.pyi`], from);
-    if (hit) return { kind: "file", to: hit };
-    const dir = this.dirBySuffix(rest, from);
-    if (dir && rest.includes("/")) return { kind: "folder", to: dir };
-    return { kind: "external", name: spec.split(".")[0] };
+    for (let n = parts.length; n >= 1; n--) {
+      const path = parts.slice(0, n).join("/");
+      const files = [`${path}.py`, `${path}/__init__.py`, `${path}.pyi`];
+      const hits = files.flatMap((file) => (this.suffix.get(file) ?? []).map((hit) => ({ hit, root: hit.slice(0, -file.length - 1), file })));
+      const best = this.bestPythonRoot(hits, from);
+      if (best) return { kind: "file", to: best.hit };
+      if (n > 1) {
+        const dirs = (this.dirSuffix.get(path) ?? []).map((hit) => ({ hit, root: hit.slice(0, -path.length - 1), file: path }));
+        const dir = this.bestPythonRoot(dirs, from);
+        if (dir) return { kind: "folder", to: dir.hit };
+      }
+    }
+    return { kind: "external", name: parts[0] };
+  }
+
+  /**
+   * Python looks for "import flask" in a few starting folders, never in a random subfolder that
+   * happens to contain a flask.py. This keeps only matches Python itself could find.
+   */
+  private bestPythonRoot<T extends { hit: string; root: string; file: string }>(matches: T[], from: string): T | undefined {
+    const above = (root: string) => root === "" || from.startsWith(`${root}/`);
+    const isSide = (path: string) => /^(tests?|testing|examples?|docs?|samples?|benchmarks?)$/i.test(path.split("/")[0]);
+    const possible = matches.filter(({ root, file }) => {
+      if (this.files.has(root ? `${root}/__init__.py` : "__init__.py")) return false; // inside a package, so not a starting folder
+      if (above(root)) return true;
+      // Code doesn't import from another part's tests or examples.
+      if (isSide(root) && root.split("/")[0] !== from.split("/")[0]) return false;
+      const isProject = /(^|\/)(src|lib|python)$/.test(root) || ["pyproject.toml", "setup.py", "setup.cfg"].some((f) => this.files.has(`${root}/${f}`));
+      return isProject || file.includes("/"); // a lone utils.py elsewhere is probably not the one
+    });
+    // Nearest folder above the file first, then the shortest path.
+    const rank = ({ root }: T) => (above(root) && root ? -root.length : root === "" ? 0 : 1 + root.split("/").length);
+    return possible.sort((a, b) => rank(a) - rank(b))[0];
   }
 
   private go(spec: string, from: string): Resolution {
     const parts = spec.split("/");
+    // go.mod says which import paths belong to this repo. The longest match wins in multi-module repos.
+    const module = [...this.config.goModules.keys()].filter((m) => spec === m || spec.startsWith(`${m}/`)).sort((a, b) => b.length - a.length)[0];
+    if (module !== undefined) {
+      const dir = joinPath(this.config.goModules.get(module)!, spec.slice(module.length));
+      return dir === "" || this.dirs.has(dir) ? { kind: "folder", to: dir } : null;
+    }
     if (parts.length === 1 || !parts[0].includes(".")) return { kind: "external", name: spec }; // standard library
-    // Try the longest tail of the import path that matches a folder in the repo, at least two parts long.
-    for (let i = 1; i <= parts.length - 2; i++) {
-      const dir = this.dirBySuffix(parts.slice(i).join("/"), from);
-      if (dir) return { kind: "folder", to: dir };
+    if (!this.config.goModules.size) {
+      // Old projects without go.mod: try the longest tail of the path that matches a folder.
+      for (let i = 1; i <= parts.length - 2; i++) {
+        const dir = this.dirBySuffix(parts.slice(i).join("/"), from);
+        if (dir) return { kind: "folder", to: dir };
+      }
     }
     return { kind: "external", name: parts.slice(0, 3).join("/") };
   }
@@ -143,8 +232,11 @@ export class Resolver {
       const hit = this.bySuffix([`${p}.java`, `${p}.kt`, `${p}.scala`], from);
       if (hit) return { kind: "file", to: hit };
     }
-    const dir = this.dirBySuffix(parts.join("/"), from);
+    const dir = parts.length > 1 ? this.dirBySuffix(parts.join("/"), from) : undefined;
     if (dir) return { kind: "folder", to: dir };
+    // Kotlin and Scala files can hold several classes, so the class name may not match a file name.
+    const parent = parts.length > 2 ? this.dirBySuffix(parts.slice(0, -1).join("/"), from) : undefined;
+    if (parent) return { kind: "folder", to: parent, name: parts[parts.length - 1] };
     return { kind: "external", name: parts.slice(0, 2).join(".") };
   }
 
@@ -183,14 +275,21 @@ export class Resolver {
       base = crateRoot(from);
       rest = segs;
       const local = this.firstFile([`${base}/${segs[0]}.rs`, `${base}/${segs[0]}/mod.rs`].map(stripDotSlash));
-      if (!local) return { kind: "external", name: segs[0] };
+      if (!local) {
+        const crate = this.config.crates.get(segs[0]);
+        if (crate === undefined) return { kind: "external", name: segs[0] };
+        base = joinPath(crate, "src"); // another crate in this repo, or this one used by its own tests
+        rest = segs.slice(1);
+      }
     }
     for (let k = rest.length; k >= 1; k--) {
       const p = stripDotSlash(`${base}/${rest.slice(0, k).join("/")}`);
       const hit = this.firstFile([`${p}.rs`, `${p}/mod.rs`]);
       if (hit) return { kind: "file", to: hit };
     }
-    return null;
+    // "crate::Config" can be declared in the module's own file instead of in a file of its own.
+    const own = this.firstFile([`${base}.rs`, `${base}/mod.rs`, `${base}/lib.rs`, `${base}/main.rs`].map(stripDotSlash));
+    return own ? { kind: "file", to: own } : null;
   }
 
   private ruby(spec: string, from: string): Resolution {
@@ -228,6 +327,12 @@ export class Resolver {
   private php(spec: string, from: string): Resolution {
     if (spec.includes("\\")) {
       const p = spec.replace(/^\\/, "").replace(/\\/g, "/");
+      // composer.json says which folder each namespace lives in.
+      for (const [prefix, folders] of this.config.phpNamespaces) {
+        if (!p.startsWith(prefix)) continue;
+        const own = this.firstFile(folders.map((folder) => `${joinPath(folder, p.slice(prefix.length))}.php`));
+        if (own) return { kind: "file", to: own };
+      }
       const hit = this.bySuffix([`${p}.php`], from) ?? this.byLowerSuffix(`${p}.php`, from);
       if (hit) return { kind: "file", to: hit };
       return { kind: "external", name: p.split("/")[0] };
@@ -349,6 +454,39 @@ function push(map: Map<string, string[]>, key: string, value: string) {
   const list = map.get(key);
   if (list) list.push(value);
   else map.set(key, [value]);
+}
+
+/** "@/*" matches "@/lib/x" and gives "lib/x". Returns undefined when the pattern doesn't fit. */
+function matchWildcard(pattern: string, text: string): string | undefined {
+  const star = pattern.indexOf("*");
+  if (star === -1) return pattern === text ? "" : undefined;
+  const start = pattern.slice(0, star);
+  const end = pattern.slice(star + 1);
+  if (text.length < start.length + end.length || !text.startsWith(start) || !text.endsWith(end)) return undefined;
+  return text.slice(start.length, text.length - end.length);
+}
+
+/**
+ * package.json usually points at built files ("dist/index.js") that aren't in the repo.
+ * The source sits in a folder with another name, so offer the likely ones.
+ */
+function withoutBuildFolder(path: string): string[] {
+  const clean = path.replace(/^\.\//, "").replace(/\.d\.(m|c)?ts$/, "");
+  const inBuild = /^(?:dist|build|lib|out|output|distribution|esm|cjs|es)\/(?:(?:esm|cjs|es|types|src)\/)?(.+)$/.exec(clean);
+  if (!inBuild) return [clean];
+  return [clean, ...["src", "source", "lib"].map((folder) => `${folder}/${inBuild[1]}`), inBuild[1]];
+}
+
+/** Files that importing a package of this repo, or a path inside it, could mean. */
+function packageFiles(pkg: JsPackage, inside: string): string[] {
+  const key = inside ? `./${inside}` : ".";
+  const listed = Object.entries(pkg.exports).flatMap(([pattern, targets]) => {
+    const rest = matchWildcard(pattern, key);
+    return rest === undefined ? [] : targets.map((t) => t.replace("*", rest));
+  });
+  if (!inside) listed.push(...pkg.entries);
+  const usual = inside ? [inside, `src/${inside}`, `source/${inside}`, `lib/${inside}`] : ["src/index", "source/index", "index", "lib/index", "src/main"];
+  return [...listed.flatMap(withoutBuildFolder), ...usual].map((path) => joinPath(pkg.dir, path));
 }
 
 function jsCandidates(base: string): string[] {
