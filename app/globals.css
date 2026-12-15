@@ -4,6 +4,7 @@
   --sign: #00664b;
   --sign-ink: #ffffff;
   --lamp: #ffb224;
+  --lamplight: color-mix(in srgb, var(--lamp) 16%, var(--paper)); /* behind things to look at now */
   --ink: #12303a;
   --muted: #4d6871;
   --paper: #ffffff;
@@ -137,8 +138,8 @@ h2:focus { outline: none; }
 .panel-head h2 { font-size: 21px; line-height: 1.2; font-weight: 800; overflow-wrap: anywhere; }
 .panel-head .swatch { margin-right: 8px; }
 .icon-button { flex: none; width: 40px; padding: 0; border: 0; }
-.panel-body { flex: 1; overflow: auto; padding: 16px 18px 24px; display: grid; gap: 20px; align-content: start; overscroll-behavior: contain; }
-.panel section { display: grid; gap: 8px; }
+.panel-body { flex: 1; overflow: auto; padding: 16px 18px 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-content: start; overscroll-behavior: contain; }
+.panel section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .panel h3 { font-size: 16px; font-weight: 700; }
 .panel h3 .muted { font-weight: 400; }
 .panel .muted { font-size: 14px; }
@@ -160,7 +161,7 @@ h2:focus { outline: none; }
 .floor .muted { flex: none; font-size: 12px; }
 .floor.inner code { padding-left: 14px; }
 
-.roads { display: grid; margin: 0 -8px; }
+.roads { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0 -8px; }
 .road { width: 100%; justify-content: flex-start; align-items: baseline; gap: 9px; min-height: 36px; padding: 7px 8px 5px; border: 0; font-weight: 400; text-align: left; }
 .road .road-line, .road .swatch { align-self: center; margin-bottom: 2px; }
 .road-name { font-weight: 600; flex: 0 1 auto; overflow-wrap: anywhere; }
@@ -173,7 +174,7 @@ h2:focus { outline: none; }
 /* --- Answers and tours --- */
 .first-tour { position: absolute; z-index: 1; left: 50%; bottom: 22px; translate: -50%; min-height: 48px; padding: 10px 22px 8px; border-radius: 24px; font-size: 16px; font-weight: 700; box-shadow: var(--shadow); }
 .explain { justify-self: start; min-height: 44px; }
-.explanation { padding: 14px 16px 12px; background: var(--paper-2); border-left: 4px solid var(--lamp); border-radius: 4px 10px 10px 4px; }
+.explanation { padding: 14px 16px 12px; background: var(--lamplight); border-radius: 10px; }
 .explanation h3 { font-size: 19px; font-weight: 800; }
 .explanation dl { display: grid; gap: 8px; margin-top: 2px; font-size: 15px; }
 .explanation dt { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
@@ -182,9 +183,11 @@ h2:focus { outline: none; }
 .diagram ol:not(.visually-hidden) { display: grid; gap: 6px; font-size: 14px; }
 .goes-somewhere { cursor: pointer; }
 .goes-somewhere:hover rect { stroke: var(--lamp) !important; stroke-width: 2.5px !important; }
-.stops { display: grid; margin: 0 -8px; }
+.stops { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0 -8px; }
 .stops button { width: 100%; justify-content: flex-start; align-items: flex-start; gap: 12px; padding: 10px 8px 8px; border: 0; font-weight: 400; line-height: 1.4; text-align: left; }
-.stops button[aria-current] { background: var(--paper-2); box-shadow: inset 4px 0 var(--lamp); }
+.stops button[aria-current] { background: var(--lamplight); }
+/* A ring as well, so the current stop doesn't depend on colour alone. */
+.stops button[aria-current] .stop-number { outline: 2px solid var(--ink); outline-offset: 2px; }
 .stops strong { display: block; font-size: 16px; font-weight: 700; }
 .stops .path { display: block; }
 .stop-caption { display: block; margin-top: 3px; color: var(--muted); }
@@ -217,7 +220,7 @@ h2:focus { outline: none; }
 .share-picture { display: block; width: 100%; height: auto; border-radius: 10px; background: #0b2338; }
 .snippet { width: 100%; padding: 10px 12px 8px; background: var(--paper-2); border-radius: 8px; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
 .copy-by-hand { flex: 1 1 100%; font-family: var(--mono); font-size: 13px; }
-.notice { position: absolute; z-index: 6; top: 76px; left: 50%; translate: -50%; display: flex; align-items: center; gap: 14px; width: min(560px, calc(100vw - 24px)); padding: 12px 14px; background: var(--paper); border-left: 5px solid var(--lamp); border-radius: 6px 12px 12px 6px; box-shadow: var(--shadow); }
+.notice { position: absolute; z-index: 6; top: 76px; left: 50%; translate: -50%; display: flex; align-items: center; gap: 14px; width: min(560px, calc(100vw - 24px)); padding: 12px 14px; background: var(--lamplight); border-radius: 12px; box-shadow: var(--shadow); }
 .notice p { flex: 1; }
 
 /* --- Code --- */

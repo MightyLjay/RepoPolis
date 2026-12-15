@@ -27,6 +27,8 @@ Walked through by a script in Chrome, the way a visitor would use it. The last t
 - [x] With a pretend Gemini and a pretend Supabase: short tour links work, and asking the same question again costs no AI request
 - [x] A picked folder: nothing is sent before the OK, no secrets after it, and nothing about it is stored. One run got stuck and had to be stopped. The five after it passed, and the cause isn't known
 - [x] Fix: the picture route was missing tree-sitter's files. On Vercel, a link preview would have made a poor map and kept it
+- [x] Fix: a long file path made the side panel wider than its frame
+- [x] Explanations, notices and the current tour stop have a warm tint now, in place of a coloured bar down one side
 - [x] Fix: two files with the same name looked the same in diagrams and tours. Now they read "flask/app.py" and "sansio/app.py"
 
 ## Finished: making the 3D city look better
@@ -109,6 +111,7 @@ Walked through by a script in Chrome, the way a visitor would use it. The last t
 
 ## To improve
 
+- [ ] A file that very many others use disappears behind its own roads up close (seen on `index.ts` in sindresorhus/ky, used by 60 files). Thinner or fewer roads would help
 - [ ] Find out why one run of the folder test got stuck (see "testing the production build")
 - [ ] Try it on Vercel, with the real Gemini and the real Supabase (questions 1 to 3)
 - [ ] Test the real folder window and dragging a folder in, in Chrome and Firefox (tested so far: everything after the window, with a folder made by a script)
