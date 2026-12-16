@@ -135,6 +135,22 @@ test("a visitor who asks for too much has to wait, and others don't", () => {
   }
 });
 
+test("only new maps count for the limit, so a class behind one address can open the same city", async () => {
+  const open = (url: string, address = "5.5.5.5") => analyze(new Request("http://x/api/analyze", { method: "POST", headers: { "x-forwarded-for": address }, body: JSON.stringify({ url }) }));
+  for (let i = 0; i < 100; i++) assert.equal((await open("corner/class")).status, 200, `visit ${i}`);
+  assert.equal(downloads.length, 1);
+
+  const answers = [];
+  for (let i = 0; i < 32; i++) {
+    answers.push((await open(`corner/new${i}`)).status);
+    await open("corner/class"); // used all the time, so newer cities don't push it out of memory
+  }
+  assert.deepEqual([answers.filter((s) => s === 200).length, answers.at(-1)], [29, 429], "the first map counted too");
+  assert.equal((await open("corner/class")).status, 200, "a saved city still opens after that");
+  const [refused, other] = await Promise.all([open("corner/popular"), open("corner/popular", "6.6.6.6")]);
+  assert.deepEqual([refused.status, other.status], [429, 200], "someone else's limit isn't yours");
+});
+
 test("a strange request gets a clear answer", async () => {
   const send = async (body: string) => {
     const res = await analyze(new Request("http://x/api/analyze", { method: "POST", body }));

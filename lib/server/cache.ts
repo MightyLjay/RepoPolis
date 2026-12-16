@@ -2,6 +2,7 @@
 // Always in memory. Also in Supabase when it's set up, so results survive a restart and are shared
 // between servers.
 import { gunzipSync, gzipSync } from "node:zlib";
+import { TooMany } from "./limit.ts";
 
 const MOST = 300;
 const MOST_MAPS = 24; // a map can be a few megabytes
@@ -23,11 +24,22 @@ interface Options<T> {
 }
 
 /** Returns the remembered result for this key, or makes it. Two requests at once share the work. */
-export async function cached<T>(key: string, make: () => Promise<T>, { hours = 24, store = true }: Options<T> = {}): Promise<T> {
+export async function cached<T>(key: string, make: () => Promise<T>, options: Options<T> = {}): Promise<T> {
+  const { hours = 24, store = true } = options;
   const hit = memory.values.get(key);
-  if (hit && hit.until > Date.now()) return hit.value as T;
+  if (hit && hit.until > Date.now()) {
+    memory.values.delete(key); // and back in at the end, so what's used often isn't thrown out first
+    memory.values.set(key, hit);
+    return hit.value as T;
+  }
   const running = memory.busy.get(key);
-  if (running) return running as Promise<T>;
+  if (running) {
+    return (running as Promise<T>).catch((err) => {
+      // The one who started it had reached their limit. That says nothing about this visitor.
+      if (err instanceof TooMany) return cached(key, make, options);
+      throw err;
+    });
+  }
 
   const work = (async () => {
     let value = store ? ((await load(key)) as T | undefined) : undefined;
@@ -49,7 +61,7 @@ export async function cached<T>(key: string, make: () => Promise<T>, { hours = 2
 export function remember(key: string, value: unknown, hours: number): void {
   memory.values.delete(key);
   memory.values.set(key, { value, until: Date.now() + hours * HOUR });
-  // A Map keeps the order things were added in, so the first ones are the oldest.
+  // A Map keeps its order, so the first ones haven't been used for the longest time.
   const maps = [...memory.values.keys()].filter((k) => k.startsWith("map:"));
   for (const old of maps.slice(0, Math.max(0, maps.length - MOST_MAPS))) memory.values.delete(old);
   while (memory.values.size > MOST) memory.values.delete(memory.values.keys().next().value!);

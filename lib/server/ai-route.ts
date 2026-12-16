@@ -10,10 +10,11 @@ import { NotFound } from "../branches.ts";
 import type { RepoMap } from "../types.ts";
 import { ANSWER_ID, type Answer } from "../tour.ts";
 import { cached, hasStore, load } from "./cache.ts";
-import { limited } from "./limit.ts";
+import { charge, limited, LOOKUPS, TooMany } from "./limit.ts";
 import { getMap, readRepoFile } from "./maps.ts";
 
 const MAX_BODY = 400_000;
+const AI_LIMITS = { minute: 15, day: 150, dayForAll: 1000 };
 // Raise this when the prompts change, so old answers aren't used.
 const VERSION = 1;
 
@@ -49,7 +50,7 @@ export async function runTask<Input, Context, Result>(request: Request, task: Ta
   const fail = (status: number, error: string, reason?: string) => NextResponse.json({ error, reason }, { status });
   const model = aiModel();
   if (!model) return fail(503, "AI answers are turned off on this site.", "off");
-  const wait = limited(request, "ai", { minute: 15, day: 150, dayForAll: 1000 });
+  const wait = limited(request, "ai lookups", LOOKUPS);
   if (wait) return fail(429, wait, "busy");
 
   let body: Record<string, unknown>;
@@ -73,6 +74,7 @@ export async function runTask<Input, Context, Result>(request: Request, task: Ta
       const id = `${VERSION}-${createHash("sha256").update(JSON.stringify(input.data)).digest("hex").slice(0, 24)}`;
       let sure = true;
       const result = await cached(keyOf(task.name, repo.data, id), async () => {
+        charge(request, "ai", AI_LIMITS); // only here, so opening a saved answer is free
         const map = await getMap({ owner, name, ref: commit });
         sure = !map.repo.unsure;
         return task.run(model, await task.gather(map, input.data, (path) => readRepoFile(map, path)), input.data);
@@ -83,10 +85,12 @@ export async function runTask<Input, Context, Result>(request: Request, task: Ta
     }
     const context = task.context.safeParse(body.context);
     if (!context.success) return fail(400, "The parts of the folder didn't arrive properly.");
+    charge(request, "ai", AI_LIMITS);
     // Never cached or logged: this is someone's own code.
     return NextResponse.json(await task.run(model, context.data, input.data));
   } catch (err) {
     const cause = RetryError.isInstance(err) ? err.lastError : err;
+    if (cause instanceof TooMany) return fail(429, cause.message, "busy");
     if (cause instanceof NotFound) return fail(404, cause.message);
     if (APICallError.isInstance(cause)) {
       console.warn(`The AI answered ${cause.statusCode} to "${task.name}"`);

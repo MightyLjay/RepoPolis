@@ -33,6 +33,8 @@ The server:
 - [x] Maps in the database weren't reused, and a map made in a hurry was kept for good
 - [x] A file called `Foo.constructor` broke a whole folder
 - [x] One visitor could use up the free limits of the AI and the database
+- [x] Opening a saved city or answer counted for a visitor's limit. A school class shares one internet address, so the 16th student in a minute got no AI. Now only new work counts: 40 visitors at once took one download and one AI request
+- [x] The server's memory dropped the oldest city first, also when it was the most popular one
 - [x] `Feature` and `feature` are different branches, and a branch with a `#` opened the wrong one
 - [x] Imports of `.d.ts` files had no road
 - [x] A road to a package could end at its types file, where its real code was on the map as well

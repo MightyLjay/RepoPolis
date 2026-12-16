@@ -20,7 +20,13 @@ export const mapKey = (repo: RepoRef, commit: string) => `map:${VERSION}:${nameO
 /** Saved for every commit that we once found on a branch or tag. */
 export const officialKey = (repo: RepoRef, commit: string) => `official:${nameOf(repo)}@${commit}`;
 
-export async function getMap(repo: RepoRef): Promise<RepoMap> {
+/** `beforeMaking` runs when there's no saved map. It can refuse by throwing an error. */
+export async function getMap(repo: RepoRef, beforeMaking: () => void = () => {}): Promise<RepoMap> {
+  const makeMap = async (from: RepoRef, about: Partial<RepoMap["repo"]>): Promise<RepoMap> => {
+    beforeMaking();
+    const { map } = await inTurn(() => mapGitHubRepo(from));
+    return { ...map, repo: { ...map.repo, ...about } };
+  };
 
   if (isCommit(repo.ref)) {
     return cached(mapKey(repo, repo.ref), async () => {
@@ -36,7 +42,7 @@ export async function getMap(repo: RepoRef): Promise<RepoMap> {
     return cached(`branch:${nameOf(repo)}@${repo.ref}`, () => makeMap(repo, { unsure }), { hours: 10 * MINUTES, store: false });
   }
   const { commit, ref } = tip;
-  if (ref === commit) return getMap({ ...repo, ref }); // a link to a file or folder at one commit
+  if (ref === commit) return getMap({ ...repo, ref }, beforeMaking); // a link to a file or folder at one commit
   const map = await cached(mapKey(repo, commit), async () => {
     const made = await makeMap({ ...repo, ref: commit }, { ref });
     await save(officialKey(repo, commit), true);
@@ -44,11 +50,6 @@ export async function getMap(repo: RepoRef): Promise<RepoMap> {
   }, { hours: 1, store: worthKeeping });
   // The same commit can be on several branches, or came from a link to that commit.
   return { ...map, repo: { ...map.repo, ref, unsure: undefined } };
-}
-
-async function makeMap(repo: RepoRef, about: Partial<RepoMap["repo"]>): Promise<RepoMap> {
-  const { map } = await inTurn(() => mapGitHubRepo(repo));
-  return { ...map, repo: { ...map.repo, ...about } };
 }
 
 // Every project takes memory while it's being read, so a busy server does a few at a time. The others wait.

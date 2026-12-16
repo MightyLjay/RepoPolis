@@ -12,6 +12,21 @@ interface Limits {
   dayForAll?: number;
 }
 
+/**
+ * For every request, also when the result is already there. Looking something up costs next to nothing, and
+ * a whole class can share one internet address. What does cost something is counted again, with `charge`.
+ */
+export const LOOKUPS: Limits = { minute: 300, day: 6000 };
+
+/** Thrown when a visitor asks for too much. The message is for that visitor. */
+export class TooMany extends Error {}
+
+/** Counts something that costs us, right before it's done: making a map, or asking the AI. */
+export function charge(request: Request, kind: string, limits: Limits): void {
+  const wait = limited(request, kind, limits);
+  if (wait) throw new TooMany(wait);
+}
+
 /** Counts this request. Returns what to tell the visitor when it's one too many, and then the request isn't counted. */
 export function limited(request: Request, kind: string, { minute, day = Infinity, dayForAll = Infinity }: Limits): string | undefined {
   // Vercel puts the visitor's address first. Without that header everyone shares one count.

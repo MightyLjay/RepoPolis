@@ -189,8 +189,8 @@ test("wrong requests and AI problems give clear answers", async () => {
   assert.equal((await post(ask, { context, input: { question: "hello there" } })).status, 502);
   reply = { json: "nonsense" };
   assert.equal((await post(ask, { context, input: { question: "hello there" } })).status, 502);
-  for (let i = 0; i < 15; i++) await post(ask, "no", "9.9.9.9");
-  assert.equal((await post(ask, "no", "9.9.9.9")).status, 429);
+  for (let i = 0; i < 15; i++) await post(ask, { context, input: { question: "hello there" } }, "9.9.9.9");
+  assert.equal((await post(ask, { context, input: { question: "hello there" } }, "9.9.9.9")).status, 429);
 });
 
 test("without a key the routes say so", async () => {
