@@ -2,7 +2,6 @@
 
 // The city page: the 3D view with everything around it. It keeps track of what's selected, which
 // roads to draw and whether it's night, and passes that down to the scene.
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { floorSigns, folderEntries, levelsTo, openFile, openFolder, withOpen } from "../lib/city/floors.ts";
@@ -15,6 +14,7 @@ import type { SharedTour } from "../lib/share.ts";
 import type { RepoMap } from "../lib/types.ts";
 import { count, fileSize, nameOfFile } from "../lib/words.ts";
 import type { CameraHandle } from "./city/camera.tsx";
+import { lazyScene } from "./city/load-scene.ts";
 import { SceneGuard } from "./city/scene-guard.tsx";
 import { districtSigns, plainFolderName, shortPath, type Sign } from "../lib/city/signs.ts";
 import { CodeViewer } from "./code-viewer.tsx";
@@ -33,7 +33,6 @@ import { useMedia } from "./use-media.ts";
 import { isUnread } from "../lib/files.ts";
 
 // The 3D code is big and needs a browser, so load it apart from the rest of the page.
-const Scene = dynamic(() => import("./city/scene.tsx").then((m) => m.Scene), { ssr: false });
 
 interface Place {
   kind: "building" | "district";
@@ -100,6 +99,7 @@ export function Explorer({ map, source, shared = null }: Props) {
   // "failed": the 3D view never started. "lost": it stopped later, which happens when a phone needs the memory.
   const [trouble, setTrouble] = useState<"failed" | "lost" | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const Scene = useMemo(lazyScene, [attempt]);
   const start3D = () => {
     setTrouble(null);
     setAttempt(attempt + 1);

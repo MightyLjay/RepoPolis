@@ -57,9 +57,12 @@ test("a file opens into its functions, in order, and a file without any stays cl
   const { plan } = await shop();
   const price = openFile(plan, plan.byPath.get("lib/price.ts")!)!;
   checkStack(price);
-  assert.deepEqual(price.floors.map((f) => f.name), ["price", "Basket", "Basket.add"]);
+  assert.deepEqual(price.floors.map((f) => f.name), ["price", "Basket", "add"]);
   assert.deepEqual(price.floors[0].opens, { kind: "code", from: 1, to: 42 });
   assert.equal(openFile(plan, plan.byPath.get("README.md")!), null);
+
+  const twins = planCity(await mapOf({ "a.ts": "class Cart {\n  add() {}\n  clear() {}\n}\nclass List {\n  add() {}\n}" }));
+  assert.deepEqual(openFile(twins, 0)!.floors.map((f) => f.name), ["Cart", "Cart.add", "clear", "List", "List.add"], "only names that are there twice get their class in front");
 
   const many = Array.from({ length: 50 }, (_, i) => `export function f${i}() {\n${"  // x\n".repeat(i === 30 ? 90 : 1)}}`).join("\n");
   const long = planCity(await mapOf({ "a.ts": many }));

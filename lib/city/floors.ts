@@ -156,9 +156,12 @@ export function openFile(plan: CityPlan, index: number, most = 20, line?: number
   // Too many to show: keep the longest ones, still in the order of the file.
   const keep = symbols.length > most ? new Set([...symbols].sort((x, y) => Number(y.line === line) - Number(x.line === line) || y.lines - x.lines).slice(0, most - 1)) : new Set(symbols);
   const shown = symbols.filter((s) => keep.has(s));
+  // Just "push", because "AppContext.push" times twenty hides the part that differs. Two with the same name get their class in front.
+  const twins = new Map<string, number>();
+  for (const s of shown) twins.set(s.name, (twins.get(s.name) ?? 0) + 1);
   const floors = shown.map((s): Unplaced => ({
     key: `${s.line}:${s.name}`,
-    name: s.in ? `${s.in}.${s.name}` : s.name,
+    name: s.in && twins.get(s.name)! > 1 ? `${s.in}.${s.name}` : s.name,
     detail: count(s.lines, "line"),
     color: colorOf(b.file.language),
     h: floorHeight(s.lines * 3), // functions are much shorter than files

@@ -55,7 +55,12 @@ The page:
 - [x] The keyboard's focus ring was hard to see by day
 - [x] Opening a file from another file's panel started at the bottom of the new one
 - [x] Python, TypeScript and React files had nearly the same blue, the key left out colours, and "Every road" didn't say when it shows only part
-- [ ] On a phone, long function names covered the building and lost their start
+- [x] Long function names: in the city only their start was shown, which was the same on every floor. Now a floor shows the function's own name, and long names break at a dot, an underscore or a capital
+- [x] On a bad connection the 3D code could go missing, and "try again" didn't help until a reload. It tries again by itself now
+- [x] Opening a project while offline ended on the browser's own error page
+- [x] The code window couldn't be scrolled with the keys until you found it with Tab
+- [x] Screen readers: the start page read all the signs before the form, the list had no headings for its districts, and nothing was said when an explanation arrived
+- [x] On small phones and low windows, buttons broke into two lines and the open key touched the tour button
 - [x] Small: drawing went on behind the code window, a white flash in the dark theme, a tooltip below the window, the tour bar over the key
 
 ## Questions for you

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import type { Answer } from "../lib/tour.ts";
 import { nameOfFile } from "../lib/words.ts";
 import { DiagramView } from "./diagram.tsx";
+import { LongName } from "./long-name.tsx";
 import { Panel } from "./place-panel.tsx";
 
 interface Props {
@@ -42,7 +43,7 @@ export function AnswerPanel({ answer, note, night, stop, onStop, onGo, onClose, 
                 <button type="button" aria-current={i === stop ? "step" : undefined} onClick={() => onStop(i)}>
                   <span className="stop-number">{i + 1}</span>
                   <span>
-                    <strong>{s.title}</strong>
+                    <strong><LongName text={s.title} /></strong>
                     {!s.title.endsWith(nameOfFile(s.path)) && <span className="path">{nameOfFile(s.path)}</span>}
                     <span className="stop-caption">{s.caption}</span>
                   </span>

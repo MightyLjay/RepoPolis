@@ -167,7 +167,7 @@ function DistrictCard({ district, label, files, maxLines, onGo }: { district: Di
     <div className="district">
       <div className="district-head">
         <div>
-          <strong>{name}</strong>
+          <h4>{name}</h4>
           <code title={path}>{path}</code>
         </div>
         <span className="muted">
@@ -209,7 +209,7 @@ function DistrictCard({ district, label, files, maxLines, onGo }: { district: Di
         )}
       </div>
       <details>
-        <summary>Open a file</summary>
+        <summary>Open a file<span className="visually-hidden"> in {name}</span></summary>
         <ul>
           {files.slice(0, MAX_LINKS).map((f) => (
             <li key={f.path}><button type="button" className="link" onClick={() => onGo(f.path)} title={f.path}>{nameOfFile(f.path)}</button></li>

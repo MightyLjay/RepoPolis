@@ -83,6 +83,7 @@ export function SearchBox({ map, onGo, onAsk, onTour }: Props) {
       <input
         ref={input}
         role="combobox"
+        aria-autocomplete="list"
         aria-expanded={open && options.length > 0}
         aria-controls={listId}
         aria-activedescendant={open && options.length ? `${listId}-${active}` : undefined}

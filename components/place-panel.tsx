@@ -9,6 +9,7 @@ import { isUnread, mediaKind } from "../lib/files.ts";
 import { rawFileUrl, type ProjectSource } from "../lib/source.ts";
 import type { CodeSymbol, Edge, RepoFile, RepoMap } from "../lib/types.ts";
 import { count, fileSize, nameOfFile } from "../lib/words.ts";
+import { LongName } from "./long-name.tsx";
 
 interface PanelProps {
   title: string;
@@ -31,9 +32,9 @@ export function Panel({ title, subtitle, color, focus, onClose, children }: Pane
         <div>
           <h2 ref={heading} tabIndex={-1}>
             {color && <span className="swatch" style={{ background: color }} aria-hidden />}
-            {title}
+            <LongName text={title} />
           </h2>
-          {subtitle && <p className="path">{subtitle}</p>}
+          {subtitle && <p className="path"><LongName text={subtitle} /></p>}
         </div>
         <button type="button" className="icon-button" onClick={onClose} aria-label="Close">
           <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden><path d="M4 4l12 12M16 4L4 16" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg>
@@ -192,7 +193,7 @@ function FloorList({ floors, floor, onFloor }: Pick<FloorLink, "floor" | "onFloo
           <button type="button" onClick={f.onClick} onPointerEnter={() => onFloor(f.key)} onFocus={() => onFloor(f.key)} style={{ ["--long" as string]: `${Math.max(6, (100 * f.lines) / longest)}%` }}>
             <code>
               {f.color && <span className="swatch" style={{ background: f.color }} aria-hidden />}
-              {f.name}
+              <LongName text={f.name} />
             </code>
             <span className="muted">{f.detail}</span>
           </button>
@@ -223,7 +224,7 @@ function Roads({ title, roads, end, onGo, onGoFolder }: { title: string; roads: 
             <li key={path}>
               <button type="button" className={`road road-${road.type}${road.estimated ? " estimated" : ""}`} onClick={() => (isFolder ? onGoFolder(path) : onGo(path))}>
                 <span className="road-line" aria-hidden />
-                <span className="road-name">{isFolder ? `${path}/` : nameOfFile(path)}</span>
+                <span className="road-name"><LongName text={isFolder ? `${path}/` : nameOfFile(path)} /></span>
                 <span className="path">{isFolder ? "folder" : path}</span>
                 {road.estimated && <span className="visually-hidden">, estimated</span>}
               </button>

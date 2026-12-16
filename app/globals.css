@@ -75,7 +75,7 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
 .sign button:hover { background: var(--sign); filter: brightness(1.15); }
 .sign::after { content: ""; position: absolute; left: calc(50% - 1px); bottom: 0; width: 2px; height: 10px; background: #fff; }
 .sign-text { max-width: min(64vw, 420px); overflow: hidden; text-overflow: ellipsis; font-weight: 700; font-size: 14px; line-height: 1.25; }
-.sign-detail { font: 400 11px/1.2 var(--mono); opacity: 0.85; }
+.sign-detail { font: 400 11px/1.2 var(--mono); opacity: 0.94; }
 .sign-building button { color: #1c1300; background: var(--lamp); box-shadow: inset 0 0 0 1.5px var(--lamp), inset 0 0 0 2.5px #1c1300, 0 2px 8px rgb(0 20 30 / 0.3); }
 .sign-building button:hover { background: var(--lamp); }
 .sign-building::after { background: var(--lamp); }
@@ -178,7 +178,7 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
 .floor button:focus-visible { outline-offset: -3px; }
 .floor[data-on] button::before { opacity: 0.55; }
 .floor .swatch { margin-right: 7px; }
-.floor code { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.floor code { min-width: 0; font-size: 14px; overflow-wrap: anywhere; } /* a long name goes on, because its end is often what tells it apart */
 .floor .muted { flex: none; font-size: 12px; }
 .floor.inner code { padding-left: 14px; }
 
@@ -222,6 +222,8 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
 .tour-title strong { font-weight: 800; }
 .tour-caption { margin-top: 6px; font-size: 16px; }
 .tour-buttons { display: flex; gap: 8px; }
+.tour-buttons button, .first-tour { white-space: nowrap; }
+@media (max-width: 350px) { .tour-buttons button { padding-inline: 10px; } }
 .spacer { flex: 1; }
 .permission { width: min(560px, calc(100vw - 24px)); padding: 24px 26px 22px; border: 0; border-radius: 16px; color: var(--ink); background: var(--paper); box-shadow: var(--shadow); }
 .permission[open] { display: grid; gap: 14px; }
@@ -272,9 +274,11 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
 .list-page > .note { max-width: 1080px; margin: 0 auto 16px; }
 .districts { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); align-items: start; gap: 12px; }
 .district { background: var(--paper); border-radius: 10px; padding: 14px; }
+.explained:focus { outline: none; }
+.explained > * + * { margin-top: 10px; }
 .district-head { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; margin-bottom: 10px; }
 .district-head div { min-width: 0; }
-.district-head strong { display: block; font-size: 16px; }
+.district-head h4 { font-size: 16px; font-weight: 700; margin: 0; }
 .district-head code { display: block; font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .district-head > span { flex: none; }
 .district summary { cursor: pointer; font-size: 14px; font-weight: 600; }
@@ -358,7 +362,7 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
   .tour-caption { margin-top: 2px; font-size: 14px; line-height: 1.35; }
   .tour-title { font-size: 16px; }
   .explorer:has(.panel) .tour-bar { left: 8px; translate: none; width: calc(50vw - 24px); }
-  .first-tour { top: auto; bottom: 10px; min-height: 40px; }
+  .first-tour { top: auto; bottom: 10px; left: auto; right: 70px; translate: none; min-height: 40px; } /* between the key and the camera buttons */
   .start-card { margin-block: 12px; padding: 16px 20px; gap: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {

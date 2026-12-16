@@ -1,9 +1,27 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import type { Explained } from "./use-guide.ts";
 
 /** The plain-English part of a file's panel. Made only when asked, to save the free AI limit. */
 export function ExplanationView({ state, onExplain }: { state: Explained | undefined; onExplain: () => void }) {
+  // The pressed button disappears. Without this, the keyboard focus would start again at the top of the page,
+  // and a screen reader wouldn't say that the explanation has arrived.
+  const box = useRef<HTMLDivElement>(null);
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!asked.current) return;
+    box.current?.focus({ preventScroll: true });
+    if (state?.status !== "busy") asked.current = false;
+  }, [state?.status]);
+  const explain = () => {
+    asked.current = true;
+    onExplain();
+  };
+  return <div ref={box} tabIndex={-1} className="explained">{view(state, explain)}</div>;
+}
+
+function view(state: Explained | undefined, onExplain: () => void) {
   if (!state) return <button type="button" className="primary explain" onClick={onExplain}>Explain in plain English</button>;
   if (state.status === "busy") {
     return (

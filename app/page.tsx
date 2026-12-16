@@ -1,6 +1,5 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
@@ -10,13 +9,14 @@ import { Mark } from "../components/explorer.tsx";
 import { useMedia } from "../components/use-media.ts";
 import { planCity } from "../lib/city/layout.ts";
 import { highways } from "../lib/city/roads.ts";
+import { lazyScene } from "../components/city/load-scene.ts";
 import { SceneGuard } from "../components/city/scene-guard.tsx";
 import type { Pick } from "../lib/city/picking.ts";
 import { mapFolder, readDropped, readFileList, readHandle, type PickedFolder } from "../lib/folder.ts";
 import { OWN_REPO, cityPath, rememberFolder } from "../lib/source.ts";
 import type { RepoMap } from "../lib/types.ts";
 
-const Scene = dynamic(() => import("../components/city/scene.tsx").then((m) => m.Scene), { ssr: false });
+const Scene = lazyScene();
 
 const EXAMPLES = ["sindresorhus/ky", "pallets/flask", "gin-gonic/gin"];
 
@@ -38,7 +38,10 @@ export default function Home() {
   function openRepo(link: string) {
     if (!link.trim()) return setError("Paste a GitHub link first, or pick a folder.");
     try {
-      router.push(cityPath(link));
+      const page = cityPath(link);
+      // Without this, the browser would replace our page by its own message about the connection.
+      if (!navigator.onLine) throw new Error("You're offline. Connect to the internet and try again. You can still look around in this city.");
+      router.push(page);
     } catch (err) {
       setError((err as Error).message);
     }
@@ -91,7 +94,6 @@ export default function Home() {
       }}
       onDrop={onDrop}
     >
-      <DemoCity />
       <div className="start-card">
         <p className="brand"><Mark /> <span>RepoAtlas</span></p>
         <h1>See any codebase as a city</h1>
@@ -144,6 +146,8 @@ export default function Home() {
         </div>
         <p id="start-error" className="error" role="alert">{error}</p>
       </div>
+      {/* After the form, so the Tab key and screen readers get to the form first. It's drawn behind it. */}
+      <DemoCity />
     </main>
   );
 }

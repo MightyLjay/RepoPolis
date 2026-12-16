@@ -21,6 +21,7 @@ export function CodeViewer({ source, path, from, to, onClose }: Props) {
   const [error, setError] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const marked = useRef<HTMLDivElement>(null);
+  const code = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     dialog.current?.showModal();
@@ -41,6 +42,7 @@ export function CodeViewer({ source, path, from, to, onClose }: Props) {
 
   // The braces matter: newer browsers return a promise here, and React would take it for a clean-up function.
   useEffect(() => {
+    code.current?.focus({ preventScroll: true }); // so the arrow and Page Down keys scroll the code right away
     marked.current?.scrollIntoView({ block: "center" });
   }, [lines]);
 
@@ -59,7 +61,7 @@ export function CodeViewer({ source, path, from, to, onClose }: Props) {
       {error && <p className="error">{error}</p>}
       {!lines && !error && <p className="muted">Getting the code…</p>}
       {lines && (
-        <div className="code-lines" tabIndex={0}>
+        <div className="code-lines" ref={code} tabIndex={0} role="region" aria-label="The code">
           {first > 0 && <p className="muted">The {count(first, "line")} before this {first === 1 ? "isn't" : "aren't"} shown.</p>}
           {lines.slice(first, first + MAX_LINES).map((line, i) => {
             const number = first + i + 1;

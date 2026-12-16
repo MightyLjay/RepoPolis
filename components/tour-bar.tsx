@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import type { Stop } from "../lib/tour.ts";
 import { nameOfFile } from "../lib/words.ts";
+import { LongName } from "./long-name.tsx";
 
 interface Props {
   stops: Stop[];
@@ -40,7 +41,7 @@ export function TourBar({ stops, current, onStop, onFinish, onOpenFile }: Props)
       <div aria-live="polite">
         <p className="tour-title">
           <span className="stop-number">{current + 1}</span>
-          <strong>{stop.title}</strong>
+          <strong><LongName text={stop.title} /></strong>
           <span className="visually-hidden"> Stop {current + 1} of {stops.length}.</span>
           {!stop.title.endsWith(nameOfFile(stop.path)) && <span className="path">{nameOfFile(stop.path)}</span>}
         </p>

@@ -74,13 +74,21 @@ export function RepoPage({ owner, name, branch, tour }: Props) {
     return () => window.removeEventListener("hashchange", onHash);
   }, [opened]);
 
+  // The server doesn't say how far it is, so after a while at least say that it's normal.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    setSlow(false);
+    const timer = setTimeout(() => setSlow(true), 9000);
+    return () => clearTimeout(timer);
+  }, [title, branch, attempt]);
+
   const source = useMemo(() => opened && gitHubSource(opened.map.repo), [opened]);
   if (opened && source) return <Explorer map={opened.map} source={source} shared={opened.shared} />;
   return (
     <main className="waiting">
       <div className="road-sign" role="status">
         <h1>{title}</h1>
-        {error ? <p>{error}</p> : <p>Downloading the code and drawing the streets. This takes a few seconds.</p>}
+        {error ? <p>{error}</p> : <p>{slow ? "Still working on it. A big project can take up to a minute." : "Downloading the code and drawing the streets. This takes a few seconds."}</p>}
         {!error && <span className="dashes" aria-hidden />}
       </div>
       {error && (

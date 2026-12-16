@@ -72,7 +72,7 @@ export function Scene(props: SceneProps) {
         camera={{ fov: FIELD_OF_VIEW, near: 0.5, far: Math.max(2000, props.plan.radius * 20), position: [40, 40, 40] }}
         gl={{ antialias: true, powerPreference: "high-performance" }}
         role="img"
-        aria-label={`A 3D city with ${props.plan.buildings.length} buildings in ${props.plan.districts.length} districts. The list view has the same information as text.`}
+        aria-label={`A 3D city with ${props.plan.buildings.length} buildings in ${props.plan.districts.length} districts.${props.showcase ? "" : " The list view has the same information as text."}`}
       >
         <City {...props} open={open} aside={aside} height={height} far={far} home={home} />
         <CameraRig plan={plan} view={view} open={open} handle={props.camera} covered={props.covered} coveredBelow={props.coveredBelow} reducedMotion={props.reducedMotion} showcase={!!props.showcase} home={home} startAt={props.startAt} height={height} />
