@@ -16,10 +16,10 @@ const nextConfig = {
     "/api/explain": treeSitterFiles,
     "/api/ask": treeSitterFiles,
   },
-  webpack: (config, { isServer }) => {
-    // web-tree-sitter mentions these Node modules but never uses them in a browser.
-    if (!isServer) config.resolve.fallback = { ...config.resolve.fallback, fs: false, "fs/promises": false, module: false, path: false, url: false };
-    return config;
+  turbopack: {
+    resolveAlias: Object.fromEntries(
+      ["fs", "fs/promises", "module", "path", "url"].map((name) => [name, { browser: "./lib/empty.ts" }]),
+    ),
   },
 };
 

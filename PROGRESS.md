@@ -16,8 +16,7 @@ Saved up while you were away. Nothing waits on them, but some features only come
 4. **Name:** the GitHub repo is RepoPolis and the app says RepoAtlas. Which one stays?
 5. **Explain button:** a file is explained when you press "Explain in plain English", not on every click, to save the free limit. Keep it that way?
 6. **Look:** green highway signs, the island, the Overpass typeface. Do you like the direction?
-7. **Next.js 16:** it fixes 2 security warnings, but it's a big update. Shall we do it?
-8. **Dev log:** what did you change or rewrite yourself? I never guess that part. Is "Built (with AI help)" fine in a public file?
+7. **Dev log:** what did you change or rewrite yourself? I never guess that part. Is "Built (with AI help)" fine in a public file?
 
 ## Finished: buildings you can look into
 
@@ -131,7 +130,7 @@ Walked through by a script in Chrome, the way a visitor would use it. The last t
 - [ ] Try it on Vercel, with the real Gemini and the real Supabase (questions 1 to 3)
 - [ ] Test the real folder window and dragging a folder in, in Chrome and Firefox (tested so far: everything after the window, with a folder made by a script)
 - [ ] Try the city in Firefox and Safari, and on a real phone (tested so far: Chrome, and Chrome pretending to be a phone)
-- [ ] Update Next.js to 16: version 15 has 2 known security warnings that don't affect this app much, but the fix is a big update
+- [x] Update Next.js to 16.5, which removes the 2 security warnings. It uses a new bundler (the program that packs the code for the browser), so the production build was checked again: every page, picked folders, and AI with a pretend Gemini
 - [x] Websites that keep files in folders named `vendor`, `dist` or `build`: the ones a page links to get a building. A repo with nothing but a finished website in `dist` is read like any other
 - [x] Show PDFs and minified scripts that pages link to. They're on the map by name and size, and never opened
 - [x] Read Swift, Dart and Astro with tree-sitter. A newer engine reads Dart, a grammar from another package reads Swift, and an Astro file is read as TypeScript on top and HTML below. Kingfisher (Swift) went from 6 roads to 679
