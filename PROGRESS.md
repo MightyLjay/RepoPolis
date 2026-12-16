@@ -4,7 +4,7 @@ What we're doing, what's finished, and what to improve. Tick a box when the work
 
 ## Doing now
 
-Nothing. All four phases are built, and buildings now open into floors. What's left needs your answers below, or is under "To improve".
+Working through "To improve", from top to bottom.
 
 ## Questions for you
 
@@ -25,6 +25,8 @@ Saved up while you were away. Nothing waits on them, but some features only come
 - [x] Click a file: its building opens too, and every floor is a function. Click a floor to see its code
 - [x] The name of each floor hangs beside it. Pointing at a floor, its name or its line in the panel marks all three
 - [x] 20 floors at most (9 on a phone). The floor below them says how many more there are, and clicking it lists them all
+- [x] A folder that's too big for one building has a floor per subfolder, and each of those opens in turn. Escape goes up one level
+- [x] The up and down keys walk through the floors, and Enter opens one
 - [x] Up close, every building has doors, window frames, sills, shutters or awnings, roof tiles, and rooms with people behind the glass
 - [x] Scrolling goes to what's under the mouse and stops in front of it. Before, it could take you under the street
 - [x] Scrolling, dragging and pinching also work when you start on a sign
@@ -125,8 +127,6 @@ Walked through by a script in Chrome, the way a visitor would use it. The last t
 
 ## To improve
 
-- [ ] Go through the floors with the keyboard. The list in the panel already works with it, the 3D floors don't
-- [ ] A folder with thousands of files shows only its 19 most used ones as floors. Opening a subfolder from there would help
 - [ ] Find out why one run of the folder test got stuck (see "testing the production build")
 - [ ] Try it on Vercel, with the real Gemini and the real Supabase (questions 1 to 3)
 - [ ] Test the real folder window and dragging a folder in, in Chrome and Firefox (tested so far: everything after the window, with a folder made by a script)

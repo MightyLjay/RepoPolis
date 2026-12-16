@@ -27,6 +27,7 @@ export function SignMover({ signs, layer, hidden, covered, coveredBelow }: Mover
     // Where the open building is on the screen. Signs of other places don't hang in front of its floors.
     const front = { l: Infinity, r: -Infinity, t: Infinity, b: -Infinity };
     const half = size.width < 600 ? 8.5 : 10; // half the height of a floor's tag
+    let above = -Infinity; // the bottom of the tag on the floor above
     for (const i of order.current.sorted) {
       const sign = signs[i];
       const element = elements[i] as HTMLElement;
@@ -44,9 +45,14 @@ export function SignMover({ signs, layer, hidden, covered, coveredBelow }: Mover
         // On a narrow screen it moves over the building rather than off the edge.
         x = Math.min(((x + 1) / 2) * size.width + 10, size.width - Math.max(0, covered) - width - 6);
         y = ((1 - y) / 2) * size.height;
+        // Low floors are closer together than their tags are high, so a tag may move down a little.
+        if (above - (y - half) < half) y = Math.max(y, above + half + 0.01); // a hair, so rounding can't make them overlap
         const box = { l: x, r: x + width, t: y - half, b: y + half };
         const show = !behind && x > -width && y > 14 && y < size.height - coveredBelow - 12 && hidden.current! < 0.5 && !taken.some((o) => box.l < o.r && box.r > o.l && box.t < o.b && box.b > o.t);
-        if (show) taken.push(box);
+        if (show) {
+          taken.push(box);
+          above = box.b;
+        }
         element.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translateY(-50%)`;
         element.classList.toggle("gone", !show);
         continue;

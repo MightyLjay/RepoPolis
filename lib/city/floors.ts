@@ -18,7 +18,7 @@ export interface Floor {
   /** How busy it looks inside, from 3 to 8 desks. 0 for an image or a font: that floor is a gallery. */
   desks: number;
   /** What a click on it leads to. "rest" stands for everything that didn't fit. */
-  opens: { kind: "file"; path: string } | { kind: "code"; from: number; to: number } | { kind: "rest"; count: number };
+  opens: { kind: "file" | "folder"; path: string } | { kind: "code"; from: number; to: number } | { kind: "rest"; count: number };
 }
 
 export interface OpenPlace {
@@ -49,20 +49,100 @@ export function nameInFolder(path: string, folder: string): string {
   return shortPath(folder === "(root)" ? path : path.slice(folder.length + 1), 30);
 }
 
-export function openFolder(plan: CityPlan, index: number, most = 20): OpenPlace {
-  const { district, rect, buildings } = plan.districts[index];
-  const files = filesByUse(buildings.map((i) => plan.buildings[i].file));
-  const shown = files.length > most ? files.slice(0, most - 1) : files;
-  const floors = shown.map((file): Unplaced => ({
-    key: file.path,
-    name: nameInFolder(file.path, district.path),
+/** What gets a floor in an open folder: a file, or a subfolder when there are too many files for one building. */
+export interface FolderEntry {
+  kind: "file" | "folder";
+  path: string;
+  name: string;
+  detail: string;
+  color: string;
+  lines: number;
+  /** The file itself, or everything in the subfolder. */
+  files: RepoFile[];
+}
+
+const isIn = (path: string, folder: string) => folder === "(root)" || path.startsWith(`${folder}/`);
+
+/**
+ * The floors of a folder, top floor first. `folder` is the district itself or a subfolder of it.
+ * Up to `most` files simply get a floor each. With more than that, every subfolder becomes one floor
+ * that can be opened in turn. Otherwise a folder with 3,000 files would show 19 of them and hide the rest.
+ */
+export function folderEntries(plan: CityPlan, index: number, most = 20, folder = plan.districts[index].district.path): FolderEntry[] {
+  const { buildings } = plan.districts[index];
+  const files = filesByUse(buildings.map((i) => plan.buildings[i].file).filter((f) => isIn(f.path, folder)));
+  const asFile = (file: RepoFile): FolderEntry => ({
+    kind: "file",
+    path: file.path,
+    name: nameInFolder(file.path, folder),
     detail: mediaKind(file.path) ? fileSize(file.bytes) : count(file.lines, "line"),
     color: colorOf(file.language),
-    h: floorHeight(file.lines),
-    desks: mediaKind(file.path) ? 0 : clamp(2 + (file.symbols?.length ?? 1), 3, 8),
-    opens: { kind: "file", path: file.path },
+    lines: file.lines,
+    files: [file],
+  });
+  if (files.length <= most) return files.map(asFile);
+
+  // "src" that holds nothing but "src/flask" says nothing, so look inside the folder they all share.
+  const shared = sharedFolder(files.map((f) => f.path));
+  const direct: RepoFile[] = [];
+  const groups = new Map<string, RepoFile[]>();
+  for (const file of files) {
+    const rest = file.path.slice(shared.length);
+    const slash = rest.indexOf("/");
+    if (slash < 0) direct.push(file);
+    else groups.set(rest.slice(0, slash), [...(groups.get(rest.slice(0, slash)) ?? []), file]);
+  }
+  const folders = [...groups.values()].filter((inside) => inside.length > 1).map((inside): FolderEntry => {
+    const path = sharedFolder(inside.map((f) => f.path)).slice(0, -1);
+    return { kind: "folder", path, name: `${nameInFolder(path, folder)}/`, detail: count(inside.length, "file"), color: colorOf(mainLanguage(inside)), lines: inside.reduce((sum, f) => sum + f.lines, 0), files: inside };
+  });
+  folders.sort((a, b) => b.files.length - a.files.length || a.path.localeCompare(b.path));
+  const loose = [...direct, ...[...groups.values()].filter((inside) => inside.length === 1).flat()];
+  return [...folders, ...filesByUse(loose).map(asFile)];
+}
+
+/** "src/flask/" for src/flask/app.py and src/flask/json/tag.py, and "" when they share nothing. */
+function sharedFolder(paths: string[]): string {
+  let shared = paths[0].slice(0, paths[0].lastIndexOf("/") + 1);
+  for (const path of paths) while (!path.startsWith(shared)) shared = shared.slice(0, shared.lastIndexOf("/", shared.length - 2) + 1);
+  return shared;
+}
+
+function mainLanguage(files: RepoFile[]): string {
+  const counts = new Map<string, number>();
+  for (const f of files) counts.set(f.language, (counts.get(f.language) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1])[0][0];
+}
+
+/**
+ * The folders to open one after another, from the district down to where this file or folder has a floor.
+ * Used to go up one level, and to open a file's folder at the right level.
+ */
+export function levelsTo(plan: CityPlan, index: number, path: string, most = 20): string[] {
+  const levels = [plan.districts[index].district.path];
+  for (;;) {
+    const next = folderEntries(plan, index, most, levels[levels.length - 1]).find((e) => e.kind === "folder" && (path === e.path || path.startsWith(`${e.path}/`)));
+    if (!next) return levels;
+    levels.push(next.path);
+    if (next.path === path) return levels;
+  }
+}
+
+export function openFolder(plan: CityPlan, index: number, most = 20, folder?: string): OpenPlace {
+  const { rect } = plan.districts[index];
+  const entries = folderEntries(plan, index, most, folder);
+  const shown = entries.length > most ? entries.slice(0, most - 1) : entries;
+  const floors = shown.map((e): Unplaced => ({
+    key: e.path,
+    name: e.name,
+    detail: e.detail,
+    color: e.color,
+    h: floorHeight(e.lines),
+    desks: e.kind === "folder" ? 8 : mediaKind(e.path) ? 0 : clamp(2 + (e.files[0].symbols?.length ?? 1), 3, 8),
+    opens: { kind: e.kind, path: e.path },
   }));
-  if (files.length > shown.length) floors.push(restOf(files.length - shown.length, "file"));
+  const left = entries.slice(shown.length).reduce((sum, e) => sum + e.files.length, 0);
+  if (left) floors.push(restOf(left, "file"));
   // Never wider than its block, but wide enough to look into.
   const size = { w: clamp(rect.w - 1.4, 4.6, 8), d: clamp(rect.d - 1.4, 3.8, 6.6) };
   return { kind: "folder", index, district: index, x: rect.x + rect.w / 2, z: rect.z + rect.d / 2, ...size, ...stack(floors, 0.5) };

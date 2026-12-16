@@ -3,11 +3,11 @@
 // The panel that opens when you click something in the city: a building (file) or a district (folder).
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { colorOf, languageName } from "../lib/city/colors.ts";
-import { filesByUse, nameInFolder } from "../lib/city/floors.ts";
+import type { FolderEntry } from "../lib/city/floors.ts";
 import { plainFolderName } from "../lib/city/signs.ts";
 import { mediaKind } from "../lib/files.ts";
 import { rawFileUrl, type ProjectSource } from "../lib/source.ts";
-import type { CodeSymbol, District, Edge, RepoFile, RepoMap } from "../lib/types.ts";
+import type { CodeSymbol, Edge, RepoFile, RepoMap } from "../lib/types.ts";
 import { count, fileSize, nameOfFile } from "../lib/words.ts";
 
 interface PanelProps {
@@ -64,11 +64,13 @@ interface FileProps extends FloorLink {
   explanation?: ReactNode;
   onGo: (path: string) => void;
   onGoFolder: (path: string) => void;
+  /** Back to the folder this file is a floor of. */
+  onOpenFolder: () => void;
   onShowCode: (from?: number, to?: number) => void;
   onClose: () => void;
 }
 
-export function FilePanel({ map, file, source, focus, explanation, floor, onFloor, inBuilding, allFloors, onGo, onGoFolder, onShowCode, onClose }: FileProps) {
+export function FilePanel({ map, file, source, focus, explanation, floor, onFloor, inBuilding, allFloors, onGo, onGoFolder, onOpenFolder, onShowCode, onClose }: FileProps) {
   const uses = useMemo(() => map.edges.filter((e) => e.from === file.path), [map, file]);
   const usedBy = useMemo(() => map.edges.filter((e) => e.to === file.path), [map, file]);
   const media = mediaKind(file.path);
@@ -89,7 +91,7 @@ export function FilePanel({ map, file, source, focus, explanation, floor, onFloo
             Show code
           </button>
         )}
-        <button type="button" onClick={() => onGoFolder(file.district)}>
+        <button type="button" onClick={onOpenFolder}>
           Open its folder
         </button>
         {!media && map.repo.owner && (
@@ -160,9 +162,25 @@ interface ListedFloor {
 }
 
 function FloorList({ floors, floor, onFloor }: Pick<FloorLink, "floor" | "onFloor"> & { floors: ListedFloor[] }) {
-  const longest = Math.max(1, ...floors.map((f) => f.lines));
+  const longest = floors.reduce((most, f) => Math.max(most, f.lines), 1);
+  const list = useRef<HTMLOListElement>(null);
+  // The up and down keys walk through the building, wherever you are on the page. They move the focus
+  // in this list and the city lights up the same floor, so Enter and screen readers work as usual.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+      if (!step || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.target as HTMLElement).closest("input, textarea, dialog")) return;
+      const rows = [...list.current!.querySelectorAll<HTMLElement>("li button")];
+      const focused = rows.indexOf(document.activeElement as HTMLElement);
+      const from = focused >= 0 ? focused : rows.findIndex((row) => row.parentElement!.dataset.on);
+      e.preventDefault();
+      rows[from < 0 ? 0 : Math.min(rows.length - 1, Math.max(0, from + step))]?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   return (
-    <ol className="floors" onPointerLeave={() => onFloor(null)}>
+    <ol className="floors" ref={list} onPointerLeave={() => onFloor(null)}>
       {floors.map((f) => (
         <li key={f.key} className={f.inner ? "floor inner" : "floor"} data-on={f.key === floor || undefined}>
           <button type="button" onClick={f.onClick} onPointerEnter={() => onFloor(f.key)} onFocus={() => onFloor(f.key)} style={{ ["--long" as string]: `${Math.max(6, (100 * f.lines) / longest)}%` }}>
@@ -218,39 +236,57 @@ function Roads({ title, roads, end, onGo, onGoFolder }: { title: string; roads: 
 }
 
 interface FolderProps extends FloorLink {
-  map: RepoMap;
-  district: District;
+  path: string;
+  /** Everything that has a floor, also when there are more than fit in the building. */
+  entries: FolderEntry[];
+  /** The folder above this one, when we're inside a subfolder. */
+  above: string | null;
+  onUp: () => void;
   label: string;
   summary?: string;
   focus: boolean;
   onGo: (path: string) => void;
+  onGoFolder: (path: string) => void;
   onClose: () => void;
 }
 
-export function FolderPanel({ map, district, label, summary, focus, floor, onFloor, inBuilding, allFloors, onGo, onClose }: FolderProps) {
-  const files = useMemo(() => filesByUse(map.files.filter((f) => f.district === district.path)), [map, district]);
+export function FolderPanel({ path, entries, above, onUp, label, summary, focus, floor, onFloor, inBuilding, allFloors, onGo, onGoFolder, onClose }: FolderProps) {
+  const files = useMemo(() => entries.flatMap((e) => e.files), [entries]);
   const [all, setAll] = useState(false);
-  useEffect(() => setAll(allFloors), [district, allFloors]);
-  const shown = all || !inBuilding ? files : files.filter((f) => inBuilding.has(f.path));
-  const languages = Object.entries(district.languages).slice(0, 5);
+  useEffect(() => setAll(allFloors), [entries, allFloors]);
+  const shown = all || !inBuilding ? entries : entries.filter((e) => inBuilding.has(e.path));
+  const languages = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const f of files) counts.set(f.language, (counts.get(f.language) ?? 0) + 1);
+    return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 5);
+  }, [files]);
+  const grouped = entries.some((e) => e.kind === "folder");
   return (
-    <Panel title={label || plainFolderName(district.path)} subtitle={district.path === "(root)" ? "top folder" : district.path} focus={focus} onClose={onClose}>
+    <Panel title={label || plainFolderName(path)} subtitle={path === "(root)" ? "top folder" : path} focus={focus} onClose={onClose}>
       <p className="lead">
         {summary ? `${summary} ` : ""}
-        {count(district.files, "file")}, {count(district.lines, "line")}.
+        {count(files.length, "file")}, {count(files.reduce((sum, f) => sum + f.lines, 0), "line")}.
       </p>
-      <LanguageBar languages={languages} total={district.files} />
+      <LanguageBar languages={languages} total={files.length} />
+      {above && (
+        <div className="panel-actions">
+          <button type="button" onClick={onUp}>Up to {above === "(root)" ? "the top folder" : nameOfFile(above)}</button>
+        </div>
+      )}
       <section>
         <h3>Floors</h3>
-        <p className="muted">Every floor is a file. The top ones are used most by other files. Click one to go inside.</p>
+        <p className="muted">
+          {grouped ? "A floor is a file, or a whole folder you can open. Folders come first, then the files that are used most." : "Every floor is a file. The top ones are used most by other files."} Click one to go inside.
+          <span className="keys-hint"> The up and down keys work too.</span>
+        </p>
         <FloorList
-          floors={shown.map((f) => ({ key: f.path, name: nameInFolder(f.path, district.path), detail: mediaKind(f.path) ? fileSize(f.bytes) : count(f.lines, "line"), lines: f.lines, color: colorOf(f.language), onClick: () => onGo(f.path) }))}
+          floors={shown.map((e) => ({ key: e.path, name: e.name, detail: e.detail, lines: e.lines, color: e.color, onClick: () => (e.kind === "folder" ? onGoFolder(e.path) : onGo(e.path)) }))}
           floor={floor}
           onFloor={onFloor}
         />
-        {files.length > shown.length && (
+        {entries.length > shown.length && (
           <button type="button" className="more" onClick={() => setAll(true)}>
-            Show all {files.length}
+            Show all {entries.length}
           </button>
         )}
       </section>

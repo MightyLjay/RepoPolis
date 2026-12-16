@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { makeWay, openFile, openFolder, withOpen, type OpenPlace } from "../lib/city/floors.ts";
+import { folderEntries, levelsTo, makeWay, openFile, openFolder, withOpen, type OpenPlace } from "../lib/city/floors.ts";
 import { planCity, sunkHeight } from "../lib/city/layout.ts";
 import { distanceToCity, pick } from "../lib/city/picking.ts";
 import { roadsOfBuilding } from "../lib/city/roads.ts";
@@ -117,4 +117,30 @@ test("zooming in stops at the first wall or street, never behind it", async () =
   assert.ok(Math.abs(distanceToCity(plan, { origin: { x: b.x, y: 50, z: b.z }, direction: down }) - (50 - b.h - 0.16)) < 1e-6, "a roof");
   assert.ok(Math.abs(distanceToCity(plan, { origin: { x: 900, y: 50, z: 0 }, direction: down }) - 49.84) < 1e-6, "the ground");
   assert.equal(distanceToCity(plan, { origin: { x: 0, y: 50, z: 0 }, direction: { x: 0, y: 1, z: 0 } }), Infinity, "the sky");
+});
+
+test("a folder that's too big for one building gets a floor per subfolder, which opens in turn", async () => {
+  const project: Record<string, string> = { "src/shop/main.ts": lines(5), "src/shop/one/only.ts": lines(3) };
+  for (let i = 0; i < 14; i++) project[`src/shop/parts/deep/p${i}.ts`] = lines(i + 1);
+  for (let i = 0; i < 5; i++) project[`src/shop/ui/u${i}.tsx`] = lines(i + 1);
+  const plan = planCity(await mapOf(project));
+  const at = plan.districts.findIndex((d) => d.district.path === "src");
+  assert.ok(at >= 0, plan.districts.map((d) => d.district.path).join());
+
+  const open = openFolder(plan, at, 10);
+  checkStack(open);
+  // "parts" holds nothing but "deep", and "one" holds a single file, so neither needs a floor of its own.
+  assert.deepEqual(open.floors.map((f) => `${f.name} ${f.detail}`), ["shop/parts/deep/ 14 files", "shop/ui/ 5 files", "shop/main.ts 5 lines", "shop/one/only.ts 3 lines"]);
+  assert.deepEqual(open.floors[0].opens, { kind: "folder", path: "src/shop/parts/deep" });
+
+  const deep = openFolder(plan, at, 10, "src/shop/parts/deep");
+  checkStack(deep);
+  assert.equal(deep.floors.length, 10);
+  assert.equal(deep.floors[9].name, "and 5 more files");
+  assert.equal(folderEntries(plan, at, 30).length, 21, "with enough room every file gets its own floor");
+
+  assert.deepEqual(levelsTo(plan, at, "src/shop/parts/deep/p3.ts", 10), ["src", "src/shop/parts/deep"]);
+  assert.deepEqual(levelsTo(plan, at, "src/shop/ui", 10), ["src", "src/shop/ui"]);
+  assert.deepEqual(levelsTo(plan, at, "src/shop/main.ts", 10), ["src"]);
+  assert.deepEqual(levelsTo(plan, at, "src/shop/parts/deep/p3.ts", 30), ["src"]);
 });

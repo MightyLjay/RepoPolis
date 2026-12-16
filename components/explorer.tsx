@@ -5,7 +5,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { floorSigns, openFile, openFolder, withOpen } from "../lib/city/floors.ts";
+import { floorSigns, folderEntries, levelsTo, openFile, openFolder, withOpen } from "../lib/city/floors.ts";
 import { planCity } from "../lib/city/layout.ts";
 import type { Pick } from "../lib/city/picking.ts";
 import { allRoads, highways, roadsBetween, roadsOfBuilding, tourRoute } from "../lib/city/roads.ts";
@@ -15,7 +15,7 @@ import type { SharedTour } from "../lib/share.ts";
 import type { RepoMap } from "../lib/types.ts";
 import { count, nameOfFile } from "../lib/words.ts";
 import type { CameraHandle } from "./city/camera.tsx";
-import { districtSigns, type Sign } from "../lib/city/signs.ts";
+import { districtSigns, plainFolderName, shortPath, type Sign } from "../lib/city/signs.ts";
 import { CodeViewer } from "./code-viewer.tsx";
 import { Legend, type RoadLayer } from "./legend.tsx";
 import { ListView } from "./list-view.tsx";
@@ -33,7 +33,8 @@ import { mediaKind } from "../lib/files.ts";
 // The 3D code is big and needs a browser, so load it apart from the rest of the page.
 const Scene = dynamic(() => import("./city/scene.tsx").then((m) => m.Scene), { ssr: false });
 
-type Place = { kind: "building" | "district"; index: number; byClick: boolean } | null;
+/** `inside` is a subfolder of the district, when someone went further into a big folder. */
+type Place = { kind: "building" | "district"; index: number; byClick: boolean; inside?: string } | null;
 
 interface Props {
   map: RepoMap;
@@ -71,16 +72,26 @@ export function Explorer({ map, source, shared = null }: Props) {
 
   const selected = place?.kind === "building" ? place.index : null;
   // What you click opens up into floors. A phone has room for fewer name tags.
+  const most = small ? 9 : 20;
+  const inside = place?.kind === "district" ? place.inside : undefined;
   const opened = useMemo(() => {
     if (!place) return null;
-    const most = small ? 9 : 20;
-    return place.kind === "district" ? openFolder(plan, place.index, most) : openFile(plan, place.index, most);
-  }, [plan, place?.kind, place?.index, small]);
+    return place.kind === "district" ? openFolder(plan, place.index, most, inside) : openFile(plan, place.index, most);
+  }, [plan, place?.kind, place?.index, inside, most]);
+  const entries = useMemo(() => (place?.kind === "district" ? folderEntries(plan, place.index, most, inside) : []), [plan, place?.kind, place?.index, inside, most]);
+  /** The folder one level up from where we are, or null at the top of the district. */
+  const above = useMemo(() => {
+    if (place?.kind !== "district" || !inside) return null;
+    return levelsTo(plan, place.index, inside, most).filter((path) => path !== inside).pop() ?? null;
+  }, [plan, place?.kind, place?.index, inside, most]);
   const inBuilding = useMemo(() => opened && new Set(opened.floors.map((f) => f.key)), [opened]);
   const [floor, setFloor] = useState<string | null>(null);
   const [allFloors, setAllFloors] = useState(false);
+  // Coming back from a file or a subfolder, its floor lights up, so you can see where you were.
+  const cameFrom = useRef<string | null>(null);
   useEffect(() => {
-    setFloor(null);
+    setFloor(opened?.floors.find((f) => f.key === cameFrom.current)?.key ?? null);
+    cameFrom.current = null;
     setAllFloors(false);
   }, [opened]);
   const litSet = useMemo(() => new Set(lit.map((path) => plan.byPath.get(path)).filter((i) => i !== undefined)), [lit, plan]);
@@ -101,7 +112,7 @@ export function Explorer({ map, source, shared = null }: Props) {
     if (opened?.kind === "folder") {
       // Its sign moves to the new roof.
       const own = list.find((s) => s.key === `d:${plan.districts[opened.index].district.path}`);
-      if (own) Object.assign(own, { y: opened.h + 1.2, priority: 9500 });
+      if (own) Object.assign(own, { y: opened.h + 1.2, priority: 9500 }, inside && { text: plainFolderName(inside), detail: shortPath(inside) });
     }
     const tag = (index: number, text: string, kind: Sign["kind"], priority: number) => {
       const b = plan.buildings[index];
@@ -116,7 +127,7 @@ export function Explorer({ map, source, shared = null }: Props) {
       if (opened) list[list.length - 1].y = opened.h + 1.2;
     }
     return list;
-  }, [plan, labels, answer, litSet, stop, selected, opened]);
+  }, [plan, labels, answer, litSet, stop, selected, opened, inside]);
 
   /** Waits for the next frame, so the camera already knows how much room an opening panel takes. */
   const fly = useCallback((move: (camera: CameraHandle) => void) => {
@@ -133,21 +144,37 @@ export function Explorer({ map, source, shared = null }: Props) {
 
   const goToFolder = useCallback((path: string, byClick = false) => {
     const exact = plan.districts.find((d) => d.district.path === path);
-    const index = exact?.index ?? plan.districts.find((d) => d.district.path.startsWith(`${path}/`) || path.startsWith(`${d.district.path}/`))?.index;
+    // Not a district: then it's either inside one, or it holds several.
+    const index = exact?.index ?? plan.buildings.find((b) => b.file.path.startsWith(`${path}/`))?.district;
     if (index === undefined) return;
+    const deeper = !exact && !plan.districts[index].district.path.startsWith(`${path}/`);
     setView("city");
-    setPlace({ kind: "district", index, byClick });
+    setPlace({ kind: "district", index, byClick, inside: deeper ? path : undefined });
     fly((c) => c.visitDistrict(index));
   }, [plan, fly]);
 
-  /** A floor of a folder leads to its file. A floor of a file leads to the code of that function. */
+  /** Opens the folder that has a floor for this file. */
+  const goToFolderOf = useCallback((path: string) => {
+    const building = plan.byPath.get(path);
+    if (building === undefined) return;
+    cameFrom.current = path;
+    goToFolder(levelsTo(plan, plan.buildings[building].district, path, most).pop()!);
+  }, [plan, most, goToFolder]);
+  const goUp = useCallback(() => {
+    if (!above || !inside) return;
+    cameFrom.current = inside;
+    goToFolder(above);
+  }, [above, inside, goToFolder]);
+
+  /** A floor of a folder leads to its file or subfolder. A floor of a file leads to the code of that function. */
   const goToFloor = useCallback((key: string) => {
     const opens = opened?.floors.find((f) => f.key === key)?.opens;
     if (!opened || !opens) return;
     if (opens.kind === "file") goToFile(opens.path, true);
+    else if (opens.kind === "folder") goToFolder(opens.path, true);
     else if (opens.kind === "code") setCode({ path: plan.buildings[opened.index].file.path, from: opens.from, to: opens.to });
     else setAllFloors(true);
-  }, [opened, plan, goToFile]);
+  }, [opened, plan, goToFile, goToFolder]);
 
   const onPick = useCallback((pick: Pick) => {
     setHover(null);
@@ -219,13 +246,14 @@ export function Explorer({ map, source, shared = null }: Props) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || code || (e.target as HTMLElement).closest("input, dialog")) return;
-      if (place) setPlace(null);
+      if (above) goUp();
+      else if (place) setPlace(null);
       else if (stop !== null) setStop(null);
       else guide.close();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [code, place, stop, guide]);
+  }, [code, place, above, goUp, stop, guide]);
 
   const title = map.repo.owner ? `${map.repo.owner}/${map.repo.name}` : map.repo.name;
   const hovered = hover?.pick.kind === "building" ? hover.pick.index : null;
@@ -297,6 +325,7 @@ export function Explorer({ map, source, shared = null }: Props) {
               explanation={guide.ai && !mediaKind(plan.buildings[place.index].file.path) ? <ExplanationView state={guide.explained[plan.buildings[place.index].file.path]} onExplain={() => guide.explain(plan.buildings[place.index].file.path)} /> : null}
               onGo={goToFile}
               onGoFolder={goToFolder}
+              onOpenFolder={() => goToFolderOf(plan.buildings[place.index].file.path)}
               floor={floor}
               onFloor={setFloor}
               inBuilding={inBuilding}
@@ -306,7 +335,22 @@ export function Explorer({ map, source, shared = null }: Props) {
             />
           )}
           {place?.kind === "district" && (
-            <FolderPanel map={map} district={plan.districts[place.index].district} label={labels[plan.districts[place.index].district.path] ?? ""} summary={guide.names?.districts[plan.districts[place.index].district.path]?.about} focus={!place.byClick} floor={floor} onFloor={setFloor} inBuilding={inBuilding} allFloors={allFloors} onGo={goToFile} onClose={() => setPlace(null)} />
+            <FolderPanel
+              path={inside ?? plan.districts[place.index].district.path}
+              entries={entries}
+              label={inside ? "" : labels[plan.districts[place.index].district.path] ?? ""}
+              summary={inside ? "" : guide.names?.districts[plan.districts[place.index].district.path]?.about}
+              above={above}
+              onUp={goUp}
+              focus={!place.byClick}
+              floor={floor}
+              onFloor={setFloor}
+              inBuilding={inBuilding}
+              allFloors={allFloors}
+              onGo={goToFile}
+              onGoFolder={goToFolder}
+              onClose={() => setPlace(null)}
+            />
           )}
           {answerPanel && guide.asking !== null && <WaitingPanel question={guide.asking} onClose={guide.close} />}
           {answerPanel && answer && (
