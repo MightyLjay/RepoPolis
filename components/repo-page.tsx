@@ -22,6 +22,20 @@ async function loadMap(url: string, signal: AbortSignal): Promise<RepoMap> {
   return data;
 }
 
+/**
+ * Someone can paste a link to a file or folder. Then its path comes after the branch, as in "main/src/app.ts",
+ * and only now we know where the branch ends. Put the place in the address, and the city opens there.
+ */
+function openPastedPlace({ repo, files }: RepoMap, branch: string): void {
+  const ref = [repo.ref, repo.commit].find((r) => r && branch.startsWith(`${r}/`));
+  const url = new URL(window.location.href);
+  if (!ref || url.searchParams.has("file") || url.searchParams.has("folder")) return;
+  const path = branch.slice(ref.length + 1);
+  url.searchParams.set("ref", ref);
+  url.searchParams.set(files.some((f) => f.path === path) ? "file" : "folder", path);
+  window.history.replaceState(window.history.state, "", url.pathname + url.search.replaceAll("%2F", "/") + url.hash);
+}
+
 interface Props {
   owner: string;
   name: string;
@@ -40,8 +54,9 @@ export function RepoPage({ owner, name, branch, tour }: Props) {
     const stop = new AbortController();
     setError("");
     (async () => {
-      const map = await loadMap(`https://github.com/${title}${branch ? `/tree/${branch}` : ""}`, stop.signal);
+      const map = await loadMap(`https://github.com/${title}${branch ? `/tree/${branch.split("/").map(encodeURIComponent).join("/")}` : ""}`, stop.signal);
       const shared = await openSharedTour(map, tour, window.location.hash);
+      if (!stop.signal.aborted) openPastedPlace(map, branch);
       if (!stop.signal.aborted) setOpened({ map, shared });
     })().catch((err: Error) => {
       if (!stop.signal.aborted) setError(err.message);

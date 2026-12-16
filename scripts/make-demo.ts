@@ -8,7 +8,7 @@ import { nodeParser } from "../lib/parser-node.ts";
 const PARTS = /^(app|components|lib|scripts|tests|docs)\/|^[^/.][^/]*$/; // skips hidden files such as .env
 
 async function main() {
-  const { files } = readLocalFolder(".");
+  const { files } = await readLocalFolder(".");
   const map = await buildRepoMap(
     { repo: { source: "local", name: "RepoAtlas", ref: "" }, files: files.filter((f) => PARTS.test(f.path) && f.path !== "next-env.d.ts"), skipped: 0 },
     nodeParser,

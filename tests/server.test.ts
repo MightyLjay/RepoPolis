@@ -1,0 +1,148 @@
+// What our server does between a visitor and GitHub: remember maps, survive a broken database, and stop
+// anyone who asks for too much. GitHub and the database are pretended, so nothing here uses the internet.
+import assert from "node:assert/strict";
+import { after, before, beforeEach, test } from "node:test";
+import { POST as analyze } from "../app/api/analyze/route.ts";
+import { limited } from "../lib/server/limit.ts";
+import { getMap, mapKey } from "../lib/server/maps.ts";
+import { save } from "../lib/server/cache.ts";
+import { archive } from "./helpers.ts";
+
+const MAIN = "1".repeat(40), DEV = "2".repeat(40), FORK = "f".repeat(40);
+const rows = new Map<string, string>();
+let downloads: string[] = [];
+let database: (method: string, key: string, body: string) => Response;
+const working: typeof database = (method, key, body) => {
+  if (method !== "POST") return Response.json(rows.has(key) ? [{ data: rows.get(key) }] : []);
+  const row = JSON.parse(body);
+  rows.set(row.key, row.data);
+  return new Response(null, { status: 201 });
+};
+
+const realFetch = globalThis.fetch;
+before(() => {
+  process.env.SUPABASE_URL = "https://database.example";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "pretend";
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (url.hostname === "database.example") return database(init?.method ?? "GET", (url.searchParams.get("key") ?? "").replace(/^eq\./, ""), String(init?.body));
+    const [, , repo, , commit] = url.pathname.split("/");
+    if (url.hostname === "github.com") {
+      if (repo.startsWith("private")) return new Response("Repository not found.", { status: 401 });
+      return new Response(`0050${MAIN} HEAD symref-target:refs/heads/main\n003d${MAIN} refs/heads/main\n003d${DEV} refs/heads/Dev\n0000`);
+    }
+    if (url.hostname === "codeload.github.com") {
+      downloads.push(commit);
+      return new Response(new Uint8Array(archive({ "index.js": "import './shop.js'", "shop.js": `// ${commit}` }, commit)));
+    }
+    throw new Error(`Unexpected request to ${url}`);
+  };
+});
+after(() => {
+  globalThis.fetch = realFetch;
+  delete process.env.SUPABASE_URL;
+  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+});
+/** As if the server was just started: it knows nothing, and only the database is left. */
+const restart = () => (globalThis as { repoAtlasCache?: { values: Map<string, unknown> } }).repoAtlasCache!.values.clear();
+beforeEach(() => {
+  restart();
+  rows.clear();
+  downloads = [];
+  database = working;
+});
+
+const repo = (ref = "", name = "shop") => ({ owner: "corner", name, ref });
+
+test("downloads a commit once, also after the server was restarted", async () => {
+  const map = await getMap(repo());
+  assert.deepEqual([map.repo.ref, map.repo.commit, map.stats.files, map.stats.edges], ["main", MAIN, 2, 1]);
+  await getMap(repo("main"));
+  restart();
+  assert.equal((await getMap(repo())).repo.ref, "main");
+  await getMap({ owner: "Corner", name: "SHOP", ref: "main/some/folder" });
+  assert.deepEqual(downloads, [MAIN]);
+  assert.equal((await getMap(repo("Dev"))).repo.commit, DEV);
+  await assert.rejects(getMap(repo("dev")), /no branch or tag called "dev"/);
+});
+
+test("says so when a commit may come from someone else's copy, and doesn't keep it", async () => {
+  assert.equal((await getMap(repo(FORK))).repo.unsure, true);
+  assert.equal((await getMap(repo(`${FORK}/index.js`))).repo.unsure, true);
+  assert.deepEqual([...rows.keys()], []);
+  assert.equal((await getMap(repo(MAIN))).repo.unsure, false);
+  // A commit that was on a branch before stays trusted: a link to it can be old.
+  await save(`official:corner/shop@${DEV}`, true);
+  assert.equal((await getMap(repo(DEV))).repo.unsure, false);
+});
+
+test("never downloads a private repo, even when the server has a key that could", async () => {
+  for (const ref of ["", "main", MAIN]) await assert.rejects(getMap(repo(ref, "private-shop")), /Couldn't find corner\/private-shop/);
+  assert.deepEqual(downloads, []);
+});
+
+test("a map that was made in a hurry is made again", async () => {
+  await getMap(repo());
+  assert.ok(rows.has(mapKey(repo(), MAIN)));
+  const { buildRepoMap } = await import("../lib/analyze.ts");
+  const { nodeParser } = await import("../lib/parser-node.ts");
+  const files = [{ path: "a.js", content: "import './b.js'", bytes: 15 }, { path: "b.js", content: "", bytes: 0 }];
+  const hurried = await buildRepoMap({ repo: { source: "local", name: "x", ref: "" }, files, skipped: 0 }, nodeParser, 0);
+  assert.equal(hurried.stats.hurried, 2);
+  const late = await buildRepoMap({ repo: { source: "local", name: "x", ref: "" }, files, skipped: 0 }, nodeParser, -60_000);
+  assert.deepEqual([late.stats.hurried, late.stats.edges], [2, 0]);
+  assert.match(late.stats.parserNote!, /no time left for 2 files/);
+});
+
+test("works without its database, and doesn't keep asking for it", async () => {
+  let hour = 1;
+  for (const broken of [() => new Response("<html>Project paused</html>"), () => new Response("no", { status: 500 }), () => { throw new Error("timeout"); }]) {
+    let tries = 0;
+    database = () => (tries++, broken());
+    const real = Date.now;
+    const later = 3600_000 * hour++; // past the pause that follows a failed try
+    Date.now = () => real() + later;
+    try {
+      restart();
+      assert.equal((await getMap(repo())).stats.files, 2);
+      assert.equal(tries, 1);
+    } finally {
+      Date.now = real;
+    }
+  }
+});
+
+test("a visitor who asks for too much has to wait, and others don't", () => {
+  const from = (address: string) => new Request("http://x", { headers: { "x-forwarded-for": address } });
+  const limits = { minute: 3, day: 5, dayForAll: 7 };
+  const real = Date.now;
+  let now = real();
+  Date.now = () => now;
+  try {
+    for (let i = 0; i < 3; i++) assert.equal(limited(from("1.1.1.1"), "test", limits), undefined);
+    assert.match(limited(from("1.1.1.1, 9.9.9.9"), "test", limits)!, /Wait a minute/);
+    assert.equal(limited(from("2.2.2.2"), "test", limits), undefined);
+    now += 61_000;
+    for (let i = 0; i < 2; i++) assert.equal(limited(from("1.1.1.1"), "test", limits), undefined);
+    now += 61_000;
+    assert.match(limited(from("1.1.1.1"), "test", limits)!, /Come back tomorrow/);
+    assert.equal(limited(from("3.3.3.3"), "test", limits), undefined);
+    assert.match(limited(from("4.4.4.4"), "test", limits)!, /free site has reached its limit/);
+    now += 25 * 3600_000;
+    assert.equal(limited(from("1.1.1.1"), "test", limits), undefined);
+  } finally {
+    Date.now = real;
+  }
+});
+
+test("a strange request gets a clear answer", async () => {
+  const send = async (body: string) => {
+    const res = await analyze(new Request("http://x/api/analyze", { method: "POST", body }));
+    return `${res.status} ${(await res.json()).error ?? "a map"}`;
+  };
+  assert.match(await send("{"), /^400 Send JSON/);
+  assert.match(await send("null"), /^400/);
+  assert.match(await send('{"url":7}'), /^400 Paste a GitHub/);
+  assert.match(await send(JSON.stringify({ url: `a${"/".repeat(1_000_000)}b` })), /^422 That doesn't look like/);
+  assert.match(await send('{"url":"corner/shop"}'), /^200 a map/);
+});

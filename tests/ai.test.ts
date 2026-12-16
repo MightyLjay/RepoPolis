@@ -25,8 +25,19 @@ const read = async (path: string) => SHOP[path];
 // --- Secrets ---
 
 test("files that hold secrets are recognized, examples are not", () => {
-  for (const path of [".env", "app/.env.local", "keys/server.pem", "id_rsa", ".npmrc", "config/secrets.yml", "credentials.json", "my-service-account.json"]) assert.ok(isSecretFile(path), path);
-  for (const path of [".env.example", "src/environment.ts", "src/keyboard.ts", "lib/secrets.ts", "tokens/parser.ts"]) assert.ok(!isSecretFile(path), path);
+  for (const path of [".env", "app/.env.local", "keys/server.pem", "id_rsa", ".npmrc", "config/secrets.yml", "credentials.json", "my-service-account.json", "prod.env", "config/app.env", ".envrc", "client_secret_123.apps.json", "wp-config.php", ".git-credentials", "shop-firebase-adminsdk-x1.json"]) assert.ok(isSecretFile(path), path);
+  for (const path of [".env.example", "src/environment.ts", "src/keyboard.ts", "lib/secrets.ts", "tokens/parser.ts", "wp-config-sample.php", "src/env.ts", "keyboard.json"]) assert.ok(!isSecretFile(path), path);
+});
+
+test("a password is hidden in every usual way to write one down", () => {
+  const ways = [
+    "      - POSTGRES_PASSWORD=hunter22x", "  password: hunter22x # change me", "ENV DB_PASSWORD=hunter22x", "set DB_PASSWORD=hunter22x", "DB_PASS=hunter22x", "db.password=hunter22x", "login --password hunter22x --verbose",
+    `"Server=db;User Id=sa;Password=hunter22x;Encrypt=true"`, `"https://x.io/?api_key=hunter22x&q=1"`, `define('DB_PASSWORD', 'hunter22x');`, `SECRET_KEY = os.environ.get("SECRET_KEY", "hunter22x")`,
+    `const password: string = "hunter22x";`, `let pwd: &str = "hunter22x";`, `var token string = "hunter22x"`, `private static final String PASSWORD = "hunter22x";`, `SECRET_KEY = b"hunter22x"`, `password: "hunter'22x"`,
+    `const key = process.env.JWT_SECRET || "hunter22x";`, `const key = process.env["JWT_SECRET"] ?? 'hunter22x'`, `$config['password'] = 'hunter22x';`, `'password' => 'hunter22x',`, `auth: { user: "me", pass: "hunter22x" }`,
+    "<password>hunter22x</password>", `<add key="ApiToken" value="hunter22x"/>`,
+  ];
+  for (const line of ways) assert.doesNotMatch(hideSecrets(`before\n${line}\r\nafter`), /22x/, line);
 });
 
 test("keys, passwords and tokens are hidden, normal code stays", () => {
@@ -37,8 +48,11 @@ test("keys, passwords and tokens are hidden, normal code stays", () => {
   ];
   for (const line of secrets) assert.match(hideSecrets(line), /\[hidden\]/, line);
   for (const gone of ["correct-horse", "abcd1234efgh", "s3cretvalue", "letmein99", "MIIEpAIBAAKCAQEA"]) assert.ok(!hideSecrets(secrets.join("\n")).includes(gone), gone);
-  const normal = [`import { token } from "./tokens";`, `function checkPassword(password: string) { return hash(password); }`, `if (token === next) tokens.push(token);`, `const veryLongFunctionNameThatExplainsItself = 1;`, `href="/docs/getting-started/installation-guide"`];
+  const normal = [`import { token } from "./tokens";`, `function checkPassword(password: string) { return hash(password); }`, `if (token === next) tokens.push(token);`, `const veryLongFunctionNameThatExplainsItself = 1;`, `href="/docs/getting-started/installation-guide"`,
+    `if (password === "") return;`, `<label for="password">Password</label>`, "export interface Login { password: string; remember: boolean }", "password = request.form['password']", `import { hashPassword } from "./password";`, `<input type="password" name="password" required>`, "tokenize(text, options)", "npm login --token <your token>"];
   for (const line of normal) assert.equal(hideSecrets(line), line);
+  // The line numbers of functions still have to fit afterwards.
+  assert.equal(hideSecrets(secrets.join("\n")).split("\n").length, secrets.join("\n").split("\n").length);
 });
 
 // --- Finding files without AI ---

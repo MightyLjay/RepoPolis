@@ -18,7 +18,9 @@ export type Resolution =
 /** Folders that often hold a website's files without being part of the address. */
 const SITE_FOLDERS = ["", "public/", "static/", "assets/", "src/", "templates/", "views/"];
 
-const JS_EXTS = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".vue", ".svelte", ".astro", ".json"];
+const JS_EXTS = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".vue", ".svelte", ".astro", ".json", ".d.ts", ".d.mts", ".d.cts"];
+
+const TYPES_ONLY = /\.d\.[cm]?ts$/;
 
 export class Resolver {
   private files: Set<string>;
@@ -28,8 +30,11 @@ export class Resolver {
   private dirSuffix = new Map<string, string[]>();
 
   private config: ProjectConfig;
+  private sources: SourceFile[];
+  private namespaces?: Map<string, string>;
 
   constructor(sources: SourceFile[]) {
+    this.sources = sources;
     const paths = sources.map((f) => f.path);
     this.config = readProjectConfig(sources);
     this.files = new Set(paths);
@@ -77,7 +82,7 @@ export class Resolver {
       case "cpp":
         return this.cFamily(spec, from);
       case "c_sharp":
-        return this.dotted(spec, from, ".");
+        return this.cSharp(spec);
       case "php":
         return this.php(spec, from);
       case "dart":
@@ -98,9 +103,12 @@ export class Resolver {
   private js(spec: string, from: string): Resolution {
     const clean = spec.split(/[?#]/)[0] || spec; // "#name" is a private import, not an address
     const local = (bases: string[]): Resolution => {
-      for (const base of bases) {
-        const hit = base ? this.firstFile(jsCandidates(base)) : undefined;
-        if (hit) return { kind: "file", to: hit };
+      // A road should lead to the code. The file with only its types is for when there's nothing else.
+      for (const typesToo of [false, true]) {
+        for (const base of bases) {
+          const hit = base ? this.firstFile(jsCandidates(base).filter((path) => typesToo || !TYPES_ONLY.test(path))) : undefined;
+          if (hit) return { kind: "file", to: hit };
+        }
       }
       const dir = bases.find((base) => base && this.dirs.has(base));
       return dir ? { kind: "folder", to: dir } : null;
@@ -111,7 +119,8 @@ export class Resolver {
       return base ? local([base]) : local(["index"]); // "." or ".." can be the top folder itself
     }
     const aliased = local(this.tsAliases(clean, from));
-    if (aliased) return aliased;
+    const onlyTypes = aliased?.kind === "file" && TYPES_ONLY.test(aliased.to); // then the package itself may have the code
+    if (aliased && !onlyTypes) return aliased;
     if (clean.startsWith("#")) return local(this.privateImports(clean, from));
     if (clean.startsWith("@/") || clean.startsWith("~/")) {
       // No settings file explains the shortcut, so try the folders it usually means.
@@ -125,9 +134,10 @@ export class Resolver {
     if (pkg) {
       const hit = local(packageFiles(pkg, clean.slice(name.length + 1)));
       if (hit) return hit;
+      if (aliased) return aliased;
       if (pkg.dir && this.dirs.has(pkg.dir)) return { kind: "folder", to: pkg.dir };
     }
-    return { kind: "external", name };
+    return aliased ?? { kind: "external", name };
   }
 
   /** Places a tsconfig shortcut could point to, from the nearest tsconfig above the file. */
@@ -330,13 +340,15 @@ export class Resolver {
     return system ? { kind: "external", name } : null;
   }
 
-  private dotted(spec: string, from: string, sep: string): Resolution {
-    const parts = spec.split(sep);
-    for (let i = 0; i < parts.length - 1; i++) {
-      const dir = this.dirBySuffix(parts.slice(i).join("/"), from);
-      if (dir) return { kind: "folder", to: dir };
-    }
-    return { kind: "external", name: parts[0] };
+  /** C# doesn't care about folders: `using Shop.Data` means every file that says `namespace Shop.Data`. */
+  private cSharp(spec: string): Resolution {
+    const known = (this.namespaces ??= findNamespaces(this.sources));
+    const parent = spec.split(".").slice(0, -1).join(".");
+    // `using static Shop.Prices` names a class, so the namespace is the part before it.
+    const folder = known.get(spec) ?? known.get(parent);
+    if (folder !== undefined) return { kind: "folder", to: folder };
+    const isOurs = [...known.keys()].some((name) => name.startsWith(`${spec}.`));
+    return isOurs ? null : { kind: "external", name: spec.split(".")[0] };
   }
 
   private php(spec: string, from: string): Resolution {
@@ -575,4 +587,17 @@ function crateRoot(from: string): string {
 
 function stripDotSlash(p: string): string {
   return p.replace(/^\.\//, "").replace(/^\/+/, "");
+}
+
+/** C# namespace → the folder where most of its files are. */
+function findNamespaces(sources: SourceFile[]): Map<string, string> {
+  const folders = new Map<string, Map<string, number>>();
+  for (const { path, content } of sources) {
+    if (!path.endsWith(".cs")) continue;
+    for (const [, name] of content.matchAll(/^[ \t]*namespace[ \t]+([\w.]+)/gm)) {
+      const counts = folders.get(name) ?? new Map<string, number>();
+      folders.set(name, counts.set(dirOf(path), (counts.get(dirOf(path)) ?? 0) + 1));
+    }
+  }
+  return new Map([...folders].map(([name, counts]) => [name, [...counts].sort((a, b) => b[1] - a[1])[0][0]]));
 }

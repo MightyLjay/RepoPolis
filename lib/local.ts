@@ -1,46 +1,28 @@
 // Reads a folder on your computer, so you can test RepoAtlas on your own projects offline.
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative, sep } from "node:path";
-import { LIMITS, canBeLinked, folderRule, isOnlyABuild, mediaKind, shouldSkip, toSourceFiles, type LeftOut, type RawFile } from "./files.ts";
+import { readdir, readFile, stat } from "node:fs/promises";
+import { join } from "node:path";
+import { mediaKind, toSourceFiles, type LeftOut, type RawFile } from "./files.ts";
+import { chooseFiles, walk, type Folder } from "./folders.ts";
 import type { SourceFile } from "./types.ts";
 
-interface LocalFolder {
-  files: SourceFile[];
-  skipped: number;
-  tooMany: number;
-  leftOut: LeftOut[];
-}
+const onDisk = (dir: string): Folder<{ size: number }> => ({
+  list: async () => (await readdir(dir, { withFileTypes: true })).map((entry) => ({
+    name: entry.name,
+    ...(entry.isDirectory() ? { folder: onDisk(join(dir, entry.name)) } : {
+      open: async () => {
+        const info = await stat(join(dir, entry.name));
+        if (!info.isFile()) throw new Error("not a file"); // a link to a folder could go round in circles
+        return info;
+      },
+    }),
+  })),
+});
 
-export function readLocalFolder(root: string): LocalFolder {
-  const folder = read(root, false);
-  return isOnlyABuild(folder.files, folder.leftOut) ? read(root, true) : folder;
-}
-
-function read(root: string, built: boolean): LocalFolder {
+export async function readLocalFolder(root: string): Promise<{ files: SourceFile[]; skipped: number; tooMany: number; leftOut: LeftOut[] }> {
+  const { found, unopened, tooMany } = await walk(onDisk(root));
+  const chosen = chooseFiles(found, false);
   const entries: RawFile[] = [];
-  const leftOut: LeftOut[] = [];
-  let skippedEarly = 0;
-
-  const walk = (dir: string) => {
-    for (const name of readdirSync(dir)) {
-      const full = join(dir, name);
-      const rel = relative(root, full).split(sep).join("/");
-      const info = statSync(full);
-      if (info.isDirectory()) {
-        if (folderRule(rel, built) !== "never") walk(full);
-        continue;
-      }
-      if (!info.isFile()) continue;
-      if (shouldSkip(rel, info.size, built)) {
-        skippedEarly++;
-        if (canBeLinked(rel) && leftOut.length < LIMITS.maxLeftOut) leftOut.push({ path: rel, size: info.size });
-        continue;
-      }
-      entries.push({ path: rel, size: info.size, data: mediaKind(rel) ? new Uint8Array() : readFileSync(full) });
-    }
-  };
-  walk(root);
-
-  const result = toSourceFiles(entries, built);
-  return { ...result, skipped: result.skipped + skippedEarly, leftOut };
+  for (const { path, size } of chosen.files) entries.push({ path, size, data: mediaKind(path) ? new Uint8Array() : await readFile(join(root, path)) });
+  const { files, binary } = toSourceFiles(entries);
+  return { files, skipped: chosen.skipped + unopened + tooMany + binary, tooMany: chosen.tooMany + tooMany, leftOut: chosen.leftOut };
 }

@@ -1,6 +1,7 @@
 // Builds the map data for the city: files (buildings), districts (neighbourhoods) and
 // edges (roads between files that use each other).
-import { mediaKind, shouldSkip, type LeftOut } from "./files.ts";
+import { mediaKind, type LeftOut } from "./files.ts";
+import { mayBeLeftOut } from "./folders.ts";
 import { languageOf } from "./languages.ts";
 import { NameIndex, goAliases, type ReadFile, type ImportedFolder } from "./names.ts";
 import type { CodeParser } from "./parser.ts";
@@ -17,10 +18,14 @@ export interface AnalyzeInput {
   leftOut?: LeftOut[];
 }
 
-/** A huge project can take minutes to read closely, and the server has to answer within one. */
-const MAX_READING_MS = 25_000;
+/**
+ * A huge project can take minutes to read closely, and the server has to answer within one. When this time is up,
+ * the other files are only searched for words that look like imports. After SEARCHING_MS more they aren't opened at all.
+ */
+const READING_MS = 25_000;
+const SEARCHING_MS = 8_000;
 
-export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, maxReadingMs = MAX_READING_MS): Promise<RepoMap> {
+export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, readingMs = READING_MS): Promise<RepoMap> {
   const sources = [...input.files].sort((a, b) => a.path.localeCompare(b.path));
   const resolver = new Resolver(sources);
   const leftOut = new Map((input.leftOut ?? []).map((f) => [f.path, f]));
@@ -31,9 +36,16 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, maxR
   const start = Date.now();
   let pause = start;
   let hurried = 0;
+  let unopened = 0;
   for (const source of sources) {
     const language = languageOf(source.path);
-    const quick = Date.now() - start >= maxReadingMs;
+    const spent = Date.now() - start;
+    if (spent > readingMs + SEARCHING_MS) {
+      read.push({ source, language, refs: { imports: [], urls: [], parsedBy: "none" } });
+      if (!mediaKind(source.path)) unopened++;
+      continue;
+    }
+    const quick = spent >= readingMs;
     // Reading never really waits for anything, so without a pause other visitors would have to wait for all of it.
     if (Date.now() - pause > 50) {
       await new Promise((resume) => setTimeout(resume));
@@ -43,7 +55,9 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, maxR
     if (quick && refs.parsedBy === "regex") hurried++;
     read.push({ source, language, refs });
   }
-  const tooBig = hurried > 0 && `This project is so big that ${hurried.toLocaleString("en")} files were only searched quickly. Their roads are estimates.`;
+  const many = (n: number) => n.toLocaleString("en");
+  const tooBig = hurried > 0 && `This project is so big that ${many(hurried)} files were only searched quickly. Their roads are estimates.`;
+  const tooLate = unopened > 0 && `There was no time left for ${many(unopened)} files, so they have no roads.`;
   const names = new NameIndex(read);
 
   const files: RepoFile[] = [];
@@ -99,7 +113,8 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, maxR
       languages: sortCounts(languages),
       truncated: (input.tooMany ?? 0) > 0,
       ...(input.tooMany ? { notMapped: input.tooMany } : {}),
-      parserNote: [parser.note(), tooBig].filter(Boolean).join(" ") || undefined,
+      ...(hurried || unopened ? { hurried: hurried + unopened } : {}),
+      parserNote: [parser.note(), tooBig, tooLate].filter(Boolean).join(" ") || undefined,
     },
     districts,
     files,
@@ -163,7 +178,7 @@ function looksBroken(url: string): boolean {
   const path = url.split(/[?#]/)[0];
   // "@scope/package/style.css" comes from an installed package.
   if (/^[a-z][\w+.-]*:|^\/\/|^@[\w-]+\/|[{}<>$]/i.test(path) || !/\.(html?|css|js|png|jpe?g|gif|svg|webp|ico|mp4|webm|mp3|woff2?|ttf)$/i.test(path)) return false;
-  return !shouldSkip(path.replace(/^[./]+/, ""), 0); // we leave these off the map ourselves, so we can't tell
+  return !mayBeLeftOut(path.replace(/^[./]+/, "")); // we leave these off the map ourselves, so we can't tell
 }
 
 function countLines(text: string): number {

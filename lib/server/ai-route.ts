@@ -6,10 +6,11 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import type { ReadFile } from "../ai/context.ts";
 import { aiModel } from "../ai/model.ts";
+import { NotFound } from "../branches.ts";
 import type { RepoMap } from "../types.ts";
 import { ANSWER_ID, type Answer } from "../tour.ts";
 import { cached, hasStore, load } from "./cache.ts";
-import { tooMany } from "./limit.ts";
+import { limited } from "./limit.ts";
 import { getMap, readRepoFile } from "./maps.ts";
 
 const MAX_BODY = 400_000;
@@ -48,7 +49,8 @@ export async function runTask<Input, Context, Result>(request: Request, task: Ta
   const fail = (status: number, error: string, reason?: string) => NextResponse.json({ error, reason }, { status });
   const model = aiModel();
   if (!model) return fail(503, "AI answers are turned off on this site.", "off");
-  if (tooMany(request, "ai", 15)) return fail(429, "That's a lot of questions in a short time. Wait a minute, then try again.", "busy");
+  const wait = limited(request, "ai", { minute: 15, day: 150, dayForAll: 1000 });
+  if (wait) return fail(429, wait, "busy");
 
   let body: Record<string, unknown>;
   try {
@@ -69,12 +71,15 @@ export async function runTask<Input, Context, Result>(request: Request, task: Ta
       if (!repo.success) return fail(400, "That repo isn't valid.");
       const { owner, name, commit } = repo.data;
       const id = `${VERSION}-${createHash("sha256").update(JSON.stringify(input.data)).digest("hex").slice(0, 24)}`;
+      let sure = true;
       const result = await cached(keyOf(task.name, repo.data, id), async () => {
         const map = await getMap({ owner, name, ref: commit });
+        sure = !map.repo.unsure;
         return task.run(model, await task.gather(map, input.data, (path) => readRepoFile(map, path)), input.data);
-      });
+        // A commit can come from anyone's copy of the repo. What it made the AI say isn't kept under the repo's name.
+      }, { store: () => sure });
       // With the id, the page can make a short link to this answer.
-      return NextResponse.json(hasStore() ? { ...result, id } : result);
+      return NextResponse.json(hasStore() && sure ? { ...result, id } : result);
     }
     const context = task.context.safeParse(body.context);
     if (!context.success) return fail(400, "The parts of the folder didn't arrive properly.");
@@ -82,6 +87,7 @@ export async function runTask<Input, Context, Result>(request: Request, task: Ta
     return NextResponse.json(await task.run(model, context.data, input.data));
   } catch (err) {
     const cause = RetryError.isInstance(err) ? err.lastError : err;
+    if (cause instanceof NotFound) return fail(404, cause.message);
     if (APICallError.isInstance(cause)) {
       console.warn(`The AI answered ${cause.statusCode} to "${task.name}"`);
       if (cause.statusCode === 429) return fail(429, "The free AI limit is used up for the moment. Try again in a minute.", "busy");

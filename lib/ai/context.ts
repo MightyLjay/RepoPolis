@@ -56,7 +56,8 @@ export async function contextForQuestion(map: RepoMap, question: string, read: R
   const words = wordsIn(question);
   const excerpts = await Promise.all(open.map(async (file) => {
     const text = await read(file.path).catch(() => "");
-    return { path: file.path, text: hideSecrets(excerptOf(text, file, words)) };
+    // Hide first, then cut. The other way around, half a password at the cut wouldn't look like one.
+    return { path: file.path, text: excerptOf(hideSecrets(text), file, words) };
   }));
   return { project: projectName(map), files: chosen.map((f) => factsOf(map, f)), excerpts: excerpts.filter((e) => e.text) };
 }
@@ -69,8 +70,8 @@ export async function contextForFile(map: RepoMap, path: string, read: ReadFile)
   return {
     project: projectName(map),
     file: factsOf(map, file, 40),
-    usedBy: map.edges.filter((e) => e.to === path).slice(0, 20).map((e) => e.from),
-    text: hideSecrets(text.slice(0, MAX.explain)),
+    usedBy: map.edges.filter((e) => e.to === path && !isSecretFile(e.from)).slice(0, 20).map((e) => e.from),
+    text: hideSecrets(text).slice(0, MAX.explain),
   };
 }
 
@@ -80,7 +81,7 @@ export async function contextForNames(map: RepoMap, read: ReadFile): Promise<Nam
   const biggest = [...map.districts].sort((a, b) => b.files - a.files).slice(0, MAX.districts);
   return {
     project: projectName(map),
-    readme: hideSecrets(text.slice(0, MAX.readme)),
+    readme: hideSecrets(text).slice(0, MAX.readme),
     districts: biggest.map((d) => ({
       path: d.path,
       files: d.files,
@@ -96,7 +97,7 @@ function factsOf(map: RepoMap, f: RepoFile, names = MAX.names): FileFacts {
     lines: f.lines,
     usedBy: f.importedBy,
     names: [...new Set((f.symbols ?? []).map((s) => (s.in ? `${s.in}.${s.name}` : s.name).slice(0, 120)))].slice(0, names),
-    uses: map.edges.filter((e) => e.from === f.path).slice(0, MAX.uses).map((e) => e.to),
+    uses: map.edges.filter((e) => e.from === f.path && !isSecretFile(e.to)).slice(0, MAX.uses).map((e) => e.to),
   };
 }
 

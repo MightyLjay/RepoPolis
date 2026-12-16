@@ -8,6 +8,7 @@ import { planCity } from "../lib/city/layout.ts";
 import { drawCity } from "../lib/city/postcard.ts";
 import { answerBySearch } from "../lib/local-answer.ts";
 import { save } from "../lib/server/cache.ts";
+import { mapKey } from "../lib/server/maps.ts";
 import { badgeMarkdown, openSharedTour, pack, tourLink, unpack } from "../lib/share.ts";
 import type { Answer } from "../lib/tour.ts";
 import type { RepoMap } from "../lib/types.ts";
@@ -105,7 +106,7 @@ const askAbout = (repo: object, question: string) => ask(new Request("http://loc
 test("a saved answer gets a short link, and is never asked twice", async () => {
   const map = await shopMap();
   const repo = { owner: "corner", name: "shop", commit: COMMIT };
-  assert.ok(await save(`map:3:corner/shop@${COMMIT}`, map));
+  assert.ok(await save(mapKey({ owner: "corner", name: "shop", ref: "" }, COMMIT), map));
 
   const first = await (await askAbout(repo, "How does signing in work?")).json();
   assert.match(first.id, /^1-[0-9a-f]{24}$/, JSON.stringify(first));

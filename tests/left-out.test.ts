@@ -2,8 +2,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildRepoMap } from "../lib/analyze.ts";
-import { folderRule, isOnlyABuild } from "../lib/files.ts";
-import { readFileList } from "../lib/folder.ts";
+import { isOnlyABuild, LIMITS } from "../lib/files.ts";
+import { chooseFiles } from "../lib/folders.ts";
+import { readFileList, readHandle } from "../lib/folder.ts";
 import { nodeParser } from "../lib/parser-node.ts";
 import { planCity } from "../lib/city/layout.ts";
 import { highlightsTour } from "../lib/local-answer.ts";
@@ -53,11 +54,59 @@ test("a folder that holds only a finished website is read like any other", async
   assert.equal(isOnlyABuild([{ path: "README.md" }], []), false);
 });
 
-test("folders made by tools are never opened", () => {
-  assert.equal(folderRule("node_modules/x/dist"), "never");
-  assert.equal(folderRule("vendor/x"), "names");
-  assert.equal(folderRule("dist/js"), "names");
-  assert.equal(folderRule("dist/js", true), "read");
-  assert.equal(folderRule("vendor", true), "names", "copied code stays unread, also in a finished website");
-  assert.equal(folderRule("src/distance"), "read");
+/** What gets read out of a list of files, as "file, file". */
+const read = (paths: string, committed = false) => chooseFiles(paths.split(" ").map((path) => ({ path, size: 10 })), committed).files.map((f) => f.path).join(" ");
+
+test("leaves out what tools made, and reads a project's own folders with the same name", () => {
+  assert.equal(read("a.js node_modules/x/dist/b.js .venv/c.py venv/d.py"), "a.js");
+  assert.equal(read("a.js vendor/x.js src/distance/b.js app/vendor/page.tsx"), "a.js src/distance/b.js app/vendor/page.tsx");
+  assert.equal(read("env/pyvenv.cfg env/lib/x.py src/env/y.py"), "src/env/y.py");
+  assert.equal(read("env/bin/activate env/lib/x.py main.py"), "main.py");
+  assert.equal(read("Cargo.toml target/x.rs src/target/y.rs"), "Cargo.toml src/target/y.rs");
+  assert.equal(read("coverage/lcov.info coverage/a.js src/coverage/b.js"), "src/coverage/b.js");
+  assert.equal(read("Shop.csproj obj/x.cs bin/y.cs tools/bin/z.cs"), "Shop.csproj tools/bin/z.cs");
+  assert.equal(read("packages/a/package.json packages/a/dist/x.js packages/a/src/core/build/y.ts"), "packages/a/package.json packages/a/src/core/build/y.ts");
+});
+
+test("in a repo, a build folder at the top mostly holds the scripts that do the building", () => {
+  assert.equal(read("package.json build/webpack.js"), "package.json");
+  assert.equal(read("package.json build/webpack.js", true), "package.json build/webpack.js");
+  assert.equal(read("a.js build/index.html build/app.js", true), "a.js");
+});
+
+test("a huge project keeps what says the most", () => {
+  const files = [
+    ...Array.from({ length: LIMITS.maxFiles }, (_, i) => ({ path: `__fixtures__/f${i}.js`, size: 900 })),
+    ...Array.from({ length: 3 }, (_, i) => ({ path: `src/core/c${i}.js`, size: 10 + i })),
+    { path: "zoo/last.js", size: 5 },
+  ];
+  const { files: kept, tooMany, skipped } = chooseFiles(files, true);
+  assert.equal(kept.length, LIMITS.maxFiles);
+  assert.deepEqual([tooMany, skipped], [4, 4]);
+  assert.equal(kept.filter((f) => !f.path.startsWith("__fixtures__")).length, 4);
+  // A lot of text counts as well, not only a lot of files.
+  const heavy = chooseFiles(Array.from({ length: 300 }, (_, i) => ({ path: `data/f${i}.txt`, size: 900_000 })), true).files;
+  assert.ok(heavy.reduce((sum, f) => sum + f.size, 0) <= LIMITS.maxTextBytes && heavy.length > 100);
+});
+
+test("a path through hundreds of folders is left out", () => {
+  assert.equal(read(`a.js ${"x/".repeat(500)}b.js`), "a.js");
+});
+
+test("a file can have any name", async () => {
+  const map = await mapPicked({ "Foo.constructor": "a", "bar.__proto__": "b", "constructor": "c", "toString.js": "import './a.js'", "a.js": "" });
+  assert.ok(map.files.every((f) => typeof f.language === "string"));
+  structuredClone(map); // what the browser does to hand it over
+});
+
+test("one file or folder that can't be opened doesn't stop the rest", async () => {
+  const broken = () => Promise.reject(new Error("locked"));
+  const file = (name: string, text: string) => ({ kind: "file", name, getFile: async () => new File([text], name) });
+  const folder = (name: string, entries: unknown[]) => ({ kind: "directory", name, async *values() { yield* entries; } });
+  const picked = await readHandle(folder("site", [
+    file("a.js", "1"), { kind: "file", name: "locked.js", getFile: broken }, { kind: "directory", name: "private", values: () => { throw new Error("no"); } }, folder("src", [file("b.js", "2")]),
+  ]) as unknown as FileSystemDirectoryHandle);
+  assert.deepEqual(picked.files.map((f) => f.path), ["a.js", "src/b.js"]);
+  assert.equal(picked.skipped, 1);
+  await assert.rejects(() => readHandle({ name: "gone", values: () => { throw new Error("no"); } } as unknown as FileSystemDirectoryHandle), /couldn't open that folder/);
 });

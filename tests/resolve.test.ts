@@ -222,3 +222,22 @@ test("when a project takes too long to read, the rest is searched and marked as 
   assert.deepEqual(map.edges.map((e) => [e.to, e.estimated]), [["b.ts", true]]);
   assert.match(map.stats.parserNote!, /2 files were only searched quickly/);
 });
+
+test("C# names lead to the files that declare them, and never from .NET's own names into the project", async () => {
+  const map = await mapOf({
+    "src/App/Program.cs": "using System;\nusing System.Threading.Tasks;\nusing Acme.Shop.Data;\nusing Newtonsoft.Json;\nusing Acme;\nnamespace Acme.Shop;\nclass Program {}",
+    "src/Threading/Tasks/Runner.cs": "namespace Acme.Shop.Work { class Runner {} }",
+    "src/Data/Orders.cs": "namespace Acme.Shop.Data;\nclass Orders {}", "src/Data/Old/Orders2.cs": "namespace Acme.Shop.Data;\nclass Orders2 {}", "src/Data/Prices.cs": "namespace Acme.Shop.Data\n{\n  class Prices {}\n}",
+  });
+  assert.deepEqual(map.edges.map((e) => `${e.from} -> ${e.to} (${e.kind})`), ["src/App/Program.cs -> src/Data (folder)"]);
+  assert.deepEqual(map.files.find((f) => f.path.endsWith("Program.cs"))!.external, ["Newtonsoft", "System"]);
+});
+
+test("a file with only types is found by its short name", async () => {
+  assert.deepEqual(await roadsFrom("a.js", { "a.js": `import "./types"; import "./both";`, "types.d.ts": "", "both.d.ts": "", "both.js": "" }), ["both.js", "types.d.ts"]);
+});
+
+test("a package that lists both its types and its code leads to the code", async () => {
+  const project = { "tsconfig.json": `{ "compilerOptions": { "paths": { "@acme/kit": ["./kit/types/index"] } } }`, "app/a.js": `import { x } from "@acme/kit"; import "@acme/types";`, "kit/package.json": `{ "name": "@acme/kit", "exports": { ".": { "types": "./types/index.d.ts", "import": "./src/index.js" } } }`, "kit/types/index.d.ts": "", "kit/src/index.js": "", "t/package.json": `{ "name": "@acme/types", "types": "./main.d.ts" }`, "t/main.d.ts": "" };
+  assert.deepEqual(await roadsFrom("app/a.js", project), ["kit/src/index.js", "t/main.d.ts"]);
+});

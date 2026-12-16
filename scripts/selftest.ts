@@ -67,7 +67,7 @@ async function main() {
       mkdirSync(dirname(join(dir, path)), { recursive: true });
       writeFileSync(join(dir, path), content);
     }
-    const folder = readLocalFolder(dir);
+    const folder = await readLocalFolder(dir);
     const map = await buildRepoMap({ repo: { source: "local", name: "sample", ref: "local" }, ...folder }, nodeParser);
 
     const roads = new Set(map.edges.map((e) => `${e.from} → ${e.to}`));

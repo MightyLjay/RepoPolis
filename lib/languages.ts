@@ -4,7 +4,8 @@
 
 import { mediaKind } from "./files.ts";
 
-const EXTENSIONS: Record<string, string> = {
+// A Map and not a plain object: for a file called "Foo.constructor", an object would hand over a piece of JavaScript.
+const EXTENSIONS = new Map(Object.entries({
   js: "javascript", mjs: "javascript", cjs: "javascript", jsx: "javascript",
   ts: "typescript", mts: "typescript", cts: "typescript", tsx: "tsx",
   py: "python", pyi: "python",
@@ -25,7 +26,7 @@ const EXTENSIONS: Record<string, string> = {
   json: "json", yml: "yaml", yaml: "yaml", toml: "toml",
   sql: "sql", sh: "shell", bash: "shell",
   pdf: "document", doc: "document", docx: "document", xls: "document", xlsx: "document", ppt: "document", pptx: "document", epub: "document",
-};
+}));
 
 export function languageOf(path: string): string {
   const media = mediaKind(path);
@@ -35,7 +36,7 @@ export function languageOf(path: string): string {
   if (name === "makefile") return "make";
   const dot = name.lastIndexOf(".");
   if (dot <= 0) return "other";
-  return EXTENSIONS[name.slice(dot + 1)] ?? "other";
+  return EXTENSIONS.get(name.slice(dot + 1)) ?? "other";
 }
 
 /**

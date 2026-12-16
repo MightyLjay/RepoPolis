@@ -1,30 +1,71 @@
 // Gets the map of a GitHub repo, from memory or Supabase when we made it before.
+import { findTip } from "../branches.ts";
 import { mapGitHubRepo } from "../map-github.ts";
 import type { RepoRef } from "../github-url.ts";
 import { rawFileUrl } from "../source.ts";
 import type { RepoMap } from "../types.ts";
-import { cached, load, remember, save } from "./cache.ts";
+import { cached, load, save } from "./cache.ts";
 
-// Raise this when the map data changes shape, so old saved maps aren't used.
-const VERSION = 3;
-const keyOf = (owner: string, name: string, ref: string) => `map:${VERSION}:${owner}/${name}@${ref}`.toLowerCase();
-const isCommit = (ref?: string): ref is string => !!ref && /^[0-9a-f]{40}$/.test(ref);
+// Raise this when the map data changes shape or gets better, so old saved maps aren't used.
+const VERSION = 4;
+const MINUTES = 1 / 60; // in hours
+const isCommit = (ref: string) => /^[0-9a-f]{40}$/.test(ref);
 
-export function getMap(ref: RepoRef): Promise<RepoMap> {
-  // A branch moves, so it's remembered for an hour only. Its commit never changes, and is saved for good.
-  return cached(keyOf(ref.owner, ref.name, ref.ref ?? ""), async () => {
-    if (isCommit(ref.ref)) {
-      const saved = await load(keyOf(ref.owner, ref.name, ref.ref));
-      if (saved) return saved as RepoMap;
-    }
-    const { map } = await mapGitHubRepo(ref);
-    const { owner, name, commit } = map.repo;
-    if (owner && isCommit(commit)) {
-      remember(keyOf(owner, name, commit), map, 1); // questions ask for the map by its commit
-      await save(keyOf(owner, name, commit), map);
-    }
-    return map;
-  }, { hours: 1, store: false });
+/** A commit never changes, so its map is kept for good. Unless it was made in a hurry: next time may go better. */
+const worthKeeping = (map: RepoMap) => !map.repo.unsure && !map.stats.hurried;
+
+/** GitHub doesn't care about capitals in the name of a repo. In a branch they do matter. */
+const nameOf = ({ owner, name }: RepoRef) => `${owner}/${name}`.toLowerCase();
+export const mapKey = (repo: RepoRef, commit: string) => `map:${VERSION}:${nameOf(repo)}@${commit}`;
+/** Saved for every commit that we once found on a branch or tag. */
+export const officialKey = (repo: RepoRef, commit: string) => `official:${nameOf(repo)}@${commit}`;
+
+export async function getMap(repo: RepoRef): Promise<RepoMap> {
+
+  if (isCommit(repo.ref)) {
+    return cached(mapKey(repo, repo.ref), async () => {
+      const official = (await findTip(repo))?.official || !!(await load(officialKey(repo, repo.ref)));
+      return makeMap(repo, { unsure: !official });
+    }, { hours: 1, store: worthKeeping });
+  }
+
+  // A branch moves on, so ask where it is. The answer is remembered just long enough for one visit.
+  const tip = await cached(`tip:${nameOf(repo)}@${repo.ref}`, () => findTip(repo), { hours: 2 * MINUTES, store: false });
+  if (!tip?.commit) {
+    const unsure = /^[0-9a-f]{7,39}$/.test(repo.ref.split("/")[0]); // it can be a short commit number
+    return cached(`branch:${nameOf(repo)}@${repo.ref}`, () => makeMap(repo, { unsure }), { hours: 10 * MINUTES, store: false });
+  }
+  const { commit, ref } = tip;
+  if (ref === commit) return getMap({ ...repo, ref }); // a link to a file or folder at one commit
+  const map = await cached(mapKey(repo, commit), async () => {
+    const made = await makeMap({ ...repo, ref: commit }, { ref });
+    await save(officialKey(repo, commit), true);
+    return made;
+  }, { hours: 1, store: worthKeeping });
+  // The same commit can be on several branches, or came from a link to that commit.
+  return { ...map, repo: { ...map.repo, ref, unsure: undefined } };
+}
+
+async function makeMap(repo: RepoRef, about: Partial<RepoMap["repo"]>): Promise<RepoMap> {
+  const { map } = await inTurn(() => mapGitHubRepo(repo));
+  return { ...map, repo: { ...map.repo, ...about } };
+}
+
+// Every project takes memory while it's being read, so a busy server does a few at a time. The others wait.
+const AT_ONCE = 3;
+const shared = globalThis as { repoAtlasTurns?: { busy: number; waiting: (() => void)[] } };
+const turns = (shared.repoAtlasTurns ??= { busy: 0, waiting: [] });
+
+async function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  if (turns.busy >= AT_ONCE) await new Promise<void>((go) => turns.waiting.push(go));
+  else turns.busy++;
+  try {
+    return await work();
+  } finally {
+    const next = turns.waiting.shift();
+    if (next) next(); // hands over its place
+    else turns.busy--;
+  }
 }
 
 /** Reads one file of a public repo from GitHub. Only for paths that are on the map. */

@@ -15,15 +15,15 @@ interface Memory {
 const shared = globalThis as { repoAtlasCache?: Memory };
 const memory = (shared.repoAtlasCache ??= { values: new Map(), busy: new Map() });
 
-interface Options {
-  /** How long to keep it in memory. Branch names move on, commits don't. */
+interface Options<T> {
+  /** How long to keep it in memory. */
   hours?: number;
-  /** False keeps it out of Supabase. */
-  store?: boolean;
+  /** Whether to keep it in Supabase too. Can depend on how the result turned out. */
+  store?: boolean | ((value: T) => boolean);
 }
 
 /** Returns the remembered result for this key, or makes it. Two requests at once share the work. */
-export async function cached<T>(key: string, make: () => Promise<T>, { hours = 24, store = true }: Options = {}): Promise<T> {
+export async function cached<T>(key: string, make: () => Promise<T>, { hours = 24, store = true }: Options<T> = {}): Promise<T> {
   const hit = memory.values.get(key);
   if (hit && hit.until > Date.now()) return hit.value as T;
   const running = memory.busy.get(key);
@@ -33,7 +33,7 @@ export async function cached<T>(key: string, make: () => Promise<T>, { hours = 2
     let value = store ? ((await load(key)) as T | undefined) : undefined;
     if (value === undefined) {
       value = await make();
-      if (store) await save(key, value);
+      if (typeof store === "function" ? store(value) : store) await save(key, value);
     }
     remember(key, value, hours);
     return value;
@@ -58,10 +58,14 @@ export function remember(key: string, value: unknown, hours: number): void {
 /** True when results are kept for good, which short tour links need. */
 export const hasStore = () => !!(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
 
+const REST = 60 * 1000;
+let restUntil = 0;
+
 // Supabase has a plain web address for every table, so this needs no extra package.
-// If it's down, the site keeps working from memory.
-async function table(query: string, init: RequestInit = {}): Promise<Response | null> {
-  if (!hasStore()) return null;
+// If it's down, the site keeps working from memory, and only tries it again after a minute:
+// otherwise every visitor would wait for a database that doesn't answer.
+async function table(query: string, init: RequestInit = {}): Promise<unknown[] | null> {
+  if (!hasStore() || Date.now() < restUntil) return null;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY!;
   try {
     const res = await fetch(`${process.env.SUPABASE_URL!.replace(/\/$/, "")}/rest/v1/results${query}`, {
@@ -70,30 +74,42 @@ async function table(query: string, init: RequestInit = {}): Promise<Response | 
       signal: AbortSignal.timeout(5000),
       cache: "no-store",
     });
-    if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 200)}`);
-    return res;
+    const text = await res.text();
+    if (!res.ok) throw new Error(`${res.status} ${text.slice(0, 200)}`);
+    const rows = text ? JSON.parse(text) : [];
+    if (!Array.isArray(rows)) throw new Error("that wasn't a list of rows");
+    return rows;
   } catch (err) {
+    restUntil = Date.now() + REST;
     console.warn("Supabase didn't answer:", (err as Error).message);
     return null;
   }
 }
 
 export async function load(key: string): Promise<unknown> {
-  const res = await table(`?key=eq.${encodeURIComponent(key)}&select=data`);
-  const rows = res ? ((await res.json()) as { data: string }[]) : [];
-  if (!rows[0]) return undefined;
+  const rows = (await table(`?key=eq.${encodeURIComponent(key)}&select=data`)) as { data: string }[] | null;
+  if (!rows?.[0]) return undefined;
   try {
-    return JSON.parse(gunzipSync(Buffer.from(rows[0].data, "base64")).toString("utf8"));
+    return JSON.parse(gunzipSync(Buffer.from(rows[0].data, "base64"), { maxOutputLength: 100_000_000 }).toString("utf8"));
   } catch {
     return undefined; // damaged, so make it again
   }
 }
 
 const LARGEST = 3_000_000; // after zipping. The free plan holds 500 MB in total.
+const MAP_DAYS = 30;
+
+/** Maps take the most room and can always be made again, so old ones go. Answers stay, because people share links to them. */
+async function clearOldMaps(): Promise<void> {
+  const before = new Date(Date.now() - MAP_DAYS * 24 * HOUR).toISOString();
+  await table(`?key=like.map:*&created_at=lt.${before}`, { method: "DELETE" });
+}
 
 export async function save(key: string, value: unknown): Promise<boolean> {
   if (!hasStore()) return false;
   const data = gzipSync(JSON.stringify(value)).toString("base64");
   if (data.length > LARGEST) return false;
-  return !!(await table("", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ key, data }) }));
+  const saved = !!(await table("", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ key, data }) }));
+  if (saved && Math.random() < 0.05) await clearOldMaps(); // now and then is enough
+  return saved;
 }

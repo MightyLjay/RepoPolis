@@ -74,6 +74,8 @@ export interface RepoMap {
     ref: string;
     /** Commit SHA when known. Use it as the cache key: same SHA, same map. */
     commit?: string;
+    /** True for a link to a commit that isn't on a branch we know. GitHub also shows commits from copies of a repo this way. */
+    unsure?: boolean;
     url?: string;
   };
   generatedAt: string;
@@ -81,6 +83,8 @@ export interface RepoMap {
     files: number;
     parsedFiles: number;
     estimatedFiles: number;
+    /** Files that were only searched quickly, or not at all, because time ran out. Missing when there was enough. */
+    hurried?: number;
     skippedFiles: number;
     edges: number;
     lines: number;

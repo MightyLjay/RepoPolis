@@ -16,7 +16,7 @@ After that, every push to `main` updates the site.
 2. In Vercel, open **Settings > Environment Variables** and add `GOOGLE_GENERATIVE_AI_API_KEY`.
 3. Redeploy, because Vercel only reads new settings when it builds.
 
-The key stays on the server. Visitors can't see it, and each one can ask at most 15 things a minute. When the free limit runs out, the site says so and answers from the map.
+The key stays on the server. Visitors can't see it, and each one can ask at most 15 things a minute and 150 a day. When the free limit runs out, the site says so and answers from the map.
 
 ## 3. Supabase: remember results
 
@@ -25,7 +25,9 @@ The key stays on the server. Visitors can't see it, and each one can ask at most
 3. Open **Project Settings > API** and copy the project's address and its secret (service role) key.
 4. Add them in Vercel as `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`, then redeploy.
 
-The secret key can read and change everything in that project, so it belongs in Vercel's settings and `.env.local` only, never in the code. Supabase pauses free projects that nobody uses for a week. The site keeps working when that happens, and tour links made while it's paused are simply longer.
+The secret key can read and change everything in that project, so it belongs in Vercel's settings and `.env.local` only, never in the code. Supabase pauses free projects that nobody uses for a week. The site keeps working when that happens, and tour links made while it's paused are simply longer. Maps older than 30 days are removed by themselves, because they take the most room and can always be made again.
+
+**GitHub token:** you don't need one. If you add `GITHUB_TOKEN` anyway, make one that can only read public repos. The site uses it for every repo a visitor asks for.
 
 ## 4. Check it
 

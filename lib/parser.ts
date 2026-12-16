@@ -40,8 +40,17 @@ export interface Engine {
 }
 interface LoadedLanguage {
   parser: Parser;
-  queries: { query: Query; calls?: string[] }[];
-  symbols: { query: Query; kind: FoundSymbol["kind"] }[];
+  /** All patterns for this language in one. Asking them one by one made reading four times slower. */
+  query: Query;
+  /** What each pattern in `query` is for, in the same order. */
+  patterns: Pattern[];
+}
+interface Pattern {
+  text: string;
+  /** Only count calls to these functions, such as "require". */
+  calls?: string[];
+  /** Set when the pattern finds functions and classes instead of imports. */
+  symbol?: FoundSymbol["kind"];
 }
 
 /** Languages that mix HTML tags with other code, which tree-sitter's HTML rules can't read. */
@@ -87,28 +96,22 @@ export function createParser(wasm: WasmSource): CodeParser {
           const lang = await ts.Language.load(await wasm.readGrammar(spec.grammar!));
           const parser = new ts.Parser();
           parser.setLanguage(lang);
-          // Compile each pattern on its own: one pattern a grammar doesn't know shouldn't sink the rest.
-          const compile = (text: string): Query | undefined => {
+          const wanted: Pattern[] = spec.queries!.map((p) => ({ text: p.query, calls: p.calls }));
+          for (const [kind, texts] of Object.entries(SYMBOL_QUERIES[language] ?? {})) {
+            wanted.push(...texts.map((text) => ({ text, symbol: kind as FoundSymbol["kind"] })));
+          }
+          // Try each pattern on its own first: one that a grammar doesn't know shouldn't sink the rest.
+          const patterns = wanted.filter(({ text }) => {
             try {
-              return new ts.Query(lang, text);
+              new ts.Query(lang, text).delete();
+              return true;
             } catch (err) {
               failedLanguages.add(language);
               console.warn(`Tree-sitter pattern skipped for ${language}: ${text}`, err);
+              return false;
             }
-          };
-          const queries: LoadedLanguage["queries"] = [];
-          for (const p of spec.queries!) {
-            const query = compile(p.query);
-            if (query) queries.push({ query, calls: p.calls });
-          }
-          const symbols: LoadedLanguage["symbols"] = [];
-          for (const [kind, patterns] of Object.entries(SYMBOL_QUERIES[language] ?? {})) {
-            for (const text of patterns) {
-              const query = compile(text);
-              if (query) symbols.push({ query, kind: kind as FoundSymbol["kind"] });
-            }
-          }
-          return queries.length ? { parser, queries, symbols } : null;
+          });
+          return patterns.length ? { parser, patterns, query: new ts.Query(lang, patterns.map((p) => p.text).join("\n")) } : null;
         } catch (err) {
           // Say so out loud. A silent fallback here once hid that tree-sitter never ran at all.
           failedLanguages.add(language);
@@ -242,68 +245,70 @@ function withTreeSitter(language: string, loaded: LoadedLanguage, content: strin
   const inside: TreeResult["inside"] = [];
   const found: FoundSymbol[] = [];
   try {
-    for (const { query, calls } of loaded.queries) {
-      for (const match of query.matches(tree.rootNode)) {
-        const get = (name: string) => match.captures.find((c) => c.name === name)?.node;
-        const fn = get("fn")?.text;
-        if (calls && (!fn || !calls.includes(fn))) continue;
+    const matches = loaded.query.matches(tree.rootNode, { progressCallback: late });
+    if (late()) throw new TooSlow();
+    for (const { captures, patternIndex } of matches) {
+      const { calls, symbol } = loaded.patterns[patternIndex];
+      const get = (name: string) => captures.find((c) => c.name === name)?.node;
 
-        const mod = get("mod");
-        if (mod) {
-          // Rust: only `mod x;` (no body) points at another file.
-          const name = mod.childForFieldName("name")?.text;
-          if (name && !mod.childForFieldName("body")) specs.push(`mod:${name}`);
-          continue;
-        }
-
-        const tag = get("tag"), attr = get("attr"), value = get("value");
-        if (tag && attr && value) {
-          urls.push(...attributeUrls(tag.text, attr.text, value.text));
-          continue;
-        }
-        const cssUrl = get("url");
-        if (cssUrl) {
-          urls.push(...attributeUrls("css", "src", unwrapCssUrl(cssUrl.text)));
-          continue;
-        }
-        const css = get("css"), js = get("js"), tsCode = get("ts");
-        if (css) inside.push({ language: "css", code: css.text, row: css.startPosition.row });
-        if (js) inside.push({ language: "javascript", code: js.text, row: js.startPosition.row });
-        if (tsCode) inside.push({ language: "typescript", code: tsCode.text, row: tsCode.startPosition.row });
-
-        const use = get("use");
-        if (use) {
-          const names = expandUse(use.text);
-          specs.push(...(language === "rust" ? names.map((name) => outsideInlineModules(name, use)).filter((n) => n !== "") : names));
-          continue;
-        }
-        const include = get("include");
-        if (include) {
-          // PHP: require __DIR__ . '/config.php' is a file next to this one, so keep the last string.
-          const file = /["']([^"']+)["']\s*\)?\s*$/.exec(include.text)?.[1];
-          if (file) specs.push(/__DIR__|__FILE__/.test(include.text) ? `./${file.replace(/^\//, "")}` : file);
-          continue;
-        }
-
-        const src = get("src")?.text;
-        if (!src) continue;
-        const cleaned = cleanSpec(language, src, fn);
+      if (symbol) {
         const name = get("name")?.text;
-        if (name && language === "python") {
-          // "from . import views" can mean a module: offer both, the resolver keeps what exists.
-          specs.push(cleaned.endsWith(".") ? `${cleaned}${name}` : `${cleaned}.${name}`);
-        }
-        specs.push(cleaned);
-      }
-    }
-    for (const { query, kind } of loaded.symbols) {
-      for (const { captures } of query.matches(tree.rootNode)) {
-        const name = captures.find((c) => c.name === "name")?.node.text;
-        const whole = captures.find((c) => c.name === "def")?.node;
+        const whole = get("def");
         // In Dart the body of a function sits next to its first line, not inside it.
-        const end = captures.find((c) => c.name === "end")?.node ?? whole;
-        if (name && whole && end) found.push({ kind, name, start: whole.startPosition.row, end: end.endPosition.row });
+        const last = get("end") ?? whole;
+        if (name && whole && last) found.push({ kind: symbol, name, start: whole.startPosition.row, end: last.endPosition.row });
+        continue;
       }
+
+      const fn = get("fn")?.text;
+      if (calls && (!fn || !calls.includes(fn))) continue;
+
+      const mod = get("mod");
+      if (mod) {
+        // Rust: only `mod x;` (no body) points at another file.
+        const name = mod.childForFieldName("name")?.text;
+        if (name && !mod.childForFieldName("body")) specs.push(`mod:${name}`);
+        continue;
+      }
+
+      const tag = get("tag"), attr = get("attr"), value = get("value");
+      if (tag && attr && value) {
+        urls.push(...attributeUrls(tag.text, attr.text, value.text));
+        continue;
+      }
+      const cssUrl = get("url");
+      if (cssUrl) {
+        urls.push(...attributeUrls("css", "src", unwrapCssUrl(cssUrl.text)));
+        continue;
+      }
+      const css = get("css"), js = get("js"), tsCode = get("ts");
+      if (css) inside.push({ language: "css", code: css.text, row: css.startPosition.row });
+      if (js) inside.push({ language: "javascript", code: js.text, row: js.startPosition.row });
+      if (tsCode) inside.push({ language: "typescript", code: tsCode.text, row: tsCode.startPosition.row });
+
+      const use = get("use");
+      if (use) {
+        const names = expandUse(use.text);
+        specs.push(...(language === "rust" ? names.map((name) => outsideInlineModules(name, use)).filter((n) => n !== "") : names));
+        continue;
+      }
+      const include = get("include");
+      if (include) {
+        // PHP: require __DIR__ . '/config.php' is a file next to this one, so keep the last string.
+        const file = /["']([^"']+)["']\s*\)?\s*$/.exec(include.text)?.[1];
+        if (file) specs.push(/__DIR__|__FILE__/.test(include.text) ? `./${file.replace(/^\//, "")}` : file);
+        continue;
+      }
+
+      const src = get("src")?.text;
+      if (!src) continue;
+      const cleaned = cleanSpec(language, src, fn);
+      const name = get("name")?.text;
+      if (name && language === "python") {
+        // "from . import views" can mean a module: offer both, the resolver keeps what exists.
+        specs.push(cleaned.endsWith(".") ? `${cleaned}${name}` : `${cleaned}.${name}`);
+      }
+      specs.push(cleaned);
     }
   } finally {
     tree.delete();

@@ -43,18 +43,20 @@ Each run saves `maps/<owner>-<repo>.json`.
 | Setting | What it adds |
 |---|---|
 | `GOOGLE_GENERATIVE_AI_API_KEY` | AI names, explanations and answers, using Google's Gemini. The free plan is enough. Without it, questions are answered from the names on the map |
-| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Keeps results for good, so the same commit is never analyzed or explained twice. Run `supabase/schema.sql` first |
-| `GITHUB_TOKEN` | Only needed if GitHub starts limiting your downloads |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Keeps results, so a commit that was mapped or explained before doesn't have to be done again. Run `supabase/schema.sql` first |
+| `GITHUB_TOKEN` | Only needed if GitHub starts limiting your downloads. Use a token that can't read private repos |
 
-**Your own folders stay on your computer.** The page reads a picked folder in your browser and never uploads it. If the site has an AI key, it asks before sending anything to Google, and it never sends files that hold secrets, such as `.env`.
+**Your own folders stay on your computer.** The page reads a picked folder in your browser and never uploads it. If the site has an AI key, it asks before sending anything to Google, and it never sends files that usually hold secrets, such as `.env`. Passwords and keys in other files are replaced by "[hidden]" first. That filter knows the usual ways to write them down, but no filter catches everything.
 
 ## How it works
 
 | File | Job |
 |---|---|
+| `lib/branches.ts` | Asks GitHub which commit a branch is at, so a map we made before doesn't have to be made again |
 | `lib/github.ts` | Downloads the whole repo as one `.tar.gz` (one request, not one per file) |
-| `lib/tar.ts` | Unpacks it in memory, with no extra packages |
-| `lib/files.ts` | Leaves out `node_modules`, lockfiles and binaries, recognizes images and other media, and keeps the names of libraries, built files and PDFs in case a page links to them |
+| `lib/tar.ts` | Unpacks it a little at a time, with no extra packages, so a big repo never fills the memory |
+| `lib/folders.ts` | Tells the folders that tools made, like `node_modules`, from a project's own folders with the same name. Keeps the names of libraries, built files and PDFs in case a page links to them |
+| `lib/files.ts` | Leaves out lockfiles and binaries, recognizes images and other media, and picks the most telling files when a project has too many |
 | `lib/urls.ts` | Finds the pages, styles and media that HTML, CSS and other code point to |
 | `lib/languages.ts` | Works out each file's language, plus the tree-sitter queries and regex fallbacks for imports |
 | `lib/parser.ts` | Reads imports with tree-sitter. Where tree-sitter can't, it uses regex and marks the file `"parsedBy": "regex"` (estimated) |

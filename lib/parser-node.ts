@@ -11,6 +11,9 @@ const ENGINE = path.join(NODE_MODULES, "web-tree-sitter");
 
 export const nodeParser = createParser({
   async start() {
+    // Node would start to speed up the grammars while they run. For TypeScript that takes 3 GB of memory for a
+    // moment, and a free server has 2. Without it, reading takes a little longer and stays near 200 MB.
+    process.getBuiltinModule("node:v8").setFlagsFromString("--no-wasm-tier-up --no-wasm-dynamic-tiering");
     const load = process.getBuiltinModule("node:module").createRequire(path.join(ENGINE, "x.js"));
     const file = path.join(ENGINE, "tree-sitter.cjs");
     delete load.cache[file]; // Node remembers what it loaded. After a crash we need a new copy.

@@ -6,6 +6,8 @@ export interface RepoRef {
   ref: string;
 }
 
+/** No real link comes near this. A longer one is made to cause trouble. */
+const LONGEST = 2000;
 const BAD_LINK = "That doesn't look like a GitHub repo link. Try https://github.com/owner/repo";
 
 /**
@@ -13,6 +15,7 @@ const BAD_LINK = "That doesn't look like a GitHub repo link. Try https://github.
  * a branch, a folder, a file or an issue. Folder and file links map the whole repo.
  */
 export function parseGitHubUrl(input: string): RepoRef {
+  if (input.length > LONGEST) throw new Error(BAD_LINK);
   const text = input.trim().split(/[?#]/)[0].replace(/\/+$/, "");
   // Owner names can't contain dots, so "github.com/owner" isn't mistaken for "owner/repo".
   const m =
@@ -27,6 +30,7 @@ export function parseGitHubUrl(input: string): RepoRef {
   } catch {
     throw new Error(BAD_LINK);
   }
+  ref = ref.replace(/^refs\/(heads|tags)\//, ""); // GitHub's newer links say "tree/refs/heads/main"
   // ".." would change which address we download from, and it's never part of a real name.
   if (/^\.*$/.test(name) || ref.split("/").some((part) => /^\.*$/.test(part) && ref)) throw new Error(BAD_LINK);
   return { owner: m[1], name, ref };
@@ -39,6 +43,6 @@ export function parseGitHubUrl(input: string): RepoRef {
  */
 export function possibleRefs(ref: string): string[] {
   if (!ref) return [""];
-  const parts = ref.split("/");
+  const parts = ref.split("/").slice(0, 12); // nobody puts more slashes in a branch name
   return parts.map((_, i) => parts.slice(0, i + 1).join("/"));
 }

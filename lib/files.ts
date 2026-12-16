@@ -14,32 +14,13 @@ export const LIMITS = {
   maxArchiveBytes: 150_000_000,
   /** Biggest repo accepted once unpacked. A tiny archive can be built to unpack into many gigabytes. */
   maxUnpackedBytes: 600_000_000,
+  /** Most text to read from one project. Nearly all of them have less than a tenth of this. */
+  maxTextBytes: 100_000_000,
   /** Most files to remember by name only, in case a page links to them. */
-  maxLeftOut: 20_000,
+  maxLeftOut: 10_000,
+  /** Most folders inside each other. Long Java projects have about 15. */
+  maxDeep: 30,
 };
-
-/** Made by tools. Nothing in them says anything about the project, so we don't even look inside. */
-const TOOL_FOLDERS = new Set([
-  "node_modules", ".git", ".next", ".nuxt", ".svelte-kit", "coverage",
-  "__pycache__", ".venv", "venv", "env", "target", ".gradle", ".idea", ".vscode",
-  "Pods", ".dart_tool", ".turbo", ".cache", "storybook-static",
-]);
-
-/** Finished versions of the project. */
-const BUILT_FOLDERS = new Set(["dist", "build", "out"]);
-/** Copies of other people's code. */
-const COPIED_FOLDERS = new Set(["vendor", "bower_components"]);
-
-/**
- * What to do with a folder: read its files, remember only their names, or stay out.
- * Pages often use files from a "names" folder, like vendor/jquery.min.js, and those still get a building.
- * `built` means the finished version is all there is, so it counts as the project itself.
- */
-export function folderRule(path: string, built = false): "read" | "names" | "never" {
-  const parts = path.split("/");
-  if (parts.some((p) => TOOL_FOLDERS.has(p))) return "never";
-  return parts.some((p) => COPIED_FOLDERS.has(p) || (!built && BUILT_FOLDERS.has(p))) ? "names" : "read";
-}
 
 /** A file we don't read, remembered by name in case a page links to it. */
 export interface LeftOut {
@@ -65,19 +46,19 @@ const SKIP_FILES = new Set([
 ]);
 
 /** Files shown as small buildings. Only their names and sizes are used: they're never opened. */
-const MEDIA_EXT: Record<string, string> = {
+const MEDIA_EXT = new Map(Object.entries({
   png: "image", jpg: "image", jpeg: "image", gif: "image", webp: "image", avif: "image", svg: "image", ico: "image", bmp: "image",
   ai: "image", psd: "image", sketch: "image", fig: "image", xcf: "image", eps: "image", // design files
   mp4: "video", mov: "video", webm: "video",
   mp3: "audio", wav: "audio", ogg: "audio",
   woff: "font", woff2: "font", ttf: "font", otf: "font", eot: "font",
-};
+}));
 
-export const MEDIA_EXTENSIONS = Object.keys(MEDIA_EXT);
+export const MEDIA_EXTENSIONS = [...MEDIA_EXT.keys()];
 
 /** "image", "video", "audio" or "font", or undefined when the file isn't media. */
 export function mediaKind(path: string): string | undefined {
-  return MEDIA_EXT[path.slice(path.lastIndexOf(".") + 1).toLowerCase()];
+  return MEDIA_EXT.get(path.slice(path.lastIndexOf(".") + 1).toLowerCase());
 }
 
 const BINARY_EXT = new Set([
@@ -90,11 +71,9 @@ const BINARY_EXT = new Set([
 export const isUnread = (file: { path: string; unread?: boolean }) => !!file.unread || mediaKind(file.path) !== undefined;
 
 /** True when a file should not be read. It can still get on the map by name, when a page links to it. */
-export function shouldSkip(path: string, size: number, built = false): boolean {
-  const slash = path.lastIndexOf("/");
-  const fileName = path.slice(slash + 1);
+export function skipsFile(path: string, size: number): boolean {
+  const fileName = path.slice(path.lastIndexOf("/") + 1);
   if (SKIP_FILES.has(fileName)) return true;
-  if (slash > 0 && folderRule(path.slice(0, slash), built) !== "read") return true;
   if (mediaKind(path)) return false; // any size is fine, because media is never opened
   if (size > LIMITS.maxFileBytes) return true;
   const lower = fileName.toLowerCase();
@@ -104,9 +83,12 @@ export function shouldSkip(path: string, size: number, built = false): boolean {
   return false;
 }
 
+/** How much of a file to look at before calling it text. */
+export const FIRST_BYTES = 8000;
+
 /** Files with a zero byte near the start are binary, whatever their name says. */
 export function looksBinary(data: Uint8Array): boolean {
-  const n = Math.min(data.length, 8000);
+  const n = Math.min(data.length, FIRST_BYTES);
   for (let i = 0; i < n; i++) if (data[i] === 0) return true;
   return false;
 }
@@ -122,8 +104,10 @@ const AROUND_THE_CODE = /(^|\/)(__)?(tests?|specs?|e2e|examples?|samples?|demos?
 export function mostTelling<T extends { path: string; size: number }>(files: T[]): T[] {
   const media = files.filter((f) => mediaKind(f.path));
   const code = files.filter((f) => !mediaKind(f.path));
-  if (code.length <= LIMITS.maxFiles && media.length <= LIMITS.maxMediaFiles) return files;
-  const kept = new Set([...best(code, LIMITS.maxFiles), ...best(media, LIMITS.maxMediaFiles)]);
+  const bytes = code.reduce((sum, f) => sum + f.size, 0);
+  if (code.length <= LIMITS.maxFiles && media.length <= LIMITS.maxMediaFiles && bytes <= LIMITS.maxTextBytes) return files;
+  let room = LIMITS.maxTextBytes;
+  const kept = new Set([...best(code, LIMITS.maxFiles).filter((f) => f.size <= room && (room -= f.size) >= 0), ...best(media, LIMITS.maxMediaFiles)]);
   return files.filter((f) => kept.has(f));
 }
 
@@ -149,19 +133,9 @@ export interface RawFile {
   size: number;
 }
 
-/** Turns raw files into text files, applying the skip rules and the file limits. */
-export function toSourceFiles(entries: RawFile[], built = false): {
-  files: SourceFile[];
-  skipped: number;
-  /** How many files didn't fit on the map. */
-  tooMany: number;
-} {
+/** Turns raw files into text, and leaves out the ones that turn out not to be text. */
+export function toSourceFiles(entries: RawFile[]): { files: SourceFile[]; binary: number } {
   const decoder = new TextDecoder(); // works in Node and in the browser
-  const readable = entries.filter((e) => !shouldSkip(e.path, e.size, built) && !looksBinary(e.data));
-  const kept = mostTelling(readable);
-  return {
-    files: kept.map((e) => ({ path: e.path, content: decoder.decode(e.data), bytes: e.size })),
-    skipped: entries.length - kept.length,
-    tooMany: readable.length - kept.length,
-  };
+  const readable = entries.filter((e) => !looksBinary(e.data));
+  return { files: readable.map((e) => ({ path: e.path, content: decoder.decode(e.data), bytes: e.size })), binary: entries.length - readable.length };
 }

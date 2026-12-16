@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { toSourceFiles } from "../lib/files.ts";
+import { chooseFiles } from "../lib/folders.ts";
 import { mapOf } from "./helpers.ts";
 
 /** Roads as text: "index.html -> about.html (link)", with "~" in front when it's an estimate. */
@@ -96,8 +96,8 @@ test("images imported by code are exact, and found in public/", async () => {
 });
 
 test("media becomes a building without being opened, whatever its size", async () => {
-  const { files, skipped } = toSourceFiles([{ path: "film.mp4", size: 900_000_000, data: new Uint8Array() }, { path: "huge.js", size: 900_000_000, data: new Uint8Array() }]);
-  assert.deepEqual(files, [{ path: "film.mp4", content: "", bytes: 900_000_000 }]);
+  const { files, skipped } = chooseFiles([{ path: "film.mp4", size: 900_000_000 }, { path: "huge.js", size: 900_000_000 }], false);
+  assert.deepEqual(files, [{ path: "film.mp4", size: 900_000_000 }]);
   assert.equal(skipped, 1);
   const map = await mapOf({ "film.mp4": "" });
   assert.deepEqual([map.files[0].language, map.files[0].lines, map.files[0].parsedBy], ["video", 0, "none"]);

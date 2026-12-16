@@ -1,0 +1,181 @@
+// Decides which folders of a project we read. Tools put finished copies and other people's code next to
+// the code someone wrote, in folders with ordinary names: "build" can hold what a tool made, or the
+// project's own code for building things. What's around a folder and inside it tells which one it is.
+import { LIMITS, canBeLinked, isOnlyABuild, mediaKind, mostTelling, skipsFile, type LeftOut } from "./files.ts";
+import { dirOf, nameOf } from "./paths.ts";
+
+/** Read the files, remember only their names (a page may link to them), or stay out. */
+export type FolderRule = "read" | "names" | "never";
+
+/** Always made by tools, and full of files that say nothing about the project. */
+const TOOLS = new Set([
+  "node_modules", ".git", ".next", ".nuxt", ".svelte-kit", "__pycache__", ".venv", "venv", ".gradle", ".idea", ".vscode",
+  "Pods", ".dart_tool", ".turbo", ".cache", "storybook-static", ".tox", ".mypy_cache", ".pytest_cache", ".terraform", ".parcel-cache",
+]);
+/** A folder with one of these files is where a project starts. Its tools put their results next to it. */
+const MANIFEST = /^(package\.json|Cargo\.toml|pom\.xml|build\.gradle(\.kts)?|build\.sbt|composer\.json|pyproject\.toml|setup\.py|pubspec\.yaml|Podfile|.+\.(csproj|fsproj|sln|xcodeproj))$/;
+/** In an online shop, "app/vendor" is about the people who sell something. Anywhere else it's copied code. */
+const OWN_VENDOR = /(^|\/)(app|apps|pages|routes|features|modules|screens)$/;
+
+type Names = ReadonlySet<string>;
+
+export interface Surroundings {
+  /** The folder it's in. "" is the top of the project. */
+  parent: string;
+  /** Names of the files and folders next to it. */
+  beside: Names;
+  /** Names of the files and folders in it. */
+  inside: Names;
+}
+
+export interface Project {
+  /** True for a GitHub repo. Someone put every file there on purpose, where a folder on a computer also holds what tools made. */
+  committed: boolean;
+  /** True when a finished website is all there is, so "dist" counts as the project itself. */
+  built?: boolean;
+}
+
+export function folderRule(name: string, { parent, beside, inside }: Surroundings, { committed, built }: Project): FolderRule {
+  if (TOOLS.has(name)) return "never";
+  const besideA = (file: RegExp) => [...beside].some((n) => file.test(n));
+  const has = (...names: string[]) => names.some((n) => inside.has(n));
+  switch (name) {
+    case "env": // Python's installed packages, or code about environments
+      return has("pyvenv.cfg") || (has("bin", "Scripts") && has("lib", "Lib")) ? "never" : "read";
+    case "target":
+      return besideA(/^(Cargo\.toml|pom\.xml|build\.sbt)$/) ? "never" : "read";
+    case "coverage": // a report about tests
+      return has("lcov.info", "lcov-report", "coverage-final.json", "clover.xml", "coverage.xml") ? "never" : "read";
+    case "bin":
+    case "obj":
+      return besideA(/\.(cs|fs)proj$/) ? "never" : "read";
+    case "dist":
+      return !built && (!parent || besideA(MANIFEST)) ? "names" : "read";
+    case "build":
+    case "out":
+      if (built || (parent && !besideA(MANIFEST))) return "read";
+      // In a repo, "build" mostly holds the scripts that do the building. Not when it has a home page.
+      return committed && !has("index.html") ? "read" : "names";
+    case "bower_components":
+      return "names";
+    case "vendor":
+      return OWN_VENDOR.test(parent) ? "read" : "names";
+    default:
+      return "read";
+  }
+}
+
+/** A folder takes over the rule of the one around it, unless its own is stricter. */
+const stricter = (above: FolderRule, own: FolderRule): FolderRule => (above === "never" || own === "never" ? "never" : above === "names" ? "names" : own);
+
+/** The rule for every folder, worked out from the list of all files. */
+function rulesFor(paths: string[], project: Project): (folder: string) => FolderRule {
+  const names = new Map<string, Set<string>>();
+  for (let path of paths) {
+    for (;;) {
+      const folder = dirOf(path);
+      const known = names.get(folder);
+      if (known) known.add(nameOf(path));
+      else names.set(folder, new Set([nameOf(path)]));
+      if (known || !folder) break; // the folders above already know this one
+      path = folder;
+    }
+  }
+  const rules = new Map<string, FolderRule>([["", "read"]]);
+  const ruleOf = (folder: string): FolderRule => {
+    const known = rules.get(folder);
+    if (known) return known;
+    const parent = dirOf(folder);
+    const rule = stricter(ruleOf(parent), folderRule(nameOf(folder), { parent, beside: names.get(parent)!, inside: names.get(folder)! }, project));
+    rules.set(folder, rule);
+    return rule;
+  };
+  return ruleOf;
+}
+
+/** True for a path through more folders than any real project has. Made to slow us down. */
+const tooDeep = (path: string) => path.split("/", LIMITS.maxDeep + 2).length > LIMITS.maxDeep + 1;
+
+export interface Found {
+  path: string;
+  size: number;
+  /** True when we looked inside and it isn't text. */
+  binary?: boolean;
+}
+
+export interface Chosen<T> {
+  /** What goes on the map. */
+  files: T[];
+  skipped: number;
+  /** How many of the skipped files are only missing because the project is so big. */
+  tooMany: number;
+  leftOut: LeftOut[];
+}
+
+/** Picks the files for the map, out of everything in a project. Every way to open a project uses this. */
+export function chooseFiles<T extends Found>(found: T[], committed: boolean): Chosen<T> {
+  const chosen = choose(found, { committed });
+  return isOnlyABuild(chosen.files, chosen.leftOut) ? choose(found, { committed, built: true }) : chosen;
+}
+
+function choose<T extends Found>(found: T[], project: Project): Chosen<T> {
+  const usable = found.filter((f) => !tooDeep(f.path));
+  const ruleOf = rulesFor(usable.map((f) => f.path), project);
+  const readable: T[] = [];
+  const leftOut: LeftOut[] = [];
+  for (const file of usable) {
+    const rule = ruleOf(dirOf(file.path));
+    if (rule === "read" && !file.binary && !skipsFile(file.path, file.size)) readable.push(file);
+    else if (rule !== "never" && canBeLinked(file.path) && leftOut.length < LIMITS.maxLeftOut) leftOut.push({ path: file.path, size: file.size });
+  }
+  const files = mostTelling(readable);
+  return { files, skipped: found.length - files.length, tooMany: readable.length - files.length, leftOut };
+}
+
+/** A folder on someone's computer: picked, dropped on the page, or opened from the terminal. */
+export interface Folder<F> {
+  /** Everything in it. Files are opened later, because a browser takes its time for each one. */
+  list(): Promise<{ name: string; folder?: Folder<F>; open?: () => Promise<F> }[]>;
+}
+
+/** Some files can't be opened: locked, a link to nowhere, or deleted a moment ago. The rest of the folder still can. */
+const orNull = <T>(opening: Promise<T>): Promise<T | null> => opening.catch(() => null);
+
+/**
+ * Finds the files in a folder, without going into the ones made by tools. In a folder like "vendor", which can
+ * hold 20,000 files, it opens only the kinds a page can link to.
+ */
+export async function walk<F extends { size: number }>(root: Folder<F>): Promise<{ found: (Found & { file: F })[]; unopened: number; tooMany: number }> {
+  const found: (Found & { file: F })[] = [];
+  let unopened = 0;
+  let tooMany = 0;
+  let linkable = 0;
+
+  const visit = async (entries: Awaited<ReturnType<Folder<F>["list"]>>, at: string, rule: FolderRule): Promise<void> => {
+    const beside = new Set(entries.map((e) => e.name));
+    for (const { name, folder, open } of entries) {
+      const path = at ? `${at}/${name}` : name;
+      if (folder) {
+        if (TOOLS.has(name) || tooDeep(path)) continue;
+        const entriesInside = await orNull(folder.list());
+        if (!entriesInside) continue;
+        const own = folderRule(name, { parent: at, beside, inside: new Set(entriesInside.map((e) => e.name)) }, { committed: false });
+        if (own !== "never") await visit(entriesInside, path, stricter(rule, own));
+        continue;
+      }
+      if (found.length >= LIMITS.maxFound) tooMany++;
+      else if (rule === "names" && (!canBeLinked(path) || ++linkable > LIMITS.maxLeftOut)) unopened++;
+      else {
+        const file = await orNull(open!());
+        if (file) found.push({ path, size: file.size, file });
+        else unopened++;
+      }
+    }
+  };
+  await visit(await root.list(), "", "read");
+  return { found, unopened, tooMany };
+}
+
+/** True when a path goes through a folder that we may have left out, so a missing file there proves nothing. */
+export const mayBeLeftOut = (path: string) =>
+  dirOf(path).split("/").some((part) => TOOLS.has(part) || /^(env|target|coverage|bin|obj|dist|build|out|vendor|bower_components)$/.test(part)) || (!mediaKind(path) && skipsFile(path, 0));

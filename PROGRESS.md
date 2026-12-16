@@ -21,21 +21,23 @@ Reading code:
 
 The server:
 
-- [ ] Memory: mapping a normal TypeScript project took up to 3.5 GB, and a free server has about 2
-- [ ] One message with 40,000 slashes in the link froze the server for a second, and a longer one for minutes
-- [ ] The time limit for reading didn't count everything: a crafted project could take 94 seconds
-- [ ] A 1.7 MB download could unpack to 1.5 GB in memory
-- [ ] A crafted link could make the server ask GitHub for 5,000 downloads
-- [ ] A picked folder: passwords in common notations slipped past the filter for AI, and so did files like `prod.env`
-- [ ] A commit from someone's fork looks as if it belongs to the original project
-- [ ] Folders called `env`, `build` or `target` were left out, also when they hold real code
-- [ ] When the database is slow or down, visitors got an error instead of a city
-- [ ] Maps in the database weren't reused, and a map made in a hurry was kept for good
-- [ ] A file called `Foo.constructor` broke a whole folder
-- [ ] One visitor could use up the free limits of the AI and the database
-- [ ] `Feature` and `feature` are different branches, and a branch with a `#` opened the wrong one
-- [ ] Imports of `.d.ts` files had no road
-- [ ] C#: `using System.Threading.Tasks` could lead into the project's own folders
+- [x] Memory: mapping a normal TypeScript project took up to 3.5 GB, and a free server has about 2. Now it's about 200 MB, and reading got faster too
+- [x] One message with 40,000 slashes in the link froze the server for a second, and a longer one for minutes
+- [x] The time limit for reading didn't count everything: a crafted project could take 94 seconds
+- [x] A 1.7 MB download could unpack to 1.5 GB in memory
+- [x] A crafted link could make the server ask GitHub for 5,000 downloads
+- [x] A picked folder: passwords in common notations slipped past the filter for AI, and so did files like `prod.env`
+- [x] A commit from someone's fork looks as if it belongs to the original project
+- [x] Folders called `env`, `build` or `target` were left out, also when they hold real code
+- [x] When the database is slow or down, visitors got an error instead of a city
+- [x] Maps in the database weren't reused, and a map made in a hurry was kept for good
+- [x] A file called `Foo.constructor` broke a whole folder
+- [x] One visitor could use up the free limits of the AI and the database
+- [x] `Feature` and `feature` are different branches, and a branch with a `#` opened the wrong one
+- [x] Imports of `.d.ts` files had no road
+- [x] A road to a package could end at its types file, where its real code was on the map as well
+- [x] A pasted link to a file opened the city, but not at that file
+- [x] C#: `using System.Threading.Tasks` could lead into the project's own folders. Newtonsoft.Json got 433 roads it missed
 
 The page:
 
@@ -49,7 +51,7 @@ The page:
 - [x] Search: the marked result could be out of sight or gone, a chosen function wasn't shown, and Enter cut off Japanese and Chinese typing
 - [x] A function past line 3,000 opened the top of the file
 - [x] A second tour link in the same tab did nothing
-- [ ] One unreadable file stopped a whole folder
+- [x] One unreadable file stopped a whole folder
 - [x] The keyboard's focus ring was hard to see by day
 - [x] Opening a file from another file's panel started at the bottom of the new one
 - [x] Python, TypeScript and React files had nearly the same blue, the key left out colours, and "Every road" didn't say when it shows only part

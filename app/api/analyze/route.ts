@@ -4,7 +4,7 @@ import { gzip } from "node:zlib";
 import { NextResponse } from "next/server";
 import { parseGitHubUrl } from "../../../lib/github.ts";
 import { getMap } from "../../../lib/server/maps.ts";
-import { tooMany } from "../../../lib/server/limit.ts";
+import { limited } from "../../../lib/server/limit.ts";
 
 const gzipped = promisify(gzip);
 
@@ -12,9 +12,8 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 export async function POST(request: Request) {
-  if (tooMany(request, "maps", 30)) {
-    return NextResponse.json({ error: "That's a lot of projects in a short time. Wait a minute, then try again." }, { status: 429 });
-  }
+  const wait = limited(request, "maps", { minute: 30, day: 600 });
+  if (wait) return NextResponse.json({ error: wait }, { status: 429 });
   let url: unknown;
   try {
     ({ url } = await request.json());

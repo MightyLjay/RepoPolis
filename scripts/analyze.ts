@@ -23,7 +23,7 @@ async function main() {
   let map: RepoMap;
   if (args[0] === "--dir") {
     const dir = resolve(args[1] ?? ".");
-    const folder = readLocalFolder(dir);
+    const folder = await readLocalFolder(dir);
     map = await buildRepoMap({ repo: { source: "local", name: basename(dir), ref: "local" }, ...folder }, nodeParser);
   } else {
     const ref = parseGitHubUrl(args[0]);

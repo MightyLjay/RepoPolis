@@ -269,6 +269,9 @@ export function Explorer({ map, source, shared = null }: Props) {
     if (shared?.answer) guide.show(shared.answer, shared.note);
     else if (shared) setNotice(shared.note);
   }, [shared]);
+  useEffect(() => {
+    if (map.repo.unsure) setNotice(`This is one exact version of the code, commit ${map.repo.commit?.slice(0, 7)}. It may come from someone's own copy of ${map.repo.owner}/${map.repo.name}, and not from the project itself.`);
+  }, [map]);
   const [sharing, setSharing] = useState(false);
 
   const onSearch = (hit: SearchHit) => {

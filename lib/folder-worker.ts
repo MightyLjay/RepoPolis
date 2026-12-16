@@ -15,13 +15,13 @@ self.onmessage = async ({ data: folder }: MessageEvent<PickedFolder>) => {
       else unreadable++;
     }
     if (!entries.length && unreadable) throw new Error("None of the files could be read.");
-    const { files, skipped, tooMany } = toSourceFiles(entries, folder.built);
+    const { files, binary } = toSourceFiles(entries);
     const map = await buildRepoMap(
       {
         repo: { source: "local", name: folder.name, ref: "local" },
         files,
-        skipped: folder.skipped + skipped + unreadable,
-        tooMany: folder.tooMany + tooMany,
+        skipped: folder.skipped + binary + unreadable,
+        tooMany: folder.tooMany,
         leftOut: folder.leftOut,
       },
       browserParser,
