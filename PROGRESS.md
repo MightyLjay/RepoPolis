@@ -123,7 +123,7 @@ Walked through by a script in Chrome, the way a visitor would use it. The last t
 - [x] Tree-sitter for PHP, Kotlin, Scala, Vue and Svelte
 - [x] List the functions and classes inside each file
 - [x] List links to pages and images that don't exist
-- [x] Measure accuracy on 13 projects ([docs/accuracy.md](docs/accuracy.md))
+- [x] Measure accuracy on 13 projects, now 15 ([docs/accuracy.md](docs/accuracy.md))
 
 ## To improve
 
@@ -134,8 +134,10 @@ Walked through by a script in Chrome, the way a visitor would use it. The last t
 - [ ] Update Next.js to 16: version 15 has 2 known security warnings that don't affect this app much, but the fix is a big update
 - [x] Websites that keep files in folders named `vendor`, `dist` or `build`: the ones a page links to get a building. A repo with nothing but a finished website in `dist` is read like any other
 - [x] Show PDFs and minified scripts that pages link to. They're on the map by name and size, and never opened
-- [ ] Read Swift, Dart and Astro with tree-sitter (the Swift grammar crashes Node, Dart's is too new)
-- [ ] Kotlin projects for several platforms: pick the right version of a file
+- [x] Read Swift, Dart and Astro with tree-sitter. A newer engine reads Dart, a grammar from another package reads Swift, and an Astro file is read as TypeScript on top and HTML below. Kingfisher (Swift) went from 6 roads to 679
+- [x] Kotlin projects for several platforms: pick the right version of a file. Shared code was connected to the version for Java, which can't happen in Kotlin
+- [x] Java and Kotlin tests are connected to the classes they test, which need no import. Gson got 155 more roads
+- [x] A project that takes more than 25 seconds to read is finished with a quick text search, and the map says so. Before, the server would have given up on it (found with Signal's iOS app, 1.5 million lines)
 
 ## Later
 

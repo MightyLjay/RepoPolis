@@ -4,6 +4,7 @@
 import { LANGUAGES, cleanSpec, expandUse } from "./languages.ts";
 import { SYMBOL_QUERIES, arrangeSymbols, type FoundSymbol } from "./symbols.ts";
 import type { CodeSymbol, ParsedBy } from "./types.ts";
+import type { Language, Node, Parser, Query } from "web-tree-sitter";
 import { attributeUrls, quotedUrls, tagUrls, unwrapCssUrl, type UrlRef } from "./urls.ts";
 
 /** Where to get tree-sitter's .wasm files: from disk on the server, by URL in the browser. */
@@ -26,46 +27,28 @@ export interface FileRefs {
 }
 
 export interface CodeParser {
-  read(language: string, content: string): Promise<FileRefs>;
+  /** `quick` searches the text instead of working out its structure. */
+  read(language: string, content: string, quick?: boolean): Promise<FileRefs>;
   /** Plain-English warning when tree-sitter isn't working properly. Shown on the map. */
   note(): string | undefined;
 }
 
-// Small local shapes for the parts of web-tree-sitter we use, so the code compiles even
-// before `npm install` and works with both the 0.22 and the newer 0.25 APIs.
-interface TSNode {
-  text: string;
-  type: string;
-  parent: TSNode | null;
-  startPosition: { row: number };
-  endPosition: { row: number };
-  childForFieldName(name: string): TSNode | null;
-}
-interface TSMatch {
-  captures: { name: string; node: TSNode }[];
-}
-interface TSQuery {
-  matches(node: TSNode): TSMatch[];
-}
-interface TSTree {
-  rootNode: TSNode;
-  delete(): void;
-}
-interface TSParser {
-  setLanguage(language: unknown): void;
-  parse(source: string): TSTree;
+interface Engine {
+  Parser: typeof Parser;
+  Language: typeof Language;
+  Query: typeof Query;
 }
 interface LoadedLanguage {
-  parser: TSParser;
-  queries: { query: TSQuery; calls?: string[] }[];
-  symbols: { query: TSQuery; kind: FoundSymbol["kind"] }[];
+  parser: Parser;
+  queries: { query: Query; calls?: string[] }[];
+  symbols: { query: Query; kind: FoundSymbol["kind"] }[];
 }
 
 /** Languages that mix HTML tags with other code, which tree-sitter's HTML rules can't read. */
 const HAS_TAGS = new Set(["html", "php", "vue", "svelte", "astro"]);
 
 export function createParser(wasm: WasmSource): CodeParser {
-  let enginePromise: Promise<{ Parser: any; Language: any; Query?: any } | null> | null = null;
+  let enginePromise: Promise<Engine | null> | null = null;
   let engineFailed = false;
   const failedLanguages = new Set<string>();
   const languageCache = new Map<string, Promise<LoadedLanguage | null>>();
@@ -73,15 +56,15 @@ export function createParser(wasm: WasmSource): CodeParser {
   function startEngine() {
     enginePromise ??= (async () => {
       try {
-        // While starting, this package replaces what it exports with its inner engine, so importing it
-        // again gives something without a parser. A server can hold several copies of this file (one
-        // per API route), so the first one keeps the real parser where the others can find it.
-        const shared = globalThis as { treeSitter?: Promise<any> };
-        shared.treeSitter ??= import("web-tree-sitter").then((mod: any) => mod.Parser ?? mod.default ?? mod);
-        const Parser = await shared.treeSitter;
-        await Parser.init({ locateFile: () => wasm.engine });
-        // Read Language only after init(): version 0.22 creates it during init, so before that it's undefined.
-        return { Parser, Language: Parser.Language, Query: Parser.Query };
+        // Starting twice would replace the engine under grammars that are already loaded. A server can hold
+        // several copies of this file (one per API route), so the first one shares its engine with the rest.
+        const shared = globalThis as { treeSitter?: Promise<Engine> };
+        shared.treeSitter ??= (async () => {
+          const { Parser, Language, Query } = await import("web-tree-sitter");
+          await Parser.init({ locateFile: () => wasm.engine });
+          return { Parser, Language, Query };
+        })();
+        return await shared.treeSitter;
       } catch (err) {
         engineFailed = true;
         console.warn("Tree-sitter couldn't start:", err);
@@ -101,12 +84,12 @@ export function createParser(wasm: WasmSource): CodeParser {
         if (!ts) return null;
         try {
           const lang = await ts.Language.load(await wasm.readGrammar(spec.grammar!));
-          const parser: TSParser = new ts.Parser();
+          const parser = new ts.Parser();
           parser.setLanguage(lang);
           // Compile each pattern on its own: one pattern a grammar doesn't know shouldn't sink the rest.
-          const compile = (text: string): TSQuery | undefined => {
+          const compile = (text: string): Query | undefined => {
             try {
-              return typeof lang.query === "function" ? lang.query(text) : new ts.Query(lang, text);
+              return new ts.Query(lang, text);
             } catch (err) {
               failedLanguages.add(language);
               console.warn(`Tree-sitter pattern skipped for ${language}: ${text}`, err);
@@ -137,14 +120,16 @@ export function createParser(wasm: WasmSource): CodeParser {
     return pending;
   }
 
-  async function readCode(language: string, content: string): Promise<FileRefs> {
+  async function readCode(language: string, content: string, quick = false): Promise<FileRefs> {
     const spec = LANGUAGES[language];
     if (!spec) return { imports: [], urls: [], parsedBy: "none" };
 
-    const loaded = await loadLanguage(language);
+    const loaded = quick ? null : await loadLanguage(language);
     if (loaded) {
       try {
-        const { imports, urls, inside, symbols } = withTreeSitter(language, loaded, content);
+        const { code, top } = prepare(language, content);
+        const { imports, urls, inside, symbols } = withTreeSitter(language, loaded, code);
+        if (top) inside.unshift(top);
         // PHP pages are part code, part HTML. The code is read above, the HTML by text search.
         if (language === "php") urls.push(...tagUrls(content));
         // Styles and scripts written inside an HTML page get read with their own language's rules.
@@ -166,8 +151,8 @@ export function createParser(wasm: WasmSource): CodeParser {
   }
 
   return {
-    async read(language, content) {
-      const refs = await readCode(language, content);
+    async read(language, content, quick) {
+      const refs = await readCode(language, content, quick);
       // CSS names files only inside url() and @import, and tree-sitter already read those.
       if (language === "css" && refs.parsedBy === "tree-sitter") return refs;
       // Skip addresses we already know exactly. Guessing at those could turn a broken link into a working one.
@@ -183,16 +168,36 @@ export function createParser(wasm: WasmSource): CodeParser {
   };
 }
 
+/** A piece of a file in another language, and the row it starts on. */
+interface Block {
+  language: string;
+  code: string;
+  row: number;
+}
+
+/** Blanks out what a grammar can't read. Every line stays where it is, so line numbers keep fitting. */
+function prepare(language: string, content: string): { code: string; top?: Block } {
+  const blank = (text: string) => text.replace(/[^\n]/g, " ");
+  // "#if os(iOS)" in the middle of a Swift class makes the grammar lose the whole class.
+  if (language === "swift") return { code: content.replace(/^[ \t]*#(if|elseif|else|endif)\b.*$/gm, blank) };
+  // An Astro file starts with TypeScript between two "---" lines. The rest reads like HTML.
+  const top = language === "astro" && /^(\s*)---\r?\n([\s\S]*?)\r?\n---/.exec(content);
+  if (!top) return { code: content };
+  const [whole, before, code] = top;
+  return { code: blank(whole) + content.slice(whole.length), top: { language: "typescript", code, row: before.split("\n").length } };
+}
+
 interface TreeResult {
   imports: string[];
   urls: UrlRef[];
   /** Styles and scripts written inside an HTML page. */
-  inside: { language: string; code: string; row: number }[];
+  inside: Block[];
   symbols: CodeSymbol[];
 }
 
 function withTreeSitter(language: string, loaded: LoadedLanguage, content: string): TreeResult {
   const tree = loaded.parser.parse(content);
+  if (!tree) throw new Error("No syntax tree"); // the caller searches the text instead
   const specs: string[] = [];
   const urls: UrlRef[] = [];
   const inside: TreeResult["inside"] = [];
@@ -256,7 +261,9 @@ function withTreeSitter(language: string, loaded: LoadedLanguage, content: strin
       for (const { captures } of query.matches(tree.rootNode)) {
         const name = captures.find((c) => c.name === "name")?.node.text;
         const whole = captures.find((c) => c.name === "def")?.node;
-        if (name && whole) found.push({ kind, name, start: whole.startPosition.row, end: whole.endPosition.row });
+        // In Dart the body of a function sits next to its first line, not inside it.
+        const end = captures.find((c) => c.name === "end")?.node ?? whole;
+        if (name && whole && end) found.push({ kind, name, start: whole.startPosition.row, end: end.endPosition.row });
       }
     }
   } finally {
@@ -269,7 +276,7 @@ function withTreeSitter(language: string, loaded: LoadedLanguage, content: strin
  * Rust's `mod tests { use super::*; }` means "the rest of this same file", not the parent module.
  * Each `super` first climbs out of the inline modules around it. Returns "" when it stays in the file.
  */
-function outsideInlineModules(name: string, node: TSNode): string {
+function outsideInlineModules(name: string, node: Node): string {
   let inline = 0;
   for (let up = node.parent; up; up = up.parent) if (up.type === "mod_item") inline++;
   let rest = name;

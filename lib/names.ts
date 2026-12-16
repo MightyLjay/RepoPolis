@@ -3,6 +3,7 @@
 // names work across the whole project. Without this, those cities would have almost no roads.
 import type { FileRefs } from "./parser.ts";
 import { dirOf } from "./paths.ts";
+import { platformFit, sourceSetOf } from "./source-sets.ts";
 import { NAME_SCOPE, codeOnly, usedNames } from "./symbols.ts";
 import type { SourceFile } from "./types.ts";
 
@@ -12,6 +13,14 @@ export interface ReadFile {
   refs: FileRefs;
 }
 
+/** A folder imported as a whole. */
+export interface ImportedFolder {
+  dir: string;
+  alias: string;
+  /** More folders of the same package, for other platforms. */
+  also?: string[];
+}
+
 /** Languages that share a folder's names with each other, e.g. Kotlin files using Java classes. */
 const FAMILY: Record<string, string> = { java: "jvm", kotlin: "jvm", scala: "jvm" };
 const familyOf = (language: string) => FAMILY[language] ?? language;
@@ -19,16 +28,26 @@ const familyOf = (language: string) => FAMILY[language] ?? language;
 export class NameIndex {
   /** "go:render" or "ruby:" → name → the one file that declares it, or "" when several do. */
   private scopes = new Map<string, Map<string, string>>();
+  /** Java and Kotlin: "module|package" → every folder with files of that package, like src/main and src/test. */
+  private packages = new Map<string, Set<string>>();
 
   constructor(files: ReadFile[]) {
     for (const { source, language, refs } of files) {
       const scope = NAME_SCOPE[language];
       if (!scope) continue;
       const names = this.scope(language, scope === "folder" ? dirOf(source.path) : "");
+      const set = familyOf(language) === "jvm" ? sourceSetOf(source.path) : undefined;
+      if (set) {
+        const key = `${set.module}|${set.inside}`;
+        this.packages.set(key, (this.packages.get(key) ?? new Set()).add(dirOf(source.path)));
+      }
+      const lines = language === "swift" ? source.content.split("\n") : [];
       for (const symbol of refs.symbols ?? []) {
         // Methods belong to a class, so they aren't names other files can use on their own.
         if (symbol.kind === "method" || symbol.name.length < 3 || symbol.name === "main" || symbol.name === "init") continue;
-        if (symbol.in && NAME_SCOPE[language] === "folder") continue;
+        if (symbol.in && (NAME_SCOPE[language] === "folder" || language === "swift")) continue;
+        // An indented function on its own is really a method: the grammar couldn't read the class around it.
+        if (symbol.kind === "function" && /^\s/.test(lines[symbol.line - 1] ?? "")) continue;
         const known = names.get(symbol.name);
         names.set(symbol.name, known === undefined || known === source.path ? source.path : "");
         if (language === "ruby" && symbol.in) {
@@ -52,35 +71,48 @@ export class NameIndex {
     return this.scopes.get(`${familyOf(language)}:${dir}`)?.get(name) || undefined;
   }
 
+  /** Folders whose names a file sees without an import: its own, then the same package for other platforms or for tests. */
+  private foldersSeenBy(path: string, language: string): string[] {
+    const own = dirOf(path);
+    const set = familyOf(language) === "jvm" ? sourceSetOf(path) : undefined;
+    if (!set) return [own];
+    const fit = (dir: string) => platformFit(set, sourceSetOf(`${dir}/x`));
+    const others = [...(this.packages.get(`${set.module}|${set.inside}`) ?? [])].filter((dir) => dir !== own && fit(dir) < 9);
+    return [own, ...others.sort((a, b) => fit(a) - fit(b))];
+  }
+
   /**
    * Files this file uses by name. `folders` are the folders it imports as a whole, with the
-   * short name the code uses for each one ("render" in render.JSON).
+   * short name the code uses for each one ("render" in render.JSON). `also` has more folders of the same package.
    */
-  filesUsedBy({ source, language }: ReadFile, folders: { dir: string; alias: string }[], external: Set<string>): { to: string; folder?: string }[] {
+  filesUsedBy({ source, language }: ReadFile, folders: ImportedFolder[], external: Set<string>): { to: string; folder?: string }[] {
     const scope = NAME_SCOPE[language];
     if (!scope) return [];
     const { plain, qualified } = usedNames(language, codeOnly(language, source.content));
-    const own = scope === "folder" ? dirOf(source.path) : "";
+    const seen = scope === "folder" ? this.foldersSeenBy(source.path, language) : [""];
     const found: { to: string; folder?: string }[] = [];
     for (const name of plain) {
       if (external.has(name.toLowerCase())) continue; // after "require 'logger'", Logger is Ruby's own
-      const to = this.find(language, own, name);
+      const to = seen.map((dir) => this.find(language, dir, name)).find(Boolean);
       if (to) found.push({ to });
     }
     // Ruby's Rack::Request isn't Sinatra::Request, so the module in front has to match too.
     if (language === "ruby") {
       for (const name of qualified) {
-        const to = this.find(language, own, name);
+        const to = this.find(language, "", name);
         if (to) found.push({ to });
       }
     }
-    for (const { dir, alias } of folders) {
-      const names = this.scopes.get(`${familyOf(language)}:${dir}`);
-      if (!names) continue;
-      for (const [name, to] of names) {
-        // Go always writes the folder's name in front. Java's `import a.b.*` uses names directly.
-        const used = language === "go" ? qualified.has(`${alias}.${name}`) : plain.has(name);
-        if (used && to) found.push({ to, folder: dir });
+    for (const { dir, alias, also = [] } of folders) {
+      const seenNames = new Set<string>();
+      for (const place of [dir, ...also]) {
+        for (const [name, to] of this.scopes.get(`${familyOf(language)}:${place}`) ?? []) {
+          // Go always writes the folder's name in front. Java's `import a.b.*` uses names directly.
+          const used = language === "go" ? qualified.has(`${alias}.${name}`) : plain.has(name);
+          if (!used || !to || seenNames.has(name)) continue;
+          seenNames.add(name);
+          found.push({ to, folder: dir });
+        }
       }
     }
     // Tests and examples use the code, never the other way around, so such a match is only a shared name.

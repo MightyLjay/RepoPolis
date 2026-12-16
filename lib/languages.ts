@@ -52,7 +52,7 @@ export interface QueryPattern {
 }
 
 export interface LanguageSpec {
-  /** File name inside tree-sitter-wasms/out, without "tree-sitter-" and ".wasm". */
+  /** The grammar's name. See grammarFile for where it comes from. */
   grammar?: string;
   queries?: QueryPattern[];
   /** Each regex's first group is the import string. */
@@ -73,6 +73,18 @@ const JS_REGEX = [
   /import\(\s*['"]([^'"\n]+)['"]\s*\)/g,
 ];
 
+const TAG_QUERIES: QueryPattern[] = [
+  { query: "(_ (tag_name) @tag (attribute (attribute_name) @attr (quoted_attribute_value (attribute_value) @value)))" },
+  { query: "(_ (tag_name) @tag (attribute (attribute_name) @attr (attribute_value) @value))" },
+  { query: "(style_element (raw_text) @css)" },
+];
+/** Vue, Svelte and Astro: tags, with TypeScript in the scripts. */
+const COMPONENT_QUERIES: QueryPattern[] = [...TAG_QUERIES, { query: "(script_element (raw_text) @ts)" }];
+
+/** The grammar in tree-sitter-wasms crashes Node for Swift, so that one comes from another package. */
+export const grammarFile = (grammar: string) =>
+  `${grammar === "swift" ? "@repomix/tree-sitter-wasms" : "tree-sitter-wasms"}/out/tree-sitter-${grammar}.wasm`;
+
 export const LANGUAGES: Record<string, LanguageSpec> = {
   javascript: { grammar: "javascript", queries: JS_QUERIES, regex: JS_REGEX },
   typescript: {
@@ -85,20 +97,10 @@ export const LANGUAGES: Record<string, LanguageSpec> = {
     queries: [...JS_QUERIES, { query: "(import_require_clause source: (string) @src)" }],
     regex: JS_REGEX,
   },
-  vue: { grammar: "vue", queries: [
-      { query: "(_ (tag_name) @tag (attribute (attribute_name) @attr (quoted_attribute_value (attribute_value) @value)))" },
-      { query: "(_ (tag_name) @tag (attribute (attribute_name) @attr (attribute_value) @value))" },
-      { query: "(style_element (raw_text) @css)" },
-      { query: "(script_element (raw_text) @ts)" },
-    ], regex: JS_REGEX },
-  // Svelte has no grammar of its own here, but its files are close enough to HTML.
-  svelte: { grammar: "html", queries: [
-      { query: "(_ (tag_name) @tag (attribute (attribute_name) @attr (quoted_attribute_value (attribute_value) @value)))" },
-      { query: "(_ (tag_name) @tag (attribute (attribute_name) @attr (attribute_value) @value))" },
-      { query: "(style_element (raw_text) @css)" },
-      { query: "(script_element (raw_text) @ts)" },
-    ], regex: JS_REGEX },
-  astro: { regex: JS_REGEX },
+  vue: { grammar: "vue", queries: COMPONENT_QUERIES, regex: JS_REGEX },
+  // Svelte and Astro have no grammar of their own here, but their files are close enough to HTML.
+  svelte: { grammar: "html", queries: COMPONENT_QUERIES, regex: JS_REGEX },
+  astro: { grammar: "html", queries: COMPONENT_QUERIES, regex: JS_REGEX },
   python: {
     grammar: "python",
     queries: [
@@ -176,9 +178,15 @@ export const LANGUAGES: Record<string, LanguageSpec> = {
     ],
     regex: [/^[ \t]*use[ \t]+([\w\\]+)/gm, /(?:require|include)(?:_once)?[ \t(]*['"]([^'"]+)['"]/g],
   },
-  // tree-sitter-wasms has a Swift grammar, but loading it crashes Node, so Swift stays on regex.
-  swift: { regex: [/^[ \t]*import[ \t]+(\w+)/gm] },
-  dart: { regex: [/^[ \t]*(?:import|export|part)[ \t]+['"]([^'"]+)['"]/gm] },
+  swift: { grammar: "swift", queries: [{ query: "(import_declaration (identifier) @src)" }], regex: [/^[ \t]*import[ \t]+(\w+)/gm] },
+  dart: { grammar: "dart", queries: [
+      // Takes both files of "import 'web.dart' if (dart.library.io) 'phone.dart'".
+      { query: "(import_or_export (_ (_ (configurable_uri (uri) @src))))" },
+      { query: "(import_or_export (_ (_ (uri) @src)))" },
+      { query: "(import_or_export (_ (configurable_uri (uri) @src)))" },
+      { query: "(configuration_uri (uri) @src)" },
+      { query: "(part_directive (uri) @src)" },
+    ], regex: [/^[ \t]*(?:import|export|part)[ \t]+['"]([^'"]+)['"]/gm] },
   css: {
     grammar: "css",
     queries: [
@@ -192,12 +200,7 @@ export const LANGUAGES: Record<string, LanguageSpec> = {
   less: { regex: [/@import[ \t]+(?:\([\w, ]+\)[ \t]*)?['"]([^'"]+)['"]/g] },
   html: {
     grammar: "html",
-    queries: [
-      { query: "(_ (tag_name) @tag (attribute (attribute_name) @attr (quoted_attribute_value (attribute_value) @value)))" },
-      { query: "(_ (tag_name) @tag (attribute (attribute_name) @attr (attribute_value) @value))" },
-      { query: "(style_element (raw_text) @css)" },
-      { query: "(script_element (raw_text) @js)" },
-    ],
+    queries: [...TAG_QUERIES, { query: "(script_element (raw_text) @js)" }],
     regex: [], // tagUrls in urls.ts is the fallback
   },
 };

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { buildRepoMap } from "../lib/analyze.ts";
+import { nodeParser } from "../lib/parser-node.ts";
 import { mapOf, roadsFrom } from "./helpers.ts";
 
 test("Python: 'import flask' finds the package, not a test file with the same name", async () => {
@@ -143,4 +145,80 @@ test("a website's missing files are listed as broken, and only those", async () 
     "about.html": "",
   });
   assert.deepEqual(map.files.find((f) => f.path === "index.html")!.broken, ["gone.html"]);
+});
+
+test("Kotlin for several platforms: a file gets the version its own platform uses", async () => {
+  const code = "package okio\nclass Buffer";
+  const project = {
+    "okio/src/commonMain/kotlin/okio/Buffer.kt": code, "okio/src/jvmMain/kotlin/okio/Buffer.kt": code, "okio/src/jsMain/kotlin/okio/Buffer.kt": code,
+    "okio/src/commonMain/kotlin/okio/Segment.kt": "package okio\nclass Segment",
+    "files/src/commonMain/kotlin/files/Fake.kt": "import okio.Buffer",
+    "files/src/jvmMain/kotlin/files/Real.kt": "import okio.Buffer\nval b = Buffer()",
+    "files/src/iosMain/kotlin/files/Apple.kt": "import okio.Buffer",
+    "files/src/jsTest/kotlin/files/WebTest.kt": "import okio.*\nval b = Buffer()\nval s = Segment()",
+    "app/src/main/kotlin/App.kt": "import okio.Buffer",
+    "okio/src/jvmMain/kotlin/okio/Pool.kt": "package okio\nval s = Segment()",
+  };
+  const version = async (file: string) => (await roadsFrom(file, project)).map((road) => road.replace(/okio\/src\/(\w+)\/kotlin\/okio\//, "$1 "));
+  assert.deepEqual(await version("files/src/commonMain/kotlin/files/Fake.kt"), ["commonMain Buffer.kt"]);
+  assert.deepEqual(await version("files/src/jvmMain/kotlin/files/Real.kt"), ["jvmMain Buffer.kt"]);
+  assert.deepEqual(await version("files/src/iosMain/kotlin/files/Apple.kt"), ["commonMain Buffer.kt"]);
+  assert.deepEqual(await version("files/src/jsTest/kotlin/files/WebTest.kt"), ["~commonMain Segment.kt", "~jsMain Buffer.kt"]);
+  assert.deepEqual(await version("app/src/main/kotlin/App.kt"), ["jvmMain Buffer.kt"]);
+  // The same package in another platform's folder needs no import.
+  assert.deepEqual(await version("okio/src/jvmMain/kotlin/okio/Pool.kt"), ["~commonMain Segment.kt"]);
+});
+
+test("Java: a test sees the classes of its own package, and the app doesn't see the tests", async () => {
+  const project = {
+    "src/main/java/shop/Cart.java": "package shop;\nclass Cart { Price p; Helper h; }",
+    "src/main/java/shop/Price.java": "package shop;\nclass Price {}",
+    "src/test/java/shop/CartTest.java": "package shop;\nclass CartTest { Cart c = new Cart(); }",
+    "src/test/java/shop/Helper.java": "package shop;\nclass Helper {}",
+  };
+  assert.deepEqual(await roadsFrom("src/test/java/shop/CartTest.java", project), ["~src/main/java/shop/Cart.java"]);
+  assert.deepEqual(await roadsFrom("src/main/java/shop/Cart.java", project), ["~src/main/java/shop/Price.java"]);
+});
+
+test("Dart: package imports follow pubspec.yaml, also when two apps have a package with the same name", async () => {
+  const roads = await roadsFrom("apps/a/lib/main.dart", {
+    "apps/a/pubspec.yaml": "name: shop\n", "apps/a/api/pubspec.yaml": "name: api", "apps/b/api/pubspec.yaml": "name: api",
+    "apps/a/api/lib/api.dart": "", "apps/b/api/lib/api.dart": "", "apps/a/lib/http.dart": "", "apps/a/lib/cart.dart": "", "apps/a/lib/web.dart": "", "apps/a/lib/phone.dart": "", "apps/a/lib/main.part.dart": "",
+    "apps/a/lib/main.dart": `import 'dart:io';
+import 'package:api/api.dart' as api;
+import 'package:shop/cart.dart' show Cart;
+import 'package:http/http.dart';
+import 'web.dart' if (dart.library.io) 'phone.dart';
+part 'main.part.dart';`,
+  });
+  assert.deepEqual(roads, ["apps/a/api/lib/api.dart", "apps/a/lib/cart.dart", "apps/a/lib/main.part.dart", "apps/a/lib/phone.dart", "apps/a/lib/web.dart"]);
+});
+
+test("Swift: files use each other's types without an import, and a module comes from Package.swift", async () => {
+  const project = {
+    "Package.swift": `let package = Package(name: "Shop", targets: [\n.target(name: "Cart", dependencies: [.target(name: "Money")]),\n.target(name: "Money", path: "Code/Money")])`,
+    "Sources/Cart/Cart.swift": "import Foundation\nimport Money\nstruct Cart { var total: Price }",
+    "Sources/Cart/Empty.swift": "import Money",
+    "Code/Money/Price.swift": "struct Price {}",
+    "Sources/SwiftUI/Extra.swift": "",
+    "App/Home.swift": "import SwiftUI\nlet cart = Cart()",
+  };
+  assert.deepEqual(await roadsFrom("Sources/Cart/Cart.swift", project), ["~Code/Money/Price.swift"]);
+  assert.deepEqual(await roadsFrom("Sources/Cart/Empty.swift", project), ["Code/Money/ (folder)"]);
+  assert.deepEqual(await roadsFrom("App/Home.swift", project), ["~Sources/Cart/Cart.swift"]); // SwiftUI is Apple's
+});
+
+test("Astro: imports at the top, tags and styles are all exact", async () => {
+  const roads = await roadsFrom("src/pages/index.astro", {
+    "src/pages/index.astro": `---\nimport Card from "../components/Card.astro";\nconst pages = await load();\n---\n<style>@import url("../base.css"); @import url("@org/ui/style.css");</style>\n<ul>{pages.map((p) => <li><a href="/about">{p.name}</a></li>)}</ul>\n<img src="/logo.svg" />\n<script>import "../menu";</script>`,
+    "src/components/Card.astro": "", "src/base.css": "", "src/menu.ts": "", "src/pages/about.astro": "", "public/logo.svg": "",
+  });
+  assert.deepEqual(roads, ["public/logo.svg", "src/base.css", "src/components/Card.astro", "src/menu.ts"]);
+});
+
+test("when a project takes too long to read, the rest is searched and marked as estimated", async () => {
+  const files = [{ path: "a.ts", content: 'import { b } from "./b";\nfunction go() {}', bytes: 40 }, { path: "b.ts", content: "", bytes: 0 }];
+  const map = await buildRepoMap({ repo: { source: "local", name: "x", ref: "" }, files, skipped: 0, truncated: false }, nodeParser, 0);
+  assert.deepEqual(map.edges.map((e) => [e.to, e.estimated]), [["b.ts", true]]);
+  assert.match(map.stats.parserNote!, /2 files were only searched quickly/);
 });

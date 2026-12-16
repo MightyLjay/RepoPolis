@@ -61,6 +61,7 @@ Each run saves `maps/<owner>-<repo>.json`.
 | `lib/parser-node.ts`, `lib/parser-browser.ts` | Tell the parser where tree-sitter's files are: on disk, or by URL |
 | `lib/folder.ts`, `lib/folder-worker.ts` | Read a picked folder and map it in a background thread in the browser |
 | `lib/resolve.ts` | Turns `"../utils"` or `app.models` into a real file in the repo, or an outside package name |
+| `lib/project.ts`, `lib/source-sets.ts` | Read a project's own settings, and know which Java and Kotlin folders see each other, so imports lead to the right file |
 | `lib/analyze.ts` | Builds the final map: files, districts, roads, stats |
 | `lib/symbols.ts`, `lib/names.ts` | List the functions inside each file, and connect files that use each other without an import |
 | `app/api/analyze/route.ts` | `POST /api/analyze` with `{ "url": "…" }` returns the map |
@@ -101,7 +102,7 @@ Sharing:
 | `lib/badge.ts`, `app/badge` | The README badge, `/badge/owner/repo.svg` |
 | `lib/city/postcard.ts`, `app/picture` | The picture of a city, `/picture/owner/repo`. It's drawn without a graphics card, because servers don't have one |
 
-Tree-sitter reads JavaScript, TypeScript, Python, Go, Java, Kotlin, Scala, Rust, Ruby, PHP, C, C++, C#, HTML, CSS, Vue and Svelte. Swift, Dart, Astro, SCSS and Less use text search for now, so their roads are marked as estimates. If a grammar fails to load, that language falls back to text search too.
+Tree-sitter reads JavaScript, TypeScript, Python, Go, Java, Kotlin, Scala, Rust, Ruby, PHP, Swift, Dart, C, C++, C#, HTML, CSS, Vue, Svelte and Astro. SCSS and Less use text search for now, so their roads are marked as estimates. If a grammar fails to load, that language falls back to text search too, and so does the rest of a project that takes more than 25 seconds to read.
 
 ## The map data
 

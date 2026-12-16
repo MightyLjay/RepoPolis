@@ -32,10 +32,14 @@ export interface ProjectConfig {
   crates: Map<string, string>;
   /** PHP namespace prefix → folders, e.g. "App/" → ["app/"]. */
   phpNamespaces: Map<string, string[]>;
+  /** Dart package name → folders, from pubspec.yaml. Two example apps can each have an "api" package. */
+  dartPackages: Map<string, string[]>;
+  /** Swift module name → folder, from Package.swift. */
+  swiftModules: Map<string, string>;
 }
 
 export function readProjectConfig(files: SourceFile[]): ProjectConfig {
-  const config: ProjectConfig = { packages: new Map(), tsConfigs: [], goModules: new Map(), crates: new Map(), phpNamespaces: new Map() };
+  const config: ProjectConfig = { packages: new Map(), tsConfigs: [], goModules: new Map(), crates: new Map(), phpNamespaces: new Map(), dartPackages: new Map(), swiftModules: new Map() };
   const byPath = new Map(files.map((f) => [f.path, f.content]));
 
   for (const { path, content } of files) {
@@ -53,6 +57,11 @@ export function readProjectConfig(files: SourceFile[]): ProjectConfig {
     } else if (name === "Cargo.toml") {
       const crate = /^\s*\[package\][^[]*?^\s*name\s*=\s*"([^"]+)"/ms.exec(content)?.[1];
       if (crate) config.crates.set(crate.replaceAll("-", "_"), dir); // code writes my-crate as my_crate
+    } else if (name === "pubspec.yaml") {
+      const pkg = /^name:\s*["']?([\w]+)/m.exec(content)?.[1];
+      if (pkg) config.dartPackages.set(pkg, [...(config.dartPackages.get(pkg) ?? []), dir]);
+    } else if (name === "Package.swift") {
+      for (const [module, folder] of swiftTargets(content)) config.swiftModules.set(module, joinPath(dir, folder));
     } else if (name === "composer.json") {
       const json = parseJson(content);
       for (const key of ["autoload", "autoload-dev"]) {
@@ -107,6 +116,24 @@ function readTsConfig(path: string, files: Map<string, string>, depth = 0): TsCo
     ? Object.fromEntries(Object.entries(asObject(options.paths)).map(([key, value]) => [key, strings(value).map((v) => joinPath(baseUrl ?? dir, v))]))
     : (parent?.paths ?? {});
   return { dir, baseUrl, paths };
+}
+
+/** The modules in a Package.swift: .target(name: "Shop", path: "Code/Shop"). Without a path it's Sources/Shop. */
+function swiftTargets(content: string): Map<string, string> {
+  const targets = new Map<string, string>();
+  for (const m of content.matchAll(/\.(executableTarget|target|testTarget|macro)\(\s*name:\s*"([^"]+)"/g)) {
+    // Read up to the closing bracket, leaving out brackets inside it: a dependency can have a path too.
+    let own = "";
+    for (let i = m.index + m[1].length + 2, depth = 1; i < content.length && depth > 0; i++) {
+      if (content[i] === "(") depth++;
+      else if (content[i] === ")") depth--;
+      else if (depth === 1) own += content[i];
+    }
+    const path = /\bpath:\s*"([^"]+)"/.exec(own)?.[1];
+    // .target(name: "Shop") also appears where another target says it needs Shop. That one never has a path.
+    if (path || !targets.has(m[2])) targets.set(m[2], path ?? `${m[1] === "testTarget" ? "Tests" : "Sources"}/${m[2]}`);
+  }
+  return targets;
 }
 
 /** JSON that may contain comments and trailing commas, as tsconfig files usually do. */

@@ -3,7 +3,8 @@
 import type { CodeSymbol, SymbolKind } from "./types.ts";
 
 /**
- * Tree-sitter patterns per kind of symbol. @name is its name, @def the whole piece of code.
+ * Tree-sitter patterns per kind of symbol. @name is its name, @def the whole piece of code,
+ * and @end the part it ends with, when that isn't inside @def.
  * "container" holds other symbols without being one itself, like Rust's `impl`.
  */
 type SymbolQueries = Partial<Record<SymbolKind | "container", string[]>>;
@@ -31,6 +32,8 @@ const C_FUNCTIONS = [
   "(function_definition declarator: (function_declarator declarator: (_) @name)) @def",
   "(function_definition declarator: (pointer_declarator declarator: (function_declarator declarator: (_) @name))) @def",
 ];
+
+const DART_SIGNATURES = ["function_signature", "getter_signature", "setter_signature"];
 
 export const SYMBOL_QUERIES: Record<string, SymbolQueries> = {
   javascript: JS_SYMBOLS,
@@ -70,6 +73,33 @@ export const SYMBOL_QUERIES: Record<string, SymbolQueries> = {
     class: [def("class_declaration")],
     type: [def("interface_declaration"), def("trait_declaration"), def("enum_declaration")],
     method: [def("method_declaration")],
+  },
+  swift: {
+    function: [
+      def("function_declaration", "name: (simple_identifier) @name"),
+      // In SwiftUI a screen is "var body: some View { ... }", so a property with code inside counts as well.
+      "(property_declaration name: (pattern (simple_identifier) @name) computed_value: (_)) @def",
+    ],
+    class: ["class", "struct", "actor"].map((word) => `(class_declaration declaration_kind: "${word}" name: (_) @name) @def`),
+    type: [
+      '(class_declaration declaration_kind: "enum" name: (_) @name) @def',
+      def("protocol_declaration"),
+      def("typealias_declaration", "name: (type_identifier) @name"),
+    ],
+    method: [def("init_declaration", 'name: "init" @name'), def("protocol_function_declaration", "name: (simple_identifier) @name")],
+    container: ['(class_declaration declaration_kind: "extension" name: (_) @name) @def'],
+  },
+  dart: {
+    function: [
+      ...DART_SIGNATURES.map((node) => `(program (${node} name: (_) @name) @def . (function_body) @end)`),
+      "(static_final_declaration (identifier) @name (function_expression)) @def",
+    ],
+    class: [def("class_definition"), def("mixin_declaration", ". (mixin) . (identifier) @name")],
+    type: [def("enum_declaration"), def("extension_declaration"), def("extension_type_declaration"), def("type_alias", ". (type_identifier) @name")],
+    method: [
+      ...DART_SIGNATURES.map((node) => `(_ (method_signature (${node} name: (_) @name)) @def . (function_body) @end)`),
+      "(declaration (function_signature name: (_) @name)) @def", // without a body, for subclasses to fill in
+    ],
   },
 };
 
@@ -118,7 +148,7 @@ export function arrangeSymbols(found: FoundSymbol[]): CodeSymbol[] {
  */
 export const NAME_SCOPE: Record<string, "folder" | "project"> = {
   go: "folder", java: "folder", kotlin: "folder", scala: "folder", php: "folder",
-  c_sharp: "project", ruby: "project",
+  c_sharp: "project", ruby: "project", swift: "project",
 };
 
 /** Comments and strings can mention a name without using it, so they're blanked out first. */

@@ -2,7 +2,7 @@
 // edges (roads between files that use each other).
 import { mediaKind, shouldSkip, type LeftOut } from "./files.ts";
 import { languageOf } from "./languages.ts";
-import { NameIndex, goAliases, type ReadFile } from "./names.ts";
+import { NameIndex, goAliases, type ReadFile, type ImportedFolder } from "./names.ts";
 import type { CodeParser } from "./parser.ts";
 import { Resolver } from "./resolve.ts";
 import type { District, Edge, RepoFile, RepoMap, SourceFile } from "./types.ts";
@@ -16,7 +16,10 @@ export interface AnalyzeInput {
   leftOut?: LeftOut[];
 }
 
-export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser): Promise<RepoMap> {
+/** A huge project can take minutes to read closely, and the server has to answer within one. */
+const MAX_READING_MS = 25_000;
+
+export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, maxReadingMs = MAX_READING_MS): Promise<RepoMap> {
   const sources = [...input.files].sort((a, b) => a.path.localeCompare(b.path));
   const resolver = new Resolver(sources);
   const leftOut = new Map((input.leftOut ?? []).map((f) => [f.path, f]));
@@ -24,10 +27,16 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser): Pro
 
   // Read every file first: some roads depend on what the other files contain.
   const read: ReadFile[] = [];
+  const start = Date.now();
+  let hurried = 0;
   for (const source of sources) {
     const language = languageOf(source.path);
-    read.push({ source, language, refs: await parser.read(language, source.content) });
+    const quick = Date.now() - start >= maxReadingMs;
+    const refs = await parser.read(language, source.content, quick);
+    if (quick && refs.parsedBy === "regex") hurried++;
+    read.push({ source, language, refs });
   }
+  const tooBig = hurried > 0 && `This project is so big that ${hurried.toLocaleString("en")} files were only searched quickly. Their roads are estimates.`;
   const names = new NameIndex(read);
 
   const files: RepoFile[] = [];
@@ -82,7 +91,7 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser): Pro
       lines: files.reduce((n, f) => n + f.lines, 0),
       languages: sortCounts(languages),
       truncated: input.truncated,
-      parserNote: parser.note(),
+      parserNote: [parser.note(), tooBig].filter(Boolean).join(" ") || undefined,
     },
     districts,
     files,
@@ -104,7 +113,7 @@ function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, spare: 
   };
 
   // Folders imported as a whole (Go, Java's a.b.*). The names used from them show which files matter.
-  const folders: { dir: string; alias: string }[] = [];
+  const folders: ImportedFolder[] = [];
   const aliases = language === "go" ? goAliases(source.content) : undefined;
   for (const spec of refs.imports) {
     // A page's own code can import a library that we left out, like "./vendor/three.module.min.js".
@@ -113,9 +122,9 @@ function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, spare: 
     if (r.kind === "external") external.add(r.name);
     else if (r.kind === "file") addRoad(r.to, "file", false, refs.parsedBy === "regex");
     else {
-      const exact = r.name && names.find(language, r.to, r.name);
+      const exact = r.name && [r.to, ...(r.also ?? [])].map((dir) => names.find(language, dir, r.name!)).find(Boolean);
       if (exact) addRoad(exact, "file", false, false);
-      else folders.push({ dir: r.to, alias: aliases?.get(spec) ?? spec.split("/").pop()! });
+      else folders.push({ dir: r.to, alias: aliases?.get(spec) ?? spec.split("/").pop()!, also: r.also });
     }
   }
 
@@ -135,7 +144,8 @@ function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, spare: 
     if (folder !== undefined) narrowed.add(folder);
   }
   // Keep the road to the whole folder only when we couldn't tell which files in it are used.
-  for (const { dir } of folders) if (!narrowed.has(dir)) addRoad(dir || "(root)", "folder", false, refs.parsedBy === "regex");
+  const reaches = (dir: string) => narrowed.has(dir) || (dir !== "" && [...roads.keys()].some((to) => to.startsWith(`${dir}/`)));
+  for (const { dir } of folders) if (!reaches(dir)) addRoad(dir || "(root)", "folder", false, refs.parsedBy === "regex");
 
   return { roads: roads.values(), external, broken };
 }
@@ -143,7 +153,8 @@ function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, spare: 
 /** True for an address like "images/logo.png" that names a file we'd have on the map if it existed. */
 function looksBroken(url: string): boolean {
   const path = url.split(/[?#]/)[0];
-  if (/^[a-z][\w+.-]*:|^\/\/|[{}<>$]/i.test(path) || !/\.(html?|css|js|png|jpe?g|gif|svg|webp|ico|mp4|webm|mp3|woff2?|ttf)$/i.test(path)) return false;
+  // "@scope/package/style.css" comes from an installed package.
+  if (/^[a-z][\w+.-]*:|^\/\/|^@[\w-]+\/|[{}<>$]/i.test(path) || !/\.(html?|css|js|png|jpe?g|gif|svg|webp|ico|mp4|webm|mp3|woff2?|ttf)$/i.test(path)) return false;
   return !shouldSkip(path.replace(/^[./]+/, ""), 0); // we leave these off the map ourselves, so we can't tell
 }
 

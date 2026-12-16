@@ -2,12 +2,16 @@
 // a folder in the repo, or the name of an outside package.
 import { dirOf, joinPath, nameOf } from "./paths.ts";
 import { readProjectConfig, type JsPackage, type ProjectConfig } from "./project.ts";
+import { platformFit, sourceSetOf } from "./source-sets.ts";
 import type { SourceFile } from "./types.ts";
 
 export type Resolution =
   | { kind: "file"; to: string }
-  /** `name` is set when the import names one thing inside the folder, so it can be narrowed to a file. */
-  | { kind: "folder"; to: string; name?: string }
+  /**
+   * `name` is set when the import names one thing inside the folder, so it can be narrowed to a file.
+   * `also` lists folders with the same package for other platforms, best first.
+   */
+  | { kind: "folder"; to: string; name?: string; also?: string[] }
   | { kind: "external"; name: string }
   | null; // looked local but isn't in the repo
 
@@ -78,6 +82,8 @@ export class Resolver {
         return this.php(spec, from);
       case "dart":
         return this.dart(spec, from);
+      case "swift":
+        return this.swift(spec);
       case "css":
       case "scss":
       case "less":
@@ -229,14 +235,17 @@ export class Resolver {
     // Class first, then drop the last part for static members and inner classes.
     for (let n = parts.length; n >= Math.max(1, parts.length - 2); n--) {
       const p = parts.slice(0, n).join("/");
-      const hit = this.bySuffix([`${p}.java`, `${p}.kt`, `${p}.scala`], from);
-      if (hit) return { kind: "file", to: hit };
+      const hits = [`${p}.java`, `${p}.kt`, `${p}.scala`].flatMap((file) => this.suffix.get(file) ?? []);
+      if (hits.length) return { kind: "file", to: bestPlatform(hits, from)[0] };
     }
-    const dir = parts.length > 1 ? this.dirBySuffix(parts.join("/"), from) : undefined;
-    if (dir) return { kind: "folder", to: dir };
+    const dirs = (path: string) => bestPlatform(this.dirSuffix.get(path) ?? [], from, "/x");
+    // A package with a short name like "okio" counts only at the top of a source folder. Elsewhere it's any folder with that name.
+    const atTop = (folder: string) => sourceSetOf(`${folder}/x`)?.inside === parts[0];
+    const [dir, ...also] = parts.length > 1 ? dirs(parts.join("/")) : dirs(parts[0]).filter(atTop);
+    if (dir) return { kind: "folder", to: dir, also };
     // Kotlin and Scala files can hold several classes, so the class name may not match a file name.
-    const parent = parts.length > 2 ? this.dirBySuffix(parts.slice(0, -1).join("/"), from) : undefined;
-    if (parent) return { kind: "folder", to: parent, name: parts[parts.length - 1] };
+    const [parent, ...others] = parts.length > 2 ? dirs(parts.slice(0, -1).join("/")) : [];
+    if (parent) return { kind: "folder", to: parent, name: parts[parts.length - 1], also: others };
     return { kind: "external", name: parts.slice(0, 2).join(".") };
   }
 
@@ -352,11 +361,21 @@ export class Resolver {
     if (spec.startsWith("dart:")) return { kind: "external", name: spec };
     if (spec.startsWith("package:")) {
       const [pkg, ...rest] = spec.slice(8).split("/");
-      const hit = this.bySuffix([`lib/${rest.join("/")}`], from);
-      return hit ? { kind: "file", to: hit } : { kind: "external", name: pkg };
+      const dirs = this.config.dartPackages.get(pkg);
+      if (!dirs) return { kind: "external", name: pkg };
+      // Code that a tool writes while building, like "user.g.dart", often isn't in the repo.
+      const own = joinPath(closest(dirs, from), `lib/${rest.join("/")}`);
+      return this.files.has(own) ? { kind: "file", to: own } : null;
     }
     const base = joinPath(dirOf(from), spec);
     return this.files.has(base) ? { kind: "file", to: base } : null;
+  }
+
+  /** "import Networking" means a whole module. Package.swift says which folder that is. */
+  private swift(spec: string): Resolution {
+    const name = spec.split(".")[0];
+    const dir = this.config.swiftModules.get(name);
+    return dir && this.dirs.has(dir) ? { kind: "folder", to: dir } : { kind: "external", name };
   }
 
   private style(spec: string, from: string): Resolution {
@@ -517,6 +536,16 @@ function pageCandidates(base: string): string[] {
 function packageName(spec: string): string {
   const parts = spec.split("/");
   return spec.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0];
+}
+
+/** Sorts copies of a Java or Kotlin file so the one this file's platform uses comes first. `tail` turns a folder into a path in it. */
+function bestPlatform(paths: string[], from: string, tail = ""): string[] {
+  if (paths.length < 2) return paths;
+  const own = sourceSetOf(from);
+  const fits = new Map(paths.map((p) => [p, platformFit(own, sourceSetOf(p + tail))]));
+  const lowest = Math.min(...fits.values());
+  const first = closest(paths.filter((p) => fits.get(p) === lowest), from);
+  return [first, ...paths.filter((p) => p !== first).sort((a, b) => fits.get(a)! - fits.get(b)! || a.length - b.length)];
 }
 
 /** Among several matches, prefer the one that shares the most folders with the importing file. */

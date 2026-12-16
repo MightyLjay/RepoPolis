@@ -15,6 +15,7 @@ import { Resolver } from "../lib/resolve.ts";
 const STANDARD = [
   "sindresorhus/ky", "shadcn-ui/taxonomy", "withastro/starlight", "pallets/flask", "gin-gonic/gin", "google/gson",
   "square/okio", "sharkdp/fd", "sinatra/sinatra", "DaveGamble/cJSON", "fmtlib/fmt", "slimphp/Slim", "DapperLib/Dapper",
+  "onevcat/Kingfisher", "felangel/bloc",
 ];
 
 async function main() {

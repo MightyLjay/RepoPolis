@@ -1,4 +1,4 @@
-const treeSitterFiles = ["./node_modules/web-tree-sitter/*.wasm", "./node_modules/tree-sitter-wasms/out/*.wasm"];
+const treeSitterFiles = ["./node_modules/web-tree-sitter/*.wasm", "./node_modules/tree-sitter-wasms/out/*.wasm", "./node_modules/@repomix/tree-sitter-wasms/out/tree-sitter-swift.wasm"];
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -18,7 +18,7 @@ const nextConfig = {
   },
   webpack: (config, { isServer }) => {
     // web-tree-sitter mentions these Node modules but never uses them in a browser.
-    if (!isServer) config.resolve.fallback = { ...config.resolve.fallback, fs: false, path: false };
+    if (!isServer) config.resolve.fallback = { ...config.resolve.fallback, fs: false, "fs/promises": false, module: false, path: false, url: false };
     return config;
   },
 };
