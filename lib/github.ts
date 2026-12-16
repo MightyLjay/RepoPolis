@@ -1,6 +1,6 @@
 // Downloads a public GitHub repo as one .tar.gz and returns its text files.
 import { readTarGz } from "./tar.ts";
-import { LIMITS, shouldSkip, toSourceFiles } from "./files.ts";
+import { LIMITS, canBeLinked, folderRule, isOnlyABuild, shouldSkip, toSourceFiles, type LeftOut } from "./files.ts";
 import { possibleRefs, type RepoRef } from "./github-url.ts";
 import type { SourceFile } from "./types.ts";
 
@@ -11,6 +11,7 @@ export interface FetchedRepo extends RepoRef {
   files: SourceFile[];
   skipped: number;
   truncated: boolean;
+  leftOut: LeftOut[];
 }
 
 function download({ owner, name }: RepoRef, ref: string, token?: string): Promise<Response> {
@@ -51,11 +52,19 @@ export async function fetchGitHubRepo(repo: RepoRef, token = process.env.GITHUB_
 
   const gz = await readUpTo(res, LIMITS.maxArchiveBytes);
 
-  const { entries, comment } = readTarGz(gz, {
-    stripFirstFolder: true,
-    keep: (path, size) => !shouldSkip(path, size),
-  });
-  const { files, skipped, truncated } = toSourceFiles(entries);
+  const unpack = (built: boolean) => {
+    const leftOut: LeftOut[] = [];
+    const keep = (path: string, size: number) => {
+      if (!shouldSkip(path, size, built)) return true;
+      if (canBeLinked(path) && folderRule(path) !== "never" && leftOut.length < LIMITS.maxLeftOut) leftOut.push({ path, size });
+      return false;
+    };
+    const { entries, comment } = readTarGz(gz, { stripFirstFolder: true, keep });
+    return { ...toSourceFiles(entries, built), leftOut, comment };
+  };
+  let repoFiles = unpack(false);
+  if (isOnlyABuild(repoFiles.files, repoFiles.leftOut)) repoFiles = unpack(true);
+  const { comment, ...found } = repoFiles;
   const commit = comment && /^[0-9a-f]{40}$/.test(comment.trim()) ? comment.trim() : undefined;
-  return { ...repo, ref: ref || "default branch", commit, files, skipped, truncated };
+  return { ...repo, ref: ref || "default branch", commit, ...found };
 }

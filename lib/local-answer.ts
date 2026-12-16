@@ -1,5 +1,5 @@
 // Answers without AI: which files a question is about, with facts from the map as captions.
-import { mediaKind } from "./files.ts";
+import { isUnread } from "./files.ts";
 import { isGeneral, isSupporting, relevantFiles } from "./relevant.ts";
 import { diagramOf, type Answer, type Stop } from "./tour.ts";
 import type { RepoFile, RepoMap } from "./types.ts";
@@ -62,7 +62,7 @@ const FIRST_NAMES = /^(main|index|app|server|cli|__main__|manage|program|lib|mod
 
 /** A first walk through any project: its readme, where it starts, what everything leans on, and its tests. */
 export function highlightsTour(map: RepoMap): Answer {
-  const code = map.files.filter((f) => !mediaKind(f.path) && f.parsedBy !== "none" && !isSupporting(f.path));
+  const code = map.files.filter((f) => !isUnread(f) && f.parsedBy !== "none" && !isSupporting(f.path));
   const leaving = new Map<string, number>();
   for (const e of map.edges) leaving.set(e.from, (leaving.get(e.from) ?? 0) + 1);
   const depth = (f: RepoFile) => f.path.split("/").length;

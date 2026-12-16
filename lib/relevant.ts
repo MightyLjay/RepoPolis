@@ -1,6 +1,6 @@
 // Finds the files a question is about, by comparing its words with file, folder and function names.
 // No AI involved. It picks what the AI gets to read, and answers by itself when there is no AI.
-import { mediaKind } from "./files.ts";
+import { isUnread } from "./files.ts";
 import { isSecretFile } from "./secrets.ts";
 import type { RepoFile, RepoMap } from "./types.ts";
 
@@ -78,7 +78,7 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
     return { word, same };
   });
 
-  const files = map.files.filter((f) => !mediaKind(f.path) && !isSecretFile(f.path));
+  const files = map.files.filter((f) => !isUnread(f) && !isSecretFile(f.path));
   const known = files.map((file) => {
     const parts = file.path.split("/");
     const inside = new Map<string, number>();

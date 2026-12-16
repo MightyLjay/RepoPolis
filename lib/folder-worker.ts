@@ -11,13 +11,14 @@ self.onmessage = async ({ data: folder }: MessageEvent<PickedFolder>) => {
       const data = mediaKind(path) ? new Uint8Array() : new Uint8Array(await file.arrayBuffer());
       entries.push({ path, size: file.size, data });
     }
-    const { files, skipped, truncated } = toSourceFiles(entries);
+    const { files, skipped, truncated } = toSourceFiles(entries, folder.built);
     const map = await buildRepoMap(
       {
         repo: { source: "local", name: folder.name, ref: "local" },
         files,
         skipped: folder.skipped + skipped,
         truncated: folder.truncated || truncated,
+        leftOut: folder.leftOut,
       },
       browserParser,
     );

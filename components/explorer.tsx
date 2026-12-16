@@ -13,7 +13,7 @@ import type { SearchHit } from "../lib/search.ts";
 import type { ProjectSource } from "../lib/source.ts";
 import type { SharedTour } from "../lib/share.ts";
 import type { RepoMap } from "../lib/types.ts";
-import { count, nameOfFile } from "../lib/words.ts";
+import { count, fileSize, nameOfFile } from "../lib/words.ts";
 import type { CameraHandle } from "./city/camera.tsx";
 import { districtSigns, plainFolderName, shortPath, type Sign } from "../lib/city/signs.ts";
 import { CodeViewer } from "./code-viewer.tsx";
@@ -28,7 +28,7 @@ import { ShareTour, ShareWindow } from "./share.tsx";
 import { TourBar } from "./tour-bar.tsx";
 import { useGuide } from "./use-guide.ts";
 import { useMedia } from "./use-media.ts";
-import { mediaKind } from "../lib/files.ts";
+import { isUnread } from "../lib/files.ts";
 
 // The 3D code is big and needs a browser, so load it apart from the rest of the page.
 const Scene = dynamic(() => import("./city/scene.tsx").then((m) => m.Scene), { ssr: false });
@@ -322,7 +322,7 @@ export function Explorer({ map, source, shared = null }: Props) {
               file={plan.buildings[place.index].file}
               source={source}
               focus={!place.byClick}
-              explanation={guide.ai && !mediaKind(plan.buildings[place.index].file.path) ? <ExplanationView state={guide.explained[plan.buildings[place.index].file.path]} onExplain={() => guide.explain(plan.buildings[place.index].file.path)} /> : null}
+              explanation={guide.ai && !isUnread(plan.buildings[place.index].file) ? <ExplanationView state={guide.explained[plan.buildings[place.index].file.path]} onExplain={() => guide.explain(plan.buildings[place.index].file.path)} /> : null}
               onGo={goToFile}
               onGoFolder={goToFolder}
               onOpenFolder={() => goToFolderOf(plan.buildings[place.index].file.path)}
@@ -393,7 +393,7 @@ function Tooltip({ plan, hover }: { plan: ReturnType<typeof planCity>; hover: { 
   return (
     <div className="tooltip" style={style}>
       <strong>{nameOfFile(file.path)}</strong>
-      <span>{file.lines ? count(file.lines, "line") : "media file"}{file.importedBy ? `, used by ${file.importedBy}` : ""}</span>
+      <span>{isUnread(file) ? fileSize(file.bytes) : count(file.lines, "line")}{file.importedBy ? `, used by ${file.importedBy}` : ""}</span>
     </div>
   );
 }

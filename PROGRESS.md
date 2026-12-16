@@ -41,7 +41,7 @@ Walked through by a script in Chrome, the way a visitor would use it. The last t
 
 - [x] Without any keys: start page, first tour, diagram, code, questions, tour link, share window, list, unknown repo, and Django's big map
 - [x] With a pretend Gemini and a pretend Supabase: short tour links work, and asking the same question again costs no AI request
-- [x] A picked folder: nothing is sent before the OK, no secrets after it, and nothing about it is stored. One run got stuck and had to be stopped. The five after it passed, and the cause isn't known
+- [x] A picked folder: nothing is sent before the OK, no secrets after it, and nothing about it is stored. One run looked stuck and was stopped. 78 more runs all finished, so it was most likely slow: two other tests were running at the same time
 - [x] Fix: the picture route was missing tree-sitter's files. On Vercel, a link preview would have made a poor map and kept it
 - [x] Fix: a long file path made the side panel wider than its frame
 - [x] Explanations, notices and the current tour stop have a warm tint now, in place of a coloured bar down one side
@@ -127,13 +127,13 @@ Walked through by a script in Chrome, the way a visitor would use it. The last t
 
 ## To improve
 
-- [ ] Find out why one run of the folder test got stuck (see "testing the production build")
+- [x] Find out why one run of the folder test got stuck. 78 more runs, up to 4 at a time, all finished. The old run was sharing the computer with two other tests and its messages were held back, so it was most likely slow
 - [ ] Try it on Vercel, with the real Gemini and the real Supabase (questions 1 to 3)
 - [ ] Test the real folder window and dragging a folder in, in Chrome and Firefox (tested so far: everything after the window, with a folder made by a script)
 - [ ] Try the city in Firefox and Safari, and on a real phone (tested so far: Chrome, and Chrome pretending to be a phone)
 - [ ] Update Next.js to 16: version 15 has 2 known security warnings that don't affect this app much, but the fix is a big update
-- [ ] Websites that keep files in folders named `vendor`, `dist` or `build`: we skip those today
-- [ ] Show PDFs and minified scripts that pages link to
+- [x] Websites that keep files in folders named `vendor`, `dist` or `build`: the ones a page links to get a building. A repo with nothing but a finished website in `dist` is read like any other
+- [x] Show PDFs and minified scripts that pages link to. They're on the map by name and size, and never opened
 - [ ] Read Swift, Dart and Astro with tree-sitter (the Swift grammar crashes Node, Dart's is too new)
 - [ ] Kotlin projects for several platforms: pick the right version of a file
 

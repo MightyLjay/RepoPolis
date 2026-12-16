@@ -1,6 +1,6 @@
 // Turns map data into a city plan: where each district and building stands and how big it is.
 // No 3D code here, so it can be tested without a browser.
-import { mediaKind } from "../files.ts";
+import { isUnread, mediaKind } from "../files.ts";
 import type { District, RepoFile, RepoMap } from "../types.ts";
 import { centerOf, inset, treemap, type Rect } from "./treemap.ts";
 
@@ -144,7 +144,7 @@ function splitBlock(block: Rect, area: number): { rect: Rect; park?: Rect } {
 
 /** Wider when more files use it, so the places everything depends on stand out. */
 function buildingSide(file: RepoFile): number {
-  if (mediaKind(file.path)) return 1.1;
+  if (isUnread(file)) return 1.1;
   return 1.7 + 0.42 * Math.log2(1 + file.importedBy);
 }
 
@@ -167,13 +167,14 @@ function placeBuilding(file: RepoFile, index: number, district: number, plot: Re
 /** The square root keeps a 5,000-line file impressive without making a 100-line one invisible. */
 export function heightOf(file: RepoFile): number {
   if (mediaKind(file.path)) return 0.7;
+  if (file.unread) return 1.2; // its lines aren't counted
   return Math.min(42, 0.8 + 0.42 * Math.sqrt(file.lines));
 }
 
 /** How much of a building still sticks out while an answer is open and the building isn't part of it. */
 export const sunkHeight = (height: number) => Math.min(height, 1 + height * 0.12);
 
-const DOCS = new Set(["markdown", "text"]);
+const DOCS = new Set(["markdown", "text", "document"]);
 
 function kindOf(file: RepoFile): BuildingKind {
   if (mediaKind(file.path)) return "kiosk";

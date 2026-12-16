@@ -3,7 +3,7 @@
 import { useMemo, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { colorOf } from "../lib/city/colors.ts";
 import { plainFolderName } from "../lib/city/signs.ts";
-import { mediaKind } from "../lib/files.ts";
+import { isUnread, mediaKind } from "../lib/files.ts";
 import type { District, RepoFile, RepoMap } from "../lib/types.ts";
 import { count, fileSize, nameOfFile } from "../lib/words.ts";
 
@@ -200,7 +200,7 @@ function DistrictCard({ district, label, files, maxLines, onGo }: { district: Di
           <>
             <code>{file.path}</code>
             <span className="muted">
-              {mediaKind(file.path) ? fileSize(file.bytes) : count(file.lines, "line")}, used by {count(file.importedBy, "file")}
+              {isUnread(file) ? fileSize(file.bytes) : count(file.lines, "line")}, used by {count(file.importedBy, "file")}
               {file.parsedBy === "regex" && ". Its roads are estimates."}
             </span>
           </>

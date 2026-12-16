@@ -42,7 +42,7 @@ const PLAIN: Record<string, string> = {
   test: "Tests", tests: "Tests", __tests__: "Tests", spec: "Tests", e2e: "Full app tests", "test-d": "Type tests", testdata: "Test data", fixtures: "Test data", benchmarks: "Speed tests", benchmark: "Speed tests", fuzzing: "Random input tests",
   docs: "Documentation", doc: "Documentation", examples: "Examples", example: "Examples", samples: "Examples", demo: "Demo", content: "Written content", blog: "Blog",
   public: "Public files", static: "Public files", assets: "Images and media", images: "Images", img: "Images", media: "Media", fonts: "Fonts", styles: "Styles", css: "Styles", scss: "Styles", js: "Page scripts",
-  scripts: "Helper scripts", tools: "Tools", build: "Build", ci: "Automation", ".github": "GitHub automation", ".husky": "Commit checks", i18n: "Translations", locales: "Translations", translations: "Translations", plugins: "Plugins", extensions: "Extensions",
+  scripts: "Helper scripts", tools: "Tools", vendor: "Outside libraries", bower_components: "Outside libraries", dist: "Built files", build: "Built files", out: "Built files", ci: "Automation", ".github": "GitHub automation", ".husky": "Commit checks", i18n: "Translations", locales: "Translations", translations: "Translations", plugins: "Plugins", extensions: "Extensions",
 };
 
 /** "src/flask/json" → "Json", "tests" → "Tests", ".github/workflows" → "Workflows" */

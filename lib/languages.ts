@@ -24,6 +24,7 @@ const EXTENSIONS: Record<string, string> = {
   md: "markdown", mdx: "markdown", rst: "markdown", adoc: "markdown", txt: "text",
   json: "json", yml: "yaml", yaml: "yaml", toml: "toml",
   sql: "sql", sh: "shell", bash: "shell",
+  pdf: "document", doc: "document", docx: "document", xls: "document", xlsx: "document", ppt: "document", pptx: "document", epub: "document",
 };
 
 export function languageOf(path: string): string {

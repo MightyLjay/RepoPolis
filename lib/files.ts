@@ -12,13 +12,50 @@ export const LIMITS = {
   maxArchiveBytes: 150_000_000,
   /** Biggest repo accepted once unpacked. A tiny archive can be built to unpack into many gigabytes. */
   maxUnpackedBytes: 600_000_000,
+  /** Most files to remember by name only, in case a page links to them. */
+  maxLeftOut: 20_000,
 };
 
-const SKIP_FOLDERS = new Set([
-  "node_modules", ".git", ".next", ".nuxt", ".svelte-kit", "dist", "build", "out", "coverage",
-  "vendor", "__pycache__", ".venv", "venv", "env", "target", ".gradle", ".idea", ".vscode",
-  "Pods", ".dart_tool", "bower_components", ".turbo", ".cache", "storybook-static",
+/** Made by tools. Nothing in them says anything about the project, so we don't even look inside. */
+const TOOL_FOLDERS = new Set([
+  "node_modules", ".git", ".next", ".nuxt", ".svelte-kit", "coverage",
+  "__pycache__", ".venv", "venv", "env", "target", ".gradle", ".idea", ".vscode",
+  "Pods", ".dart_tool", ".turbo", ".cache", "storybook-static",
 ]);
+
+/** Finished versions of the project. */
+const BUILT_FOLDERS = new Set(["dist", "build", "out"]);
+/** Copies of other people's code. */
+const COPIED_FOLDERS = new Set(["vendor", "bower_components"]);
+
+/**
+ * What to do with a folder: read its files, remember only their names, or stay out.
+ * Pages often use files from a "names" folder, like vendor/jquery.min.js, and those still get a building.
+ * `built` means the finished version is all there is, so it counts as the project itself.
+ */
+export function folderRule(path: string, built = false): "read" | "names" | "never" {
+  const parts = path.split("/");
+  if (parts.some((p) => TOOL_FOLDERS.has(p))) return "never";
+  return parts.some((p) => COPIED_FOLDERS.has(p) || (!built && BUILT_FOLDERS.has(p))) ? "names" : "read";
+}
+
+/** A file we don't read, remembered by name in case a page links to it. */
+export interface LeftOut {
+  path: string;
+  size: number;
+}
+
+const LINKABLE = /\.(html?|css|m?js|pdf|docx?|xlsx?|pptx?|epub|zip)$/i;
+
+/** True for the kinds of files a web page links to. */
+export const canBeLinked = (path: string) => LINKABLE.test(path) || mediaKind(path) !== undefined;
+
+const CODE = /\.(html?|s?css|less|[cm]?[jt]sx?|vue|svelte|astro|py|go|java|kts?|scala|rs|rb|cs?|h|cpp|cc|php|swift|dart)$/i;
+
+/** Some repos hold only a finished website, in a folder like "dist". Leaving that out would leave an empty map. */
+export function isOnlyABuild(files: { path: string }[], leftOut: LeftOut[]): boolean {
+  return leftOut.some((f) => /^(dist|build|out)\/index\.html?$/i.test(f.path)) && !files.some((f) => CODE.test(f.path));
+}
 
 const SKIP_FILES = new Set([
   "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lockb", "Cargo.lock", "poetry.lock",
@@ -47,12 +84,15 @@ const BINARY_EXT = new Set([
   "lockb", "sqlite", "db", "map", "min.js",
 ]);
 
-/** True when a path should not be on the map at all. */
-export function shouldSkip(path: string, size: number): boolean {
-  const parts = path.split("/");
-  const fileName = parts[parts.length - 1];
+/** True for files we don't read: images and other media, and the ones that are only here because a page links to them. */
+export const isUnread = (file: { path: string; unread?: boolean }) => !!file.unread || mediaKind(file.path) !== undefined;
+
+/** True when a file should not be read. It can still get on the map by name, when a page links to it. */
+export function shouldSkip(path: string, size: number, built = false): boolean {
+  const slash = path.lastIndexOf("/");
+  const fileName = path.slice(slash + 1);
   if (SKIP_FILES.has(fileName)) return true;
-  if (parts.slice(0, -1).some((p) => SKIP_FOLDERS.has(p))) return true;
+  if (slash > 0 && folderRule(path.slice(0, slash), built) !== "read") return true;
   if (mediaKind(path)) return false; // any size is fine, because media is never opened
   if (size > LIMITS.maxFileBytes) return true;
   const lower = fileName.toLowerCase();
@@ -84,7 +124,7 @@ export interface RawFile {
 }
 
 /** Turns raw files into text files, applying the skip rules and the file limits. */
-export function toSourceFiles(entries: RawFile[]): {
+export function toSourceFiles(entries: RawFile[], built = false): {
   files: SourceFile[];
   skipped: number;
   truncated: boolean;
@@ -95,7 +135,7 @@ export function toSourceFiles(entries: RawFile[]): {
   let skipped = 0;
   let truncated = false;
   for (const e of entries) {
-    if (shouldSkip(e.path, e.size) || looksBinary(e.data)) {
+    if (shouldSkip(e.path, e.size, built) || looksBinary(e.data)) {
       skipped++;
       continue;
     }

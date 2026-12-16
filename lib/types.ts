@@ -37,6 +37,8 @@ export interface RepoFile {
   importedBy: number;
   /** Functions, classes and types in this file. Missing when we can't read them in this language yet. */
   symbols?: CodeSymbol[];
+  /** True for a file we normally leave out, such as a PDF or a library in "vendor". It's here because a page links to it, and it's never opened. */
+  unread?: true;
   /** Addresses in a page or stylesheet that should be a file in the repo, but there's no such file. */
   broken?: string[];
 }

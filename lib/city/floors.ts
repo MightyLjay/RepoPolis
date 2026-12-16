@@ -1,6 +1,6 @@
 // Opens a place up into floors. A folder becomes one building with a file on every floor, and the
 // building of a file shows the functions inside it. No 3D code here, so it can be tested without a browser.
-import { mediaKind } from "../files.ts";
+import { isUnread } from "../files.ts";
 import type { RepoFile } from "../types.ts";
 import { count, fileSize } from "../words.ts";
 import { colorOf } from "./colors.ts";
@@ -75,7 +75,7 @@ export function folderEntries(plan: CityPlan, index: number, most = 20, folder =
     kind: "file",
     path: file.path,
     name: nameInFolder(file.path, folder),
-    detail: mediaKind(file.path) ? fileSize(file.bytes) : count(file.lines, "line"),
+    detail: isUnread(file) ? fileSize(file.bytes) : count(file.lines, "line"),
     color: colorOf(file.language),
     lines: file.lines,
     files: [file],
@@ -138,7 +138,7 @@ export function openFolder(plan: CityPlan, index: number, most = 20, folder?: st
     detail: e.detail,
     color: e.color,
     h: floorHeight(e.lines),
-    desks: e.kind === "folder" ? 8 : mediaKind(e.path) ? 0 : clamp(2 + (e.files[0].symbols?.length ?? 1), 3, 8),
+    desks: e.kind === "folder" ? 8 : isUnread(e.files[0]) ? 0 : clamp(2 + (e.files[0].symbols?.length ?? 1), 3, 8),
     opens: { kind: e.kind, path: e.path },
   }));
   const left = entries.slice(shown.length).reduce((sum, e) => sum + e.files.length, 0);

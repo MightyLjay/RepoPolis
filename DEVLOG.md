@@ -50,7 +50,7 @@ One entry per session: what was built, what I decided, and what I changed or rew
 **Known problems**
 - Never tried with the real Gemini, the real Supabase, or on Vercel. The tests used pretend versions.
 - Never tried in Firefox, Safari or on a real phone.
-- One run of the folder test got stuck. Five runs after it passed, and the cause isn't known.
+- One run of the folder test looked stuck. Later runs (78 of them) all finished, so it was most likely slow.
 
 ## 2026-12-16, after that: buildings you can look into
 

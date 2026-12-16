@@ -23,8 +23,8 @@ async function main() {
   let map: RepoMap;
   if (args[0] === "--dir") {
     const dir = resolve(args[1] ?? ".");
-    const { files, skipped, truncated } = readLocalFolder(dir);
-    map = await buildRepoMap({ repo: { source: "local", name: basename(dir), ref: "local" }, files, skipped, truncated }, nodeParser);
+    const folder = readLocalFolder(dir);
+    map = await buildRepoMap({ repo: { source: "local", name: basename(dir), ref: "local" }, ...folder }, nodeParser);
   } else {
     const ref = parseGitHubUrl(args[0]);
     console.log(`Downloading ${ref.owner}/${ref.name}…`);

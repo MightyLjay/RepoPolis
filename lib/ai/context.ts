@@ -2,7 +2,7 @@
 // GitHub repos. For a picked folder it runs in the browser, so only these parts ever leave the computer.
 import { z } from "zod";
 import { isSupporting, relevantFiles, wordsIn } from "../relevant.ts";
-import { mediaKind } from "../files.ts";
+import { isUnread } from "../files.ts";
 import { hideSecrets, isSecretFile } from "../secrets.ts";
 import type { RepoFile, RepoMap } from "../types.ts";
 
@@ -46,7 +46,7 @@ const projectName = (map: RepoMap) => (map.repo.owner ? `${map.repo.owner}/${map
 
 export async function contextForQuestion(map: RepoMap, question: string, read: ReadFile): Promise<AskContext> {
   const matches = relevantFiles(map, question, 60).map((m) => m.file);
-  const usable = map.files.filter((f) => !mediaKind(f.path) && !isSecretFile(f.path));
+  const usable = map.files.filter((f) => !isUnread(f) && !isSecretFile(f.path));
   const busiest = usable.filter((f) => !isSupporting(f.path)).sort((a, b) => b.importedBy - a.importedBy || b.lines - a.lines);
   const chosen = [...new Set([...matches, ...busiest, ...usable])].slice(0, MAX.files);
 
@@ -63,7 +63,7 @@ export async function contextForQuestion(map: RepoMap, question: string, read: R
 
 export async function contextForFile(map: RepoMap, path: string, read: ReadFile): Promise<ExplainContext> {
   const file = map.files.find((f) => f.path === path);
-  if (!file || mediaKind(path)) throw new Error("There's no code in this file to explain.");
+  if (!file || isUnread(file)) throw new Error("There's no code in this file to explain.");
   if (isSecretFile(path)) throw new Error("This kind of file often holds passwords or keys, so it's never sent to the AI.");
   const text = await read(path);
   return {

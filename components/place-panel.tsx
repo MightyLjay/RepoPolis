@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { colorOf, languageName } from "../lib/city/colors.ts";
 import type { FolderEntry } from "../lib/city/floors.ts";
 import { plainFolderName } from "../lib/city/signs.ts";
-import { mediaKind } from "../lib/files.ts";
+import { isUnread, mediaKind } from "../lib/files.ts";
 import { rawFileUrl, type ProjectSource } from "../lib/source.ts";
 import type { CodeSymbol, Edge, RepoFile, RepoMap } from "../lib/types.ts";
 import { count, fileSize, nameOfFile } from "../lib/words.ts";
@@ -78,7 +78,8 @@ export function FilePanel({ map, file, source, focus, explanation, floor, onFloo
   return (
     <Panel title={nameOfFile(file.path)} subtitle={file.path} color={colorOf(file.language)} focus={focus} onClose={onClose}>
       <p className="lead">
-        {media ? `${languageName(file.language).replace(/s$/, "")} file, ${fileSize(file.bytes)}.` : `${languageName(file.language)}, ${count(file.lines, "line")}.`}{" "}
+        {file.unread && !media ? `${file.language === "document" ? "Document" : `${languageName(file.language)} file`}, ${fileSize(file.bytes)}. A page links to it, so it's on the map, but RepoAtlas doesn't read it.`
+          : media ? `${languageName(file.language).replace(/s$/, "")} file, ${fileSize(file.bytes)}.` : `${languageName(file.language)}, ${count(file.lines, "line")}.`}{" "}
         {usedBy.length ? `${count(usedBy.length, "other file")} ${usedBy.length === 1 ? "uses" : "use"} it.` : "No other file in this project uses it directly."}
       </p>
       {explanation}
@@ -86,7 +87,7 @@ export function FilePanel({ map, file, source, focus, explanation, floor, onFloo
         <img className="preview" src={rawFileUrl(map.repo, file.path)} alt={`Preview of ${nameOfFile(file.path)}`} loading="lazy" />
       )}
       <div className="panel-actions">
-        {!media && (
+        {!isUnread(file) && (
           <button type="button" onClick={() => onShowCode()}>
             Show code
           </button>
@@ -126,7 +127,7 @@ const KIND_NAMES: Record<CodeSymbol["kind"], string> = { function: "function", c
 function Floors({ file, floor, onFloor, inBuilding, allFloors, onShowCode }: FloorLink & { file: RepoFile; onShowCode: FileProps["onShowCode"] }) {
   const [all, setAll] = useState(false);
   useEffect(() => setAll(allFloors), [file, allFloors]);
-  if (mediaKind(file.path) || file.parsedBy === "none") return null;
+  if (file.parsedBy === "none") return null;
   if (!file.symbols) return <p className="note">We can&apos;t list the functions in {languageName(file.language)} files yet, so this building has no floors.</p>;
   if (!file.symbols.length) return null;
 

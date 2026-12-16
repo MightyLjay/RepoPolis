@@ -95,7 +95,7 @@ export function readTarGz(
       path = slash === -1 ? path : path.slice(slash + 1);
     }
     if (!path) continue;
-    if (opts.keep && !opts.keep(path, size)) continue;
+    if (opts.keep && !opts.keep(path, size)) continue; // `keep` sees every file, also the ones it refuses
     entries.push({ path, size, data: mediaKind(path) ? new Uint8Array() : Buffer.from(data) });
   }
 

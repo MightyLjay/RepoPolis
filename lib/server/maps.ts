@@ -6,7 +6,7 @@ import type { RepoMap } from "../types.ts";
 import { cached, load, remember, save } from "./cache.ts";
 
 // Raise this when the map data changes shape, so old saved maps aren't used.
-const VERSION = 2;
+const VERSION = 3;
 const keyOf = (owner: string, name: string, ref: string) => `map:${VERSION}:${owner}/${name}@${ref}`.toLowerCase();
 const isCommit = (ref?: string): ref is string => !!ref && /^[0-9a-f]{40}$/.test(ref);
 

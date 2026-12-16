@@ -3,7 +3,7 @@ export const LANGUAGE_COLORS: Record<string, string> = {
   typescript: "#3178c6", tsx: "#5a9bd8", javascript: "#e8c547", python: "#4b8bbe", go: "#00add8",
   java: "#e76f00", kotlin: "#a97bff", rust: "#dea584", ruby: "#cc342d", c: "#8a8f98", cpp: "#f34b7d",
   c_sharp: "#8a4bb0", php: "#777bb4", swift: "#f05138", dart: "#00b4ab", scala: "#c22d40", vue: "#41b883",
-  svelte: "#ff3e00", css: "#a86fd1", scss: "#c6538c", html: "#e34c26", markdown: "#ab8a6d", text: "#ab8a6d",
+  svelte: "#ff3e00", css: "#a86fd1", scss: "#c6538c", html: "#e34c26", markdown: "#ab8a6d", text: "#ab8a6d", document: "#ab8a6d",
   astro: "#f2883a", less: "#7c6fd0", shell: "#7fae55", sql: "#d3a23a",
   image: "#e58fb1", video: "#d9663d", audio: "#57a773", font: "#b49a67",
 };
@@ -24,7 +24,7 @@ const LANGUAGE_NAMES: Record<string, string> = {
   typescript: "TypeScript", tsx: "TypeScript with React", javascript: "JavaScript", python: "Python", go: "Go", java: "Java",
   kotlin: "Kotlin", rust: "Rust", ruby: "Ruby", c: "C", cpp: "C++", c_sharp: "C#", php: "PHP", swift: "Swift", dart: "Dart",
   scala: "Scala", vue: "Vue", svelte: "Svelte", css: "CSS", scss: "SCSS", html: "HTML", markdown: "Documents", json: "JSON data",
-  yaml: "YAML settings", toml: "TOML settings", shell: "Shell script", sql: "SQL", text: "Text", image: "Images", video: "Video", audio: "Audio", font: "Fonts",
+  yaml: "YAML settings", toml: "TOML settings", shell: "Shell script", sql: "SQL", text: "Text", document: "PDFs and other documents", image: "Images", video: "Video", audio: "Audio", font: "Fonts",
   other: "Other files",
 };
 /** "c_sharp" → "C#" */
