@@ -49,12 +49,22 @@ export function SearchBox({ map, onGo, onAsk, onTour }: Props) {
     setOpen(false);
     input.current?.blur();
     setText("");
+    setActive(0);
     if (option.kind === "hit") onGo(option.hit);
     else if (option.kind === "ask") onAsk(option.question);
     else onTour();
   };
 
+  // With more results than fit, the marked one could be out of sight.
+  const list = useRef<HTMLUListElement>(null);
+  // The braces matter: newer browsers return a promise here, and React would take it for a clean-up function.
+  useEffect(() => {
+    list.current?.children[active]?.scrollIntoView({ block: "nearest" });
+  }, [active, open]);
+
   const onKeyDown = (e: KeyboardEvent) => {
+    // In Japanese and Chinese, Enter also picks the word that's being typed.
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       setOpen(true);
@@ -91,7 +101,7 @@ export function SearchBox({ map, onGo, onAsk, onTour }: Props) {
         onKeyDown={onKeyDown}
       />
       {open && options.length > 0 && (
-        <ul id={listId} role="listbox" className="hits">
+        <ul ref={list} id={listId} role="listbox" className="hits">
           {options.map((option, i) => (
             <li
               key={option.kind === "hit" ? `${option.hit.kind}:${option.hit.path}:${option.hit.title}:${option.hit.line ?? ""}` : option.kind === "ask" ? `ask:${option.question}` : "tour"}

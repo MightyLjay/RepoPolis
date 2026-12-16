@@ -44,7 +44,9 @@ export function CodeViewer({ source, path, from, to, onClose }: Props) {
     marked.current?.scrollIntoView({ block: "center" });
   }, [lines]);
 
-  const hidden = lines ? Math.max(0, lines.length - MAX_LINES) : 0;
+  // In a longer file we show the part around the function someone asked for.
+  const first = lines && from && from > MAX_LINES / 2 ? Math.max(0, Math.min(from - MAX_LINES / 2, lines.length - MAX_LINES)) : 0;
+  const hidden = lines ? Math.max(0, lines.length - first - MAX_LINES) : 0;
   return (
     <dialog ref={dialog} className="code" onClose={onClose} onClick={(e) => e.target === dialog.current && dialog.current.close()} aria-label={`Code of ${path}`}>
       <header>
@@ -58,11 +60,13 @@ export function CodeViewer({ source, path, from, to, onClose }: Props) {
       {!lines && !error && <p className="muted">Getting the code…</p>}
       {lines && (
         <div className="code-lines" tabIndex={0}>
-          {lines.slice(0, MAX_LINES).map((line, i) => {
-            const isMarked = from !== undefined && i + 1 >= from && i + 1 <= (to ?? from);
+          {first > 0 && <p className="muted">The {count(first, "line")} before this {first === 1 ? "isn't" : "aren't"} shown.</p>}
+          {lines.slice(first, first + MAX_LINES).map((line, i) => {
+            const number = first + i + 1;
+            const isMarked = from !== undefined && number >= from && number <= (to ?? from);
             return (
-              <div key={i} className={isMarked ? "code-line marked" : "code-line"} ref={i + 1 === from ? marked : undefined}>
-                <span className="line-number">{i + 1}</span>
+              <div key={number} className={isMarked ? "code-line marked" : "code-line"} ref={number === from ? marked : undefined}>
+                <span className="line-number">{number}</span>
                 <code>{line || " "}</code>
               </div>
             );

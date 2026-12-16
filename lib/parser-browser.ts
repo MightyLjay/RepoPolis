@@ -5,7 +5,11 @@ import { createParser } from "./parser.ts";
 const FOLDER = `${self.location.origin}/tree-sitter`;
 
 export const browserParser = createParser({
-  engine: `${FOLDER}/tree-sitter.wasm`,
+  async start() {
+    const { Parser, Language, Query } = await import("web-tree-sitter");
+    await Parser.init({ locateFile: () => `${FOLDER}/tree-sitter.wasm` });
+    return { Parser, Language, Query };
+  },
   async readGrammar(name) {
     const res = await fetch(`${FOLDER}/tree-sitter-${name}.wasm`);
     if (!res.ok) throw new Error(`${res.status} while loading the ${name} grammar`);

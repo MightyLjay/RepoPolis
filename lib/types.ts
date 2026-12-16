@@ -87,6 +87,8 @@ export interface RepoMap {
     languages: Record<string, number>;
     /** True when the repo was bigger than the limits and only part of it is mapped. */
     truncated: boolean;
+    /** How many files that is. */
+    notMapped?: number;
     parserNote?: string;
   };
   districts: District[];

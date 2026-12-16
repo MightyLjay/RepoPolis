@@ -67,7 +67,7 @@ const JS_QUERIES: QueryPattern[] = [
 ];
 
 const JS_REGEX = [
-  /(?:import|export)\s[^'"]*?\sfrom\s*['"]([^'"\n]+)['"]/g,
+  /\b(?:import|export)\s[^'"]{0,3000}?\sfrom\s*['"]([^'"\n]+)['"]/g,
   /import\s*['"]([^'"\n]+)['"]/g,
   /require\(\s*['"]([^'"\n]+)['"]\s*\)/g,
   /import\(\s*['"]([^'"\n]+)['"]\s*\)/g,
@@ -111,7 +111,7 @@ export const LANGUAGES: Record<string, LanguageSpec> = {
       { query: "(import_from_statement module_name: (_) @src name: (dotted_name) @name)" },
       { query: "(import_from_statement module_name: (_) @src name: (aliased_import name: (dotted_name) @name))" },
     ],
-    regex: [/^[ \t]*from[ \t]+(\.+[\w.]*|[\w.]+)[ \t]+import/gm, /^[ \t]*import[ \t]+([\w.]+)/gm],
+    regex: [/^[ \t]*from[ \t]+([\w.]+)[ \t]+import/gm, /^[ \t]*import[ \t]+([\w.]+)/gm],
   },
   go: {
     grammar: "go",
@@ -155,12 +155,12 @@ export const LANGUAGES: Record<string, LanguageSpec> = {
   c: {
     grammar: "c",
     queries: [{ query: "(preproc_include path: (_) @src)" }],
-    regex: [/#[ \t]*include[ \t]*([<"][^>"\n]+[>"])/g],
+    regex: [/#[ \t]*include[ \t]*([<"][^>"\n]{1,300}[>"])/g],
   },
   cpp: {
     grammar: "cpp",
     queries: [{ query: "(preproc_include path: (_) @src)" }],
-    regex: [/#[ \t]*include[ \t]*([<"][^>"\n]+[>"])/g],
+    regex: [/#[ \t]*include[ \t]*([<"][^>"\n]{1,300}[>"])/g],
   },
   c_sharp: {
     grammar: "c_sharp",

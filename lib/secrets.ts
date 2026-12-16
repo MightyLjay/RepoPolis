@@ -21,12 +21,12 @@ const KNOWN_KEYS = [
   /\b(sk|pk|rk)[-_](live|test|proj|ant)?[-_]?[A-Za-z0-9_-]{16,}/g, // Stripe and AI services
   /\bAIza[\w-]{30,}/g, /\bya29\.[\w-]{20,}/g, // Google
   /\bxox[abeoprs]-[\w-]{10,}/g, /\bnpm_[A-Za-z0-9]{30,}\b/g, /\bSG\.[\w-]{16,}\.[\w-]{16,}/g, // Slack, npm, SendGrid
-  /\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*/g, // login tokens (JWT)
+  /\beyJ[\w-]{8,5000}\.[\w-]{8,5000}\.[\w-]*/g, // login tokens (JWT)
 ];
 // password = "hunter22", API_KEY: 'abc', "secret": "…", and the same without quotes in settings files
-const NAMED_VALUE = /((?:pass(?:word|wd|phrase)?|secret|token|api[-_]?key|access[-_]?key|private[-_]?key|client[-_]?secret|auth[-_]?key|credentials?)[\w-]*["']?\s*(?::=|=>|[:=])\s*)(["'`])([^"'`\n]{4,})\2/gi;
-const BARE_VALUE = /^(\s*(?:export\s+)?[\w.-]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY)[\w.-]*\s*[:=]\s*)([^\s"'`#(){}[\],;]{6,})\s*$/gim;
-const LOGIN_IN_URL = /(\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@"'`]*:)([^\s@/"'`]+)(@)/gi;
+const NAMED_VALUE = /((?:pass(?:word|wd|phrase)?|secret|token|api[-_]?key|access[-_]?key|private[-_]?key|client[-_]?secret|auth[-_]?key|credentials?)[\w-]{0,100}["']?\s{0,50}(?::=|=>|[:=])\s{0,50})(["'`])([^"'`\n]{4,})\2/gi;
+const BARE_VALUE = /^([ \t]*(?:export[ \t]+)?[\w.-]{0,100}(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY)[\w.-]{0,100}[ \t]*[:=][ \t]*)([^\s"'`#(){}[\],;]{6,})[ \t]*\r?$/gim;
+const LOGIN_IN_URL = /(\b[a-z][a-z0-9+.-]{0,30}:\/\/[^\s:/@"'`]{0,300}:)([^\s@/"'`]+)(@)/gi;
 const LONG_WORD = /[A-Za-z0-9+/_=-]{32,}/g;
 
 /** Replaces likely passwords, keys and tokens with "[hidden]". It may hide too much, never on purpose too little. */

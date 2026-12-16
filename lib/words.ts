@@ -17,4 +17,8 @@ export function namesOfFiles(paths: string[]): Map<string, string> {
   return new Map(paths.map((path) => [path, twins.get(nameOfFile(path))! > 1 ? path.split("/").slice(-2).join("/") : nameOfFile(path)]));
 }
 
+/** What a visitor should know about a project that's too big for one map. */
+export const partOnly = ({ notMapped }: { notMapped?: number }) =>
+  `This project is very big, so ${notMapped ? count(notMapped, "file") : "a part of it"} ${notMapped && notMapped > 1 ? "aren't" : "isn't"} on the map. Sample files and tests were left out first.`;
+
 export const nameOfFile = (path: string) => path.slice(path.lastIndexOf("/") + 1);

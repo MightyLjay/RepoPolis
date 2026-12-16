@@ -7,17 +7,21 @@ import { browserParser } from "./parser-browser.ts";
 self.onmessage = async ({ data: folder }: MessageEvent<PickedFolder>) => {
   try {
     const entries: RawFile[] = [];
+    let unreadable = 0;
     for (const { path, file } of folder.files) {
-      const data = mediaKind(path) ? new Uint8Array() : new Uint8Array(await file.arrayBuffer());
-      entries.push({ path, size: file.size, data });
+      // One locked or just deleted file shouldn't stop the whole folder.
+      const data = mediaKind(path) ? new ArrayBuffer(0) : await file.arrayBuffer().catch(() => null);
+      if (data) entries.push({ path, size: file.size, data: new Uint8Array(data) });
+      else unreadable++;
     }
-    const { files, skipped, truncated } = toSourceFiles(entries, folder.built);
+    if (!entries.length && unreadable) throw new Error("None of the files could be read.");
+    const { files, skipped, tooMany } = toSourceFiles(entries, folder.built);
     const map = await buildRepoMap(
       {
         repo: { source: "local", name: folder.name, ref: "local" },
         files,
-        skipped: folder.skipped + skipped,
-        truncated: folder.truncated || truncated,
+        skipped: folder.skipped + skipped + unreadable,
+        tooMany: folder.tooMany + tooMany,
         leftOut: folder.leftOut,
       },
       browserParser,

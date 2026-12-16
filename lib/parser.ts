@@ -7,10 +7,10 @@ import type { CodeSymbol, ParsedBy } from "./types.ts";
 import type { Language, Node, Parser, Query } from "web-tree-sitter";
 import { attributeUrls, quotedUrls, tagUrls, unwrapCssUrl, type UrlRef } from "./urls.ts";
 
-/** Where to get tree-sitter's .wasm files: from disk on the server, by URL in the browser. */
+/** Where to get tree-sitter: from disk on the server, by URL in the browser. */
 export interface WasmSource {
-  /** Path or URL of tree-sitter's own engine. */
-  engine: string;
+  /** Starts a fresh copy of tree-sitter's engine. */
+  start(): Promise<Engine>;
   /** Reads the grammar for one language, e.g. "python". */
   readGrammar(name: string): Promise<Uint8Array>;
 }
@@ -33,7 +33,7 @@ export interface CodeParser {
   note(): string | undefined;
 }
 
-interface Engine {
+export interface Engine {
   Parser: typeof Parser;
   Language: typeof Language;
   Query: typeof Query;
@@ -47,40 +47,41 @@ interface LoadedLanguage {
 /** Languages that mix HTML tags with other code, which tree-sitter's HTML rules can't read. */
 const HAS_TAGS = new Set(["html", "php", "vue", "svelte", "astro"]);
 
-export function createParser(wasm: WasmSource): CodeParser {
-  let enginePromise: Promise<Engine | null> | null = null;
-  let engineFailed = false;
-  const failedLanguages = new Set<string>();
-  const languageCache = new Map<string, Promise<LoadedLanguage | null>>();
+/** One running engine with the grammars loaded into it. If it crashes, all of this is replaced. */
+interface Running {
+  engine: Promise<Engine | null>;
+  languages: Map<string, Promise<LoadedLanguage | null>>;
+  engineFailed: boolean;
+  failedLanguages: Set<string>;
+}
 
-  function startEngine() {
-    enginePromise ??= (async () => {
-      try {
-        // Starting twice would replace the engine under grammars that are already loaded. A server can hold
-        // several copies of this file (one per API route), so the first one shares its engine with the rest.
-        const shared = globalThis as { treeSitter?: Promise<Engine> };
-        shared.treeSitter ??= (async () => {
-          const { Parser, Language, Query } = await import("web-tree-sitter");
-          await Parser.init({ locateFile: () => wasm.engine });
-          return { Parser, Language, Query };
-        })();
-        return await shared.treeSitter;
-      } catch (err) {
-        engineFailed = true;
-        console.warn("Tree-sitter couldn't start:", err);
-        return null;
-      }
-    })();
-    return enginePromise;
+/** Longest time for one file. A very long Swift file needs 2.5 seconds, nearly all others far less than one. */
+const MAX_FILE_MS = 5000;
+
+export function createParser(wasm: WasmSource): CodeParser {
+  // A server can hold several copies of this file, one per API route. They share one engine, because
+  // every engine takes memory of its own.
+  const shared = globalThis as { treeSitter?: Running };
+
+  function startEngine(): Running {
+    const running: Running = { engine: Promise.resolve(null), languages: new Map(), engineFailed: false, failedLanguages: new Set() };
+    running.engine = wasm.start().catch((err) => {
+      running.engineFailed = true;
+      console.warn("Tree-sitter couldn't start:", err);
+      return null;
+    });
+    return running;
   }
+  const current = () => (shared.treeSitter ??= startEngine());
 
   function loadLanguage(language: string): Promise<LoadedLanguage | null> {
     const spec = LANGUAGES[language];
     if (!spec?.grammar || !spec.queries?.length) return Promise.resolve(null);
-    let pending = languageCache.get(language);
+    const { engine, languages, failedLanguages } = current();
+    let pending = languages.get(language);
     if (!pending) {
       pending = (async () => {
-        const ts = await startEngine();
+        const ts = await engine;
         if (!ts) return null;
         try {
           const lang = await ts.Language.load(await wasm.readGrammar(spec.grammar!));
@@ -115,7 +116,7 @@ export function createParser(wasm: WasmSource): CodeParser {
           return null;
         }
       })();
-      languageCache.set(language, pending);
+      languages.set(language, pending);
     }
     return pending;
   }
@@ -124,7 +125,8 @@ export function createParser(wasm: WasmSource): CodeParser {
     const spec = LANGUAGES[language];
     if (!spec) return { imports: [], urls: [], parsedBy: "none" };
 
-    const loaded = quick ? null : await loadLanguage(language);
+    const running = current();
+    const loaded = quick || tooNested(content) ? null : await loadLanguage(language);
     if (loaded) {
       try {
         const { code, top } = prepare(language, content);
@@ -142,8 +144,13 @@ export function createParser(wasm: WasmSource): CodeParser {
         }
         const canList = language in SYMBOL_QUERIES || symbols.length > 0;
         return { imports: unique(imports), urls, parsedBy: "tree-sitter", ...(canList ? { symbols } : {}) };
-      } catch {
-        // A file tree-sitter can't handle: fall through to regex.
+      } catch (err) {
+        // A file tree-sitter can't handle: fall through to regex. If the engine itself broke, every file after
+        // this one would fail as well, for every visitor. So throw it away, and the next file starts a new one.
+        if (!(err instanceof TooSlow)) {
+          console.warn(`Tree-sitter stopped on a ${language} file and starts again:`, (err as Error).message);
+          if (shared.treeSitter === running) shared.treeSitter = undefined;
+        }
       }
     }
     if (!spec.regex) return { imports: [], urls: [], parsedBy: "none" };
@@ -161,6 +168,7 @@ export function createParser(wasm: WasmSource): CodeParser {
       return refs;
     },
     note() {
+      const { engineFailed, failedLanguages } = current();
       if (engineFailed) return "The code reader couldn't start, so every road on this map is an estimate.";
       if (failedLanguages.size) return `The code reader had trouble with ${[...failedLanguages].join(", ")}, so some of those roads are missing or estimated.`;
       return undefined;
@@ -187,6 +195,32 @@ function prepare(language: string, content: string): { code: string; top?: Block
   return { code: blank(whole) + content.slice(whole.length), top: { language: "typescript", code, row: before.split("\n").length } };
 }
 
+class TooSlow extends Error {}
+
+/** Real code rarely goes deeper than 50. */
+const MAX_DEPTH = 500;
+
+/**
+ * True for a file with hundreds of brackets inside each other. It's generated, or made to cause trouble:
+ * 20,000 times "a<" makes the engine take 2 GB of memory and crash.
+ */
+function tooNested(text: string): boolean {
+  let brackets = 0;
+  let angles = 0;
+  let last = "";
+  for (const c of text) {
+    if (c === "(" || c === "[" || c === "{") brackets++;
+    else if ((c === ")" || c === "]" || c === "}") && brackets > 0) brackets--;
+    if (c === "<") angles++;
+    else if (c === ">" && angles > 0) angles--;
+    // "<" also means "smaller than". Those end with the statement, or with the line.
+    else if (c === ";" || c === "{" || c === "}" || (c === "\n" && last !== "<" && last !== ",")) angles = 0;
+    if (brackets > MAX_DEPTH || angles > MAX_DEPTH) return true;
+    if (c !== " " && c !== "\t" && c !== "\r" && c !== "\n") last = c;
+  }
+  return false;
+}
+
 interface TreeResult {
   imports: string[];
   urls: UrlRef[];
@@ -196,8 +230,13 @@ interface TreeResult {
 }
 
 function withTreeSitter(language: string, loaded: LoadedLanguage, content: string): TreeResult {
-  const tree = loaded.parser.parse(content);
-  if (!tree) throw new Error("No syntax tree"); // the caller searches the text instead
+  const end = Date.now() + MAX_FILE_MS;
+  const late = (): boolean => Date.now() > end;
+  const tree = loaded.parser.parse(content, null, { progressCallback: late });
+  if (!tree) {
+    loaded.parser.reset(); // or the next file would continue where this one stopped
+    throw new TooSlow();
+  }
   const specs: string[] = [];
   const urls: UrlRef[] = [];
   const inside: TreeResult["inside"] = [];
@@ -300,13 +339,13 @@ function withRegex(language: string, content: string): string[] {
     }
   }
   if (language === "go") {
-    for (const block of content.matchAll(/^[ \t]*import[ \t]*\(([\s\S]*?)\)/gm)) {
+    for (const block of content.matchAll(/^[ \t]*import[ \t]*\(([^)]*)/gm)) {
       for (const m of block[1].matchAll(/"([^"\n]+)"/g)) specs.push(m[1]);
     }
   }
   if (language === "python") {
     // "from . import views" style: add the module-or-name form too, as tree-sitter does.
-    for (const m of content.matchAll(/^[ \t]*from[ \t]+(\.+[\w.]*|[\w.]+)[ \t]+import[ \t]+\(?([\w ,]+)/gm)) {
+    for (const m of content.matchAll(/^[ \t]*from[ \t]+([\w.]+)[ \t]+import[ \t]+\(?([\w ,]+)/gm)) {
       for (const name of m[2].split(",").map((n) => n.trim().split(/\s+as\s+/)[0]).filter(Boolean)) {
         specs.push(m[1].endsWith(".") ? `${m[1]}${name}` : `${m[1]}.${name}`);
       }

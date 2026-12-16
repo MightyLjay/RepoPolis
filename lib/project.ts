@@ -52,10 +52,10 @@ export function readProjectConfig(files: SourceFile[]): ProjectConfig {
       const ts = readTsConfig(path, byPath);
       if (ts) config.tsConfigs.push(ts);
     } else if (name === "go.mod") {
-      const module = /^\s*module\s+"?([^\s"]+)/m.exec(content)?.[1];
+      const module = /^[ \t]*module[ \t]+"?([^\s"]+)/m.exec(content)?.[1];
       if (module) config.goModules.set(module, dir);
     } else if (name === "Cargo.toml") {
-      const crate = /^\s*\[package\][^[]*?^\s*name\s*=\s*"([^"]+)"/ms.exec(content)?.[1];
+      const crate = tomlName(content, "lib") ?? tomlName(content, "package"); // a library may have a name of its own
       if (crate) config.crates.set(crate.replaceAll("-", "_"), dir); // code writes my-crate as my_crate
     } else if (name === "pubspec.yaml") {
       const pkg = /^name:\s*["']?([\w]+)/m.exec(content)?.[1];
@@ -118,13 +118,21 @@ function readTsConfig(path: string, files: Map<string, string>, depth = 0): TsCo
   return { dir, baseUrl, paths };
 }
 
+/** The name in one section of a Cargo.toml. */
+function tomlName(content: string, section: string): string | undefined {
+  const start = new RegExp(`^[ \\t]*\\[${section}\\]`, "m").exec(content);
+  if (!start) return undefined;
+  const [own] = content.slice(start.index + start[0].length).split(/\n[ \t]*\[/, 1); // up to the next section
+  return /^[ \t]*name[ \t]*=[ \t]*"([^"\n]+)"/m.exec(own)?.[1];
+}
+
 /** The modules in a Package.swift: .target(name: "Shop", path: "Code/Shop"). Without a path it's Sources/Shop. */
 function swiftTargets(content: string): Map<string, string> {
   const targets = new Map<string, string>();
   for (const m of content.matchAll(/\.(executableTarget|target|testTarget|macro)\(\s*name:\s*"([^"]+)"/g)) {
     // Read up to the closing bracket, leaving out brackets inside it: a dependency can have a path too.
     let own = "";
-    for (let i = m.index + m[1].length + 2, depth = 1; i < content.length && depth > 0; i++) {
+    for (let i = m.index + m[1].length + 2, depth = 1; i < content.length && i < m.index + 5000 && depth > 0; i++) {
       if (content[i] === "(") depth++;
       else if (content[i] === ")") depth--;
       else if (depth === 1) own += content[i];
@@ -140,8 +148,8 @@ function swiftTargets(content: string): Map<string, string> {
 export function parseJson(text: string): Record<string, unknown> | undefined {
   // Match strings first so that "//" inside "https://..." isn't taken for a comment.
   const clean = text
-    .replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (_, string) => string ?? "")
-    .replace(/("(?:\\.|[^"\\])*")|,(?=\s*[}\]])/g, (_, string) => string ?? "");
+    .replace(/("(?:\\.|[^"\\])*"?)|\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g, (_, string) => string ?? "")
+    .replace(/("(?:\\.|[^"\\])*"?)|,(?=\s{0,200}[}\]])/g, (_, string) => string ?? "");
   try {
     return asObject(JSON.parse(clean));
   } catch {

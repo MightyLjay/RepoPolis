@@ -5,7 +5,7 @@ import { colorOf } from "../lib/city/colors.ts";
 import { plainFolderName } from "../lib/city/signs.ts";
 import { isUnread, mediaKind } from "../lib/files.ts";
 import type { District, RepoFile, RepoMap } from "../lib/types.ts";
-import { count, fileSize, nameOfFile } from "../lib/words.ts";
+import { count, fileSize, nameOfFile, partOnly } from "../lib/words.ts";
 
 /** More bars than this get too thin to see. */
 const MAX_BARS = 80;
@@ -89,7 +89,7 @@ export function ListView({ map, labels, onGo }: { map: RepoMap; labels: Record<s
           {s.parserNote ??
             (roads.estimated > 0 &&
               `${roads.estimated.toLocaleString()} of ${count(s.edges, "road")} ${roads.estimated === 1 ? "is an estimate" : "are estimates"}, found by searching the text, so double-check before relying on ${roads.estimated === 1 ? "it" : "them"}.`)}
-          {s.truncated && " This project is very big, so only part of it is mapped."}
+          {s.truncated && ` ${partOnly(s)}`}
         </p>
       )}
 

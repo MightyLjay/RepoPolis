@@ -127,6 +127,6 @@ function isTest(path: string): boolean {
 /** Short names Go code uses for its imported folders: `json "github.com/x/codec"` → json. */
 export function goAliases(content: string): Map<string, string> {
   const aliases = new Map<string, string>();
-  for (const [, alias, path] of content.matchAll(/^\s*(?:import\s+)?([\w.]+)\s+"([^"\n]+)"\s*$/gm)) aliases.set(path, alias);
+  for (const [, alias, path] of content.matchAll(/^[ \t]*(?:import[ \t]+)?(?!import\b)([\w.]+)[ \t]+"([^"\n]+)"/gm)) aliases.set(path, alias);
   return aliases;
 }

@@ -63,7 +63,7 @@ export function SignMover({ signs, layer, hidden, covered, coveredBelow }: Mover
       let show = at.current.z < 1 && x > -40 && x < size.width + 40 && y > 20 && y < size.height + 20 && hidden.current! < 0.5;
       if (show) {
         // Estimated from the text, because measuring the real size of 50 signs every frame is slow.
-        const half = Math.max(sign.text.length * 4.6, (sign.detail?.length ?? 0) * 3.4) + 14;
+        const half = Math.min(size.width * 0.35, Math.max(sign.text.length * 4.6, (sign.detail?.length ?? 0) * 3.4) + 14);
         const box = { l: x - half, r: x + half, t: y - (sign.detail ? 58 : 38), b: y };
         show = ![...taken, front].some((o) => box.l < o.r && box.r > o.l && box.t < o.b && box.b > o.t);
         if (show) taken.push(box);

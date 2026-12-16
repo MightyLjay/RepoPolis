@@ -2,13 +2,16 @@
 
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { colorKey } from "../lib/city/colors.ts";
+import { MOST_ROADS } from "../lib/city/roads.ts";
 import type { RepoMap } from "../lib/types.ts";
-import { count } from "../lib/words.ts";
+import { count, partOnly } from "../lib/words.ts";
 import type { CameraHandle } from "./city/camera.tsx";
 
 export type RoadLayer = "none" | "main" | "all";
 
 const LAYERS: [RoadLayer, string][] = [["none", "None"], ["main", "Between folders"], ["all", "Every road"]];
+
+const LANGUAGES_SHOWN = 8;
 
 interface Props {
   map: RepoMap;
@@ -21,8 +24,8 @@ interface Props {
 
 /** How to read the city, which roads to show, and buttons to move the camera without a mouse. */
 export function Legend({ map, layer, onLayer, camera, quiet }: Props) {
-  // Open at first, except on a phone, where it would cover the city.
-  const [open, setOpen] = useState(() => !window.matchMedia("(max-width: 820px)").matches);
+  // Open at first, except on a small or low screen, where it would cover the city.
+  const [open, setOpen] = useState(() => !window.matchMedia("(max-width: 820px), (max-height: 620px)").matches);
   const before = useRef(open);
   useEffect(() => {
     if (quiet) before.current = open;
@@ -30,6 +33,9 @@ export function Legend({ map, layer, onLayer, camera, quiet }: Props) {
   }, [quiet]);
   const estimated = map.edges.filter((e) => e.estimated).length;
   const types = new Set(map.edges.map((e) => e.type));
+  const languages = colorKey(Object.keys(map.stats.languages), Infinity);
+  const [allLanguages, setAllLanguages] = useState(false);
+  const shown = allLanguages || languages.length <= LANGUAGES_SHOWN + 1 ? languages : languages.slice(0, LANGUAGES_SHOWN);
   return (
     <>
       <section className={open ? "legend open" : "legend"} aria-label="How to read the city">
@@ -45,9 +51,10 @@ export function Legend({ map, layer, onLayer, camera, quiet }: Props) {
               <div><dt>Green sign</dt> <dd>a folder. Click it to see its files as floors.</dd></div>
             </dl>
             <ul className="legend-languages">
-              {colorKey(Object.keys(map.stats.languages)).map(({ color, name }) => (
+              {shown.map(({ color, name }) => (
                 <li key={name}><span className="swatch" style={{ background: color }} aria-hidden />{name}</li>
               ))}
+              {languages.length > shown.length && <li><button type="button" className="link" onClick={() => setAllLanguages(true)}>{languages.length - shown.length} more</button></li>}
             </ul>
             <fieldset className="layers">
               <legend>Roads</legend>
@@ -60,6 +67,7 @@ export function Legend({ map, layer, onLayer, camera, quiet }: Props) {
                 ))}
               </div>
             </fieldset>
+            {layer === "all" && map.edges.length > MOST_ROADS && <p className="muted small">This project has {count(map.edges.length, "road")}. You see the {MOST_ROADS.toLocaleString("en-US")} that lead to its busiest files.</p>}
             <ul className="road-key">
               {types.has("import") && <li><span className="road-line road-import" aria-hidden />uses code from</li>}
               {types.has("link") && <li><span className="road-line road-link" aria-hidden />links to a page</li>}
@@ -67,7 +75,7 @@ export function Legend({ map, layer, onLayer, camera, quiet }: Props) {
               {estimated > 0 && <li><span className="road-line estimated" aria-hidden />estimated, {count(estimated, "road")}</li>}
             </ul>
             {(map.stats.truncated || map.stats.parserNote) && (
-              <p className="muted small">{map.stats.parserNote} {map.stats.truncated && "This project is very big, so only part of it is mapped."}</p>
+              <p className="muted small">{map.stats.parserNote} {map.stats.truncated && partOnly(map.stats)}</p>
             )}
           </div>
         )}

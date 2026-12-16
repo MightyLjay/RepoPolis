@@ -49,7 +49,7 @@ export function TourBar({ stops, current, onStop, onFinish, onOpenFile }: Props)
       <div className="tour-buttons">
         <button type="button" onClick={() => onOpenFile(stop.path)}>Look inside</button>
         <span className="spacer" />
-        <button type="button" onClick={() => onStop(current - 1)} disabled={current === 0}>Back</button>
+        <button type="button" onClick={() => current > 0 && onStop(current - 1)} aria-disabled={current === 0}>Back</button>
         <button type="button" ref={next} className="primary" onClick={() => (last ? onFinish() : onStop(current + 1))}>{last ? "Finish" : "Next stop"}</button>
       </div>
     </section>

@@ -90,7 +90,7 @@ export function highlightsTour(map: RepoMap): Answer {
 
   return {
     question: "A first tour of this project",
-    text: `${count(stops.length, "stop")} that tell you the most, chosen from the map: where it starts, what everything leans on, and how it's tested.`,
+    text: `${stops.length === 1 ? "The one stop that tells" : `${count(stops.length, "stop")} that tell`} you the most, chosen from the map: where it starts, what everything leans on, and how it's tested.`,
     stops,
     diagram: diagramOf(stops, map.edges),
     by: "search",

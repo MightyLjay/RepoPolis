@@ -10,7 +10,7 @@ const PARTS = /^(app|components|lib|scripts|tests|docs)\/|^[^/.][^/]*$/; // skip
 async function main() {
   const { files } = readLocalFolder(".");
   const map = await buildRepoMap(
-    { repo: { source: "local", name: "RepoAtlas", ref: "" }, files: files.filter((f) => PARTS.test(f.path) && f.path !== "next-env.d.ts"), skipped: 0, truncated: false },
+    { repo: { source: "local", name: "RepoAtlas", ref: "" }, files: files.filter((f) => PARTS.test(f.path) && f.path !== "next-env.d.ts"), skipped: 0 },
     nodeParser,
   );
   mkdirSync("public", { recursive: true });

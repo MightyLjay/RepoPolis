@@ -26,7 +26,7 @@ async function main() {
     const { map, repo } = await mapGitHubRepo(parseGitHubUrl(name));
     // Build once more so the time is about reading code, not about the download.
     const started = performance.now();
-    await buildRepoMap({ repo: map.repo, files: repo.files, skipped: 0, truncated: false }, nodeParser);
+    await buildRepoMap({ repo: map.repo, files: repo.files, skipped: 0 }, nodeParser);
     const ms = Math.round(performance.now() - started);
 
     const resolver = new Resolver(repo.files);

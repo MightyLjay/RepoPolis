@@ -11,7 +11,8 @@ export interface AnalyzeInput {
   repo: RepoMap["repo"];
   files: SourceFile[];
   skipped: number;
-  truncated: boolean;
+  /** How many files didn't fit on the map. */
+  tooMany?: number;
   /** Files that weren't read. The ones a page links to still get a building. */
   leftOut?: LeftOut[];
 }
@@ -28,10 +29,16 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, maxR
   // Read every file first: some roads depend on what the other files contain.
   const read: ReadFile[] = [];
   const start = Date.now();
+  let pause = start;
   let hurried = 0;
   for (const source of sources) {
     const language = languageOf(source.path);
     const quick = Date.now() - start >= maxReadingMs;
+    // Reading never really waits for anything, so without a pause other visitors would have to wait for all of it.
+    if (Date.now() - pause > 50) {
+      await new Promise((resume) => setTimeout(resume));
+      pause = Date.now();
+    }
     const refs = await parser.read(language, source.content, quick);
     if (quick && refs.parsedBy === "regex") hurried++;
     read.push({ source, language, refs });
@@ -90,7 +97,8 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, maxR
       edges: edges.length,
       lines: files.reduce((n, f) => n + f.lines, 0),
       languages: sortCounts(languages),
-      truncated: input.truncated,
+      truncated: (input.tooMany ?? 0) > 0,
+      ...(input.tooMany ? { notMapped: input.tooMany } : {}),
       parserNote: [parser.note(), tooBig].filter(Boolean).join(" ") || undefined,
     },
     districts,

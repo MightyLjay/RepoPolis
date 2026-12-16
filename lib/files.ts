@@ -4,8 +4,10 @@ import type { SourceFile } from "./types.ts";
 export const LIMITS = {
   /** Biggest single file to read. Bigger files are usually generated or data. */
   maxFileBytes: 1_000_000,
-  /** Most files mapped per repo. Beyond this the map is marked truncated. */
+  /** Most files mapped per repo. With more than this, we pick the ones that say the most. */
   maxFiles: 5_000,
+  /** Most files to look at in a picked folder. Asking the browser for each one takes time. */
+  maxFound: 20_000,
   /** Media has its own limit, so a folder full of photos can't crowd out the code. */
   maxMediaFiles: 2_000,
   /** Biggest download accepted, compressed. */
@@ -109,11 +111,35 @@ export function looksBinary(data: Uint8Array): boolean {
   return false;
 }
 
-/** Counts files against the limits. Returns false for a file that doesn't fit anymore. */
-export function createFileLimit(): (path: string) => boolean {
-  let code = LIMITS.maxFiles;
-  let media = LIMITS.maxMediaFiles;
-  return (path) => (mediaKind(path) ? media-- > 0 : code-- > 0);
+const SAMPLES = /(^|\/)(__)?(fixtures?|snapshots?|testdata|test-data|test_data|baselines?|golden|generated|third[-_]?party|locales?|i18n)(__)?\//i;
+const AROUND_THE_CODE = /(^|\/)(__)?(tests?|specs?|e2e|examples?|samples?|demos?|benchmarks?|docs?)(__)?\/|[._-](test|spec)\.\w+$/i;
+
+/**
+ * Picks what goes on the map when a project has more files than fit. Sample files for tests leave first,
+ * then tests, examples and documents. After that every folder keeps its biggest files, so none disappears.
+ * React has 3,700 sample files for one test. Taking files from A to Z would show those, and not React itself.
+ */
+export function mostTelling<T extends { path: string; size: number }>(files: T[]): T[] {
+  const media = files.filter((f) => mediaKind(f.path));
+  const code = files.filter((f) => !mediaKind(f.path));
+  if (code.length <= LIMITS.maxFiles && media.length <= LIMITS.maxMediaFiles) return files;
+  const kept = new Set([...best(code, LIMITS.maxFiles), ...best(media, LIMITS.maxMediaFiles)]);
+  return files.filter((f) => kept.has(f));
+}
+
+function best<T extends { path: string; size: number }>(files: T[], most: number): T[] {
+  const inFolder = new Map<string, number>();
+  return [...files]
+    .sort((a, b) => b.size - a.size)
+    .map((file) => {
+      const folder = file.path.slice(0, file.path.lastIndexOf("/") + 1);
+      const place = inFolder.get(folder) ?? 0; // 0 for the biggest file in its folder, 1 for the next
+      inFolder.set(folder, place + 1);
+      return { file, place, group: SAMPLES.test(file.path) ? 2 : AROUND_THE_CODE.test(file.path) ? 1 : 0 };
+    })
+    .sort((a, b) => a.group - b.group || a.place - b.place)
+    .slice(0, most)
+    .map(({ file }) => file);
 }
 
 /** A file from the repo. `data` is left empty for media. */
@@ -127,24 +153,15 @@ export interface RawFile {
 export function toSourceFiles(entries: RawFile[], built = false): {
   files: SourceFile[];
   skipped: number;
-  truncated: boolean;
+  /** How many files didn't fit on the map. */
+  tooMany: number;
 } {
   const decoder = new TextDecoder(); // works in Node and in the browser
-  const files: SourceFile[] = [];
-  const fits = createFileLimit();
-  let skipped = 0;
-  let truncated = false;
-  for (const e of entries) {
-    if (shouldSkip(e.path, e.size, built) || looksBinary(e.data)) {
-      skipped++;
-      continue;
-    }
-    if (!fits(e.path)) {
-      truncated = true;
-      skipped++;
-      continue;
-    }
-    files.push({ path: e.path, content: decoder.decode(e.data), bytes: e.size });
-  }
-  return { files, skipped, truncated };
+  const readable = entries.filter((e) => !shouldSkip(e.path, e.size, built) && !looksBinary(e.data));
+  const kept = mostTelling(readable);
+  return {
+    files: kept.map((e) => ({ path: e.path, content: decoder.decode(e.data), bytes: e.size })),
+    skipped: entries.length - kept.length,
+    tooMany: readable.length - kept.length,
+  };
 }

@@ -49,6 +49,16 @@ export function RepoPage({ owner, name, branch, tour }: Props) {
     return () => stop.abort();
   }, [title, branch, tour, attempt]);
 
+  // Someone can paste another tour link in the same tab. Only the part after "#" changes then, which loads nothing.
+  useEffect(() => {
+    const onHash = () => {
+      if (!opened) return;
+      openSharedTour(opened.map, "", window.location.hash).then((shared) => shared && setOpened({ map: opened.map, shared }));
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, [opened]);
+
   const source = useMemo(() => opened && gitHubSource(opened.map.repo), [opened]);
   if (opened && source) return <Explorer map={opened.map} source={source} shared={opened.shared} />;
   return (

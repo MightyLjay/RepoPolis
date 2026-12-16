@@ -218,7 +218,7 @@ test("Astro: imports at the top, tags and styles are all exact", async () => {
 
 test("when a project takes too long to read, the rest is searched and marked as estimated", async () => {
   const files = [{ path: "a.ts", content: 'import { b } from "./b";\nfunction go() {}', bytes: 40 }, { path: "b.ts", content: "", bytes: 0 }];
-  const map = await buildRepoMap({ repo: { source: "local", name: "x", ref: "" }, files, skipped: 0, truncated: false }, nodeParser, 0);
+  const map = await buildRepoMap({ repo: { source: "local", name: "x", ref: "" }, files, skipped: 0 }, nodeParser, 0);
   assert.deepEqual(map.edges.map((e) => [e.to, e.estimated]), [["b.ts", true]]);
   assert.match(map.stats.parserNote!, /2 files were only searched quickly/);
 });

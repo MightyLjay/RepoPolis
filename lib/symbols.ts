@@ -151,13 +151,38 @@ export const NAME_SCOPE: Record<string, "folder" | "project"> = {
   c_sharp: "project", ruby: "project", swift: "project",
 };
 
+// Strings and comments are found in one go, whichever starts first: a quote inside a comment is no string.
+// Every ending is optional ("?" or "|$"), so text that never closes one can't make the search slow.
+const BLOCK_STRING = String.raw`"""[\s\S]*?(?:"""|$)`;
+const STRING = String.raw`"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?`;
+const COMMENT = String.raw`/\*[\s\S]*?(?:\*/|$)|//[^\n]*`;
+const NOT_CODE: Record<string, RegExp> = {
+  go: new RegExp("`[^`]*`?|" + `${STRING}|${COMMENT}`, "g"),
+  ruby: new RegExp(`${STRING}|#(?!\\{)[^\\n]*`, "g"),
+  php: new RegExp(`${STRING}|${COMMENT}|#[^\\n]*`, "g"),
+  // C# has strings like @"C:\" where the backslash means nothing.
+  c_sharp: new RegExp(`${BLOCK_STRING}|@"(?:[^"]|"")*"?|${STRING}|${COMMENT}`, "g"),
+};
+const NOT_CODE_ELSEWHERE = new RegExp(`${BLOCK_STRING}|${STRING}|${COMMENT}`, "g");
+
+/** Import lines are followed exactly elsewhere. Here their words ("api" in org.x.api) would only confuse. */
+const IMPORT_LINES: Record<string, RegExp> = {
+  c_sharp: /^[ \t]*(?:global[ \t]+)?using[ \t]+[\w. \t=]+;/gm,
+  php: /^[ \t]*use[ \t][^;]{0,2000};/gm,
+};
+const IMPORT_LINES_ELSEWHERE = /^[ \t]*(?:import|package)[ \t].*$/gm;
+
 /** Comments and strings can mention a name without using it, so they're blanked out first. */
 export function codeOnly(language: string, content: string): string {
-  const strings = language === "go" ? /`[^`]*`|"(?:\\.|[^"\\\n])*"/g : /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g;
-  const comments = language === "ruby" ? /#[^\n{]*$/gm : language === "php" ? /\/\*[\s\S]*?\*\/|\/\/[^\n]*|#[^\n]*/g : /\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
-  // Import lines are followed exactly elsewhere. Here their words ("api" in org.x.api) would only confuse.
-  const imports = language === "c_sharp" ? /^\s*(global\s+)?using\s+[\w.\s=]+;/gm : language === "php" ? /^\s*use\s+[^;]*\\[^;]*;/gm : /^\s*(import|package)\s.*$/gm;
-  return content.replace(strings, '""').replace(comments, "").replace(imports, "");
+  return content
+    .replace(NOT_CODE[language] ?? NOT_CODE_ELSEWHERE, (found) => {
+      if (/^[/#]/.test(found)) return "";
+      // A quote without a partner isn't a string, like the one in "don't" on a PHP page.
+      const loose = /^(["'])(?!\1\1)/.test(found) && (found.length === 1 || found.at(-1) !== found[0]);
+      return loose ? found : '""';
+    })
+    // PHP also uses a trait inside a class with "use Name;". Only a name with a backslash is an import.
+    .replace(IMPORT_LINES[language] ?? IMPORT_LINES_ELSEWHERE, (line) => (language === "php" && !line.includes("\\") ? line : ""));
 }
 
 /** Names used on their own, like `Context` or `save(`. `pkg.Save` and `Rack::Request` are kept apart as qualified names. */

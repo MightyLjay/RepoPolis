@@ -1,45 +1,45 @@
 // Reads a folder someone picks or drops on the page. Everything happens in their browser:
 // no file is sent to our server.
-import { LIMITS, canBeLinked, createFileLimit, folderRule, isOnlyABuild, mediaKind, shouldSkip, type LeftOut } from "./files.ts";
+import { LIMITS, canBeLinked, folderRule, isOnlyABuild, mostTelling, shouldSkip, type LeftOut } from "./files.ts";
 import type { RepoMap } from "./types.ts";
 
 export interface PickedFolder {
   name: string;
   files: { path: string; file: File }[];
   skipped: number;
-  /** True when the folder had more files than we map. */
-  truncated: boolean;
+  /** How many files didn't fit on the map. */
+  tooMany: number;
   /** Files we don't read, in case a page links to them. */
   leftOut: LeftOut[];
   /** True when the folder holds nothing but a finished website in "dist" or "build", so we read that. */
   built: boolean;
 }
 
-type AddFile = (path: string, file: File) => boolean;
+/** Adds one file, or counts it as skipped when the browser can't open it (null). */
+type AddFile = (path: string, file: File | null) => void;
 
 /** An empty folder, and a function that adds files to it unless the skip rules leave them out. */
 function newFolder(name: string, built: boolean): { folder: PickedFolder; addFile: AddFile } {
-  const folder: PickedFolder = { name, files: [], skipped: 0, truncated: false, leftOut: [], built };
-  const fits = createFileLimit();
-  // Returns false once there's no room for more code, so the caller can stop looking.
+  const folder: PickedFolder = { name, files: [], skipped: 0, tooMany: 0, leftOut: [], built };
   const addFile: AddFile = (path, file) => {
-    if (shouldSkip(path, file.size, built)) {
-      folder.skipped++;
-      if (canBeLinked(path) && folderRule(path) !== "never" && folder.leftOut.length < LIMITS.maxLeftOut) folder.leftOut.push({ path, size: file.size });
-    } else if (fits(path)) folder.files.push({ path, file });
-    else {
-      folder.truncated = true;
-      return mediaKind(path) !== undefined;
+    if (file && !shouldSkip(path, file.size, built)) {
+      if (folder.files.length < LIMITS.maxFound) folder.files.push({ path, file });
+      else folder.tooMany++;
+      return;
     }
-    return true;
+    folder.skipped++;
+    if (file && canBeLinked(path) && folderRule(path) !== "never" && folder.leftOut.length < LIMITS.maxLeftOut) folder.leftOut.push({ path, size: file.size });
   };
   return { folder, addFile };
 }
 
 /** Reads the folder once, and once more when it turns out to hold only a finished website. */
 async function readTwice(read: (built: boolean) => PickedFolder | Promise<PickedFolder>): Promise<PickedFolder> {
-  const folder = await read(false);
-  return isOnlyABuild(folder.files, folder.leftOut) ? read(true) : folder;
+  // The browser's own message for this is a riddle.
+  let folder = await Promise.resolve(read(false)).catch(() => { throw new Error("Your browser couldn't open that folder. Check that it still exists and that you may read it."); });
+  if (isOnlyABuild(folder.files, folder.leftOut)) folder = await read(true);
+  const kept = mostTelling(folder.files.map(({ path, file }) => ({ path, file, size: file.size })));
+  return { ...folder, files: kept, tooMany: folder.tooMany + folder.files.length - kept.length };
 }
 
 /**
@@ -48,19 +48,21 @@ async function readTwice(read: (built: boolean) => PickedFolder | Promise<Picked
  * Folders with the rule "never", such as node_modules, aren't opened either. That keeps big projects fast.
  */
 const worthOpening = (path: string, folder: PickedFolder) =>
-  folderRule(path, folder.built) === "read" || (canBeLinked(path) && folder.leftOut.length < LIMITS.maxLeftOut);
+  folder.files.length < LIMITS.maxFound && (folderRule(path, folder.built) === "read" || (canBeLinked(path) && folder.leftOut.length < LIMITS.maxLeftOut));
+
+/** Some files can't be opened: locked, a link to nowhere, or deleted a moment ago. The rest of the folder still can. */
+const orNull = <T>(opening: Promise<T>): Promise<T | null> => opening.catch(() => null);
 
 /** Chrome and Edge: the folder comes as a handle we can walk ourselves. */
 export const readHandle = (root: FileSystemDirectoryHandle) => readTwice(async (built) => {
   const { folder, addFile } = newFolder(root.name, built);
-  const walk = async (dir: FileSystemDirectoryHandle, prefix: string): Promise<boolean> => {
+  const walk = async (dir: FileSystemDirectoryHandle, prefix: string): Promise<void> => {
     for await (const entry of dir.values()) {
       const path = prefix + entry.name;
       if (entry.kind === "directory") {
-        if (folderRule(path, built) !== "never" && !(await walk(entry as FileSystemDirectoryHandle, `${path}/`))) return false;
-      } else if (worthOpening(path, folder) && !addFile(path, await (entry as FileSystemFileHandle).getFile())) return false;
+        if (folderRule(path, built) !== "never") await orNull(walk(entry as FileSystemDirectoryHandle, `${path}/`));
+      } else if (worthOpening(path, folder)) addFile(path, await orNull((entry as FileSystemFileHandle).getFile()));
     }
-    return true;
   };
   await walk(root, "");
   return folder;
@@ -69,19 +71,18 @@ export const readHandle = (root: FileSystemDirectoryHandle) => readTwice(async (
 /** A folder dropped on the page. This older API works in every browser. */
 export const readDropped = (root: FileSystemDirectoryEntry) => readTwice(async (built) => {
   const { folder, addFile } = newFolder(root.name, built);
-  const walk = async (dir: FileSystemDirectoryEntry, prefix: string): Promise<boolean> => {
+  const walk = async (dir: FileSystemDirectoryEntry, prefix: string): Promise<void> => {
     const reader = dir.createReader();
     // readEntries hands out about 100 at a time, and an empty list means it's done.
     for (;;) {
       const batch = await new Promise<FileSystemEntry[]>((resolve, reject) => reader.readEntries(resolve, reject));
-      if (!batch.length) return true;
+      if (!batch.length) return;
       for (const entry of batch) {
         const path = prefix + entry.name;
         if (entry.isDirectory) {
-          if (folderRule(path, built) !== "never" && !(await walk(entry as FileSystemDirectoryEntry, `${path}/`))) return false;
+          if (folderRule(path, built) !== "never") await orNull(walk(entry as FileSystemDirectoryEntry, `${path}/`));
         } else if (worthOpening(path, folder)) {
-          const file = await new Promise<File>((resolve, reject) => (entry as FileSystemFileEntry).file(resolve, reject));
-          if (!addFile(path, file)) return false;
+          addFile(path, await orNull(new Promise<File>((resolve, reject) => (entry as FileSystemFileEntry).file(resolve, reject))));
         }
       }
     }
@@ -94,7 +95,7 @@ export const readDropped = (root: FileSystemDirectoryEntry) => readTwice(async (
 export const readFileList = (list: FileList | File[]) => readTwice((built) => {
   const files = [...list];
   const { folder, addFile } = newFolder(files[0]?.webkitRelativePath.split("/")[0] || "folder", built);
-  for (const file of files) if (!addFile(file.webkitRelativePath.split("/").slice(1).join("/"), file)) break;
+  for (const file of files) addFile(file.webkitRelativePath.split("/").slice(1).join("/"), file);
   return folder;
 });
 

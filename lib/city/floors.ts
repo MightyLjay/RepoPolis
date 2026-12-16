@@ -148,13 +148,13 @@ export function openFolder(plan: CityPlan, index: number, most = 20, folder?: st
   return { kind: "folder", index, district: index, x: rect.x + rect.w / 2, z: rect.z + rect.d / 2, ...size, ...stack(floors, 0.5) };
 }
 
-/** null for files without functions, such as documents, settings and images. */
-export function openFile(plan: CityPlan, index: number, most = 20): OpenPlace | null {
+/** null for files without functions, such as documents, settings and images. The function at `line` always gets a floor. */
+export function openFile(plan: CityPlan, index: number, most = 20, line?: number): OpenPlace | null {
   const b = plan.buildings[index];
   const symbols = b.file.symbols;
   if (!symbols?.length) return null;
   // Too many to show: keep the longest ones, still in the order of the file.
-  const keep = symbols.length > most ? new Set([...symbols].sort((x, y) => y.lines - x.lines).slice(0, most - 1)) : new Set(symbols);
+  const keep = symbols.length > most ? new Set([...symbols].sort((x, y) => Number(y.line === line) - Number(x.line === line) || y.lines - x.lines).slice(0, most - 1)) : new Set(symbols);
   const shown = symbols.filter((s) => keep.has(s));
   const floors = shown.map((s): Unplaced => ({
     key: `${s.line}:${s.name}`,

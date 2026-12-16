@@ -53,6 +53,9 @@ export function rememberFolder(map: RepoMap, files: { path: string; file: File }
 
 export const openFolder = () => open;
 
+/** This app's own code. The start page shows it as a city. */
+export const OWN_REPO = "MightyLjay/RepoPolis";
+
 /** The page of a repo inside the app: "pallets/flask" → "/pallets/flask", with the branch if there is one. */
 export function cityPath(link: string): string {
   const { owner, name, ref } = parseGitHubUrl(link);

@@ -15,7 +15,7 @@ const picked = (project: Record<string, string>) =>
 async function mapPicked(project: Record<string, string>) {
   const folder = await readFileList(picked(project));
   const files = await Promise.all(folder.files.map(async ({ path, file }) => ({ path, content: await file.text(), bytes: file.size })));
-  return buildRepoMap({ repo: { source: "local", name: "site", ref: "" }, files, skipped: folder.skipped, truncated: false, leftOut: folder.leftOut }, nodeParser);
+  return buildRepoMap({ repo: { source: "local", name: "site", ref: "" }, files, skipped: folder.skipped, leftOut: folder.leftOut }, nodeParser);
 }
 
 const SITE = {

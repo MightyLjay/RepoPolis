@@ -40,8 +40,11 @@ export function tourRoute(plan: CityPlan, paths: string[]): Road[] {
   return stops.slice(1).map((to, i) => ({ from: roofOf(plan, stops[i]), to: roofOf(plan, to), type: "tour", estimated: false, count: 2 }));
 }
 
-/** Every road, most important destinations first, up to a limit the graphics card can handle. */
-export function allRoads(plan: CityPlan, edges: Edge[], limit = 2500): Road[] {
+/** With more than this many roads, the city disappears under them and slow graphics cards can't keep up. */
+export const MOST_ROADS = 2500;
+
+/** Every road, most important destinations first, up to a limit. */
+export function allRoads(plan: CityPlan, edges: Edge[], limit = MOST_ROADS): Road[] {
   const users = new Map<string, number>();
   for (const e of edges) users.set(e.to, (users.get(e.to) ?? 0) + 1);
   return [...edges]

@@ -10,7 +10,7 @@ export interface FetchedRepo extends RepoRef {
   commit?: string;
   files: SourceFile[];
   skipped: number;
-  truncated: boolean;
+  tooMany: number;
   leftOut: LeftOut[];
 }
 

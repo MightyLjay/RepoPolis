@@ -4,7 +4,57 @@ What we're doing, what's finished, and what to improve. Tick a box when the work
 
 ## Doing now
 
-Working through "To improve", from top to bottom.
+Trying to break RepoAtlas, and turning every weak spot into a strong one. The list is below.
+
+## Doing now: weak spots, biggest first
+
+Found by testing strange and hostile projects, and by a fresh look at every file.
+
+Reading code:
+
+- [x] One crafted file could stop the code reader for every visitor (20,000 times `a<` took 2 GB of memory and crashed it). It starts again by itself now, very nested files are only searched, and no file gets more than 5 seconds
+- [x] A file full of blank lines, or of quotes that never close, kept the text search busy for 26 seconds. Now everything tried takes under one
+- [x] Reading a big project kept other visitors waiting until it was done
+- [x] Go: `import "x/codec"` on one line got the wrong short name, so its uses weren't found
+- [x] Rust: the project's name was missed when a list came before it, or when the library has its own name
+- [x] Big projects lost whole folders while thousands of sample files for tests stayed. React now shows React itself
+
+The server:
+
+- [ ] Memory: mapping a normal TypeScript project took up to 3.5 GB, and a free server has about 2
+- [ ] One message with 40,000 slashes in the link froze the server for a second, and a longer one for minutes
+- [ ] The time limit for reading didn't count everything: a crafted project could take 94 seconds
+- [ ] A 1.7 MB download could unpack to 1.5 GB in memory
+- [ ] A crafted link could make the server ask GitHub for 5,000 downloads
+- [ ] A picked folder: passwords in common notations slipped past the filter for AI, and so did files like `prod.env`
+- [ ] A commit from someone's fork looks as if it belongs to the original project
+- [ ] Folders called `env`, `build` or `target` were left out, also when they hold real code
+- [ ] When the database is slow or down, visitors got an error instead of a city
+- [ ] Maps in the database weren't reused, and a map made in a hurry was kept for good
+- [ ] A file called `Foo.constructor` broke a whole folder
+- [ ] One visitor could use up the free limits of the AI and the database
+- [ ] `Feature` and `feature` are different branches, and a branch with a `#` opened the wrong one
+- [ ] Imports of `.d.ts` files had no road
+- [ ] C#: `using System.Threading.Tasks` could lead into the project's own folders
+
+The page:
+
+- [x] Without 3D (old phones, some work laptops), files, folders, answers and tours opened nowhere
+- [x] The Back button left the city instead of closing what was open, and a reload forgot the open place
+- [x] If the 3D view fails or stops later, the page broke or went blank without a word
+- [x] The signs on the start page look clickable and did nothing
+- [x] Asking a question with a file open, or from the list, showed no sign that it was working
+- [x] Low windows (a phone on its side, 200% zoom): the map key couldn't be closed and the panel had one line of text
+- [x] The keyboard lost its place after closing a panel or finishing a tour
+- [x] Search: the marked result could be out of sight or gone, a chosen function wasn't shown, and Enter cut off Japanese and Chinese typing
+- [x] A function past line 3,000 opened the top of the file
+- [x] A second tour link in the same tab did nothing
+- [ ] One unreadable file stopped a whole folder
+- [x] The keyboard's focus ring was hard to see by day
+- [x] Opening a file from another file's panel started at the bottom of the new one
+- [x] Python, TypeScript and React files had nearly the same blue, the key left out colours, and "Every road" didn't say when it shows only part
+- [ ] On a phone, long function names covered the building and lost their start
+- [x] Small: drawing went on behind the code window, a white flash in the dark theme, a tooltip below the window, the tour bar over the key
 
 ## Questions for you
 

@@ -1,12 +1,16 @@
-const treeSitterFiles = ["./node_modules/web-tree-sitter/*.wasm", "./node_modules/tree-sitter-wasms/out/*.wasm", "./node_modules/@repomix/tree-sitter-wasms/out/tree-sitter-swift.wasm"];
+const treeSitterFiles = [
+  "./node_modules/web-tree-sitter/tree-sitter.cjs",
+  "./node_modules/web-tree-sitter/tree-sitter.wasm",
+  "./node_modules/tree-sitter-wasms/out/*.wasm",
+  "./node_modules/@repomix/tree-sitter-wasms/out/tree-sitter-swift.wasm",
+];
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   devIndicators: false, // its button covers the map key
+  agentRules: false, // the dev server would add a file of its own to the project
 
-  // Keep the tree-sitter packages out of the bundle so they can find their .wasm files on disk.
-  serverExternalPackages: ["web-tree-sitter", "tree-sitter-wasms"],
-  // The .wasm files are opened by path, so Next.js can't tell they're needed. Without this
+  // Tree-sitter's files are opened by path, so Next.js can't tell they're needed. Without this
   // they'd be missing on Vercel, and the live site would quietly fall back to regex.
   outputFileTracingIncludes: {
     "/api/analyze": treeSitterFiles,

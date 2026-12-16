@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { districtSigns } from "../lib/city/signs.ts";
@@ -9,8 +10,10 @@ import { Mark } from "../components/explorer.tsx";
 import { useMedia } from "../components/use-media.ts";
 import { planCity } from "../lib/city/layout.ts";
 import { highways } from "../lib/city/roads.ts";
+import { SceneGuard } from "../components/city/scene-guard.tsx";
+import type { Pick } from "../lib/city/picking.ts";
 import { mapFolder, readDropped, readFileList, readHandle, type PickedFolder } from "../lib/folder.ts";
-import { cityPath, rememberFolder } from "../lib/source.ts";
+import { OWN_REPO, cityPath, rememberFolder } from "../lib/source.ts";
 import type { RepoMap } from "../lib/types.ts";
 
 const Scene = dynamic(() => import("../components/city/scene.tsx").then((m) => m.Scene), { ssr: false });
@@ -141,15 +144,17 @@ export default function Home() {
         </div>
         <p id="start-error" className="error" role="alert">{error}</p>
       </div>
-      <p className="start-caption">The city you&apos;re looking at is RepoAtlas&apos;s own code.</p>
     </main>
   );
 }
 
 const NOTHING = new Set<number>();
 
-/** The app's own code as a slowly turning city. Decoration: the page works the same without it. */
+/** The app's own code as a slowly turning city. Click a building or a sign to go in. The page works the same without it. */
 function DemoCity() {
+  const router = useRouter();
+  const [hovered, setHovered] = useState<number | null>(null);
+  const [failed, setFailed] = useState(false);
   const [map, setMap] = useState<RepoMap | null>(null);
   const small = useMedia("(max-width: 820px)");
   const reducedMotion = useMedia("(prefers-reduced-motion: reduce)");
@@ -162,8 +167,34 @@ function DemoCity() {
   const plan = useMemo(() => map && planCity(map), [map]);
   const roads = useMemo(() => (map && plan ? highways(plan, map.edges, 12) : []), [map, plan]);
   const signs = useMemo(() => (plan ? districtSigns(plan, {}) : []), [plan]);
-  if (!plan) return null;
+  if (!plan || failed) return null;
+  const enter = (kind: "file" | "folder", path: string) => router.push(`/${OWN_REPO}?${kind}=${encodeURIComponent(path).replaceAll("%2F", "/")}`);
+  const onPick = (pick: Pick) => {
+    if (pick?.kind === "building") enter("file", plan.buildings[pick.index].file.path);
+    if (pick?.kind === "district") enter("folder", plan.districts[pick.index].district.path);
+  };
   return (
-    <Scene plan={plan} night={night} lit={NOTHING} selected={null} hovered={null} roads={roads} roadsKey="demo" signs={signs} covered={small ? 0 : -520} coveredBelow={small ? window.innerHeight * 0.5 : 0} reducedMotion={reducedMotion} showcase camera={camera} />
+    <SceneGuard onFail={() => setFailed(true)}>
+      <Scene
+        plan={plan}
+        night={night}
+        lit={NOTHING}
+        selected={null}
+        hovered={hovered}
+        roads={roads}
+        roadsKey="demo"
+        signs={signs}
+        covered={small ? 0 : -520}
+        coveredBelow={small ? window.innerHeight * 0.5 : 0}
+        reducedMotion={reducedMotion}
+        showcase
+        camera={camera}
+        onHover={(pick) => setHovered(pick?.kind === "building" ? pick.index : null)}
+        onPick={onPick}
+        onSign={(sign) => enter("folder", sign.key.slice(2))}
+        onLost={setFailed}
+      />
+      <p className="start-caption">This city is RepoAtlas&apos;s own code. <Link href={`/${OWN_REPO}`}>Walk in</Link></p>
+    </SceneGuard>
   );
 }

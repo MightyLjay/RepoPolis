@@ -4,9 +4,9 @@
 // roads to draw and whether it's night, and passes that down to the scene.
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { floorSigns, folderEntries, levelsTo, openFile, openFolder, withOpen } from "../lib/city/floors.ts";
-import { planCity } from "../lib/city/layout.ts";
+import { planCity, type CityPlan } from "../lib/city/layout.ts";
 import type { Pick } from "../lib/city/picking.ts";
 import { allRoads, highways, roadsBetween, roadsOfBuilding, tourRoute } from "../lib/city/roads.ts";
 import type { SearchHit } from "../lib/search.ts";
@@ -15,6 +15,7 @@ import type { SharedTour } from "../lib/share.ts";
 import type { RepoMap } from "../lib/types.ts";
 import { count, fileSize, nameOfFile } from "../lib/words.ts";
 import type { CameraHandle } from "./city/camera.tsx";
+import { SceneGuard } from "./city/scene-guard.tsx";
 import { districtSigns, plainFolderName, shortPath, type Sign } from "../lib/city/signs.ts";
 import { CodeViewer } from "./code-viewer.tsx";
 import { Legend, type RoadLayer } from "./legend.tsx";
@@ -26,6 +27,7 @@ import { ExplanationView } from "./explanation.tsx";
 import { Permission } from "./permission.tsx";
 import { ShareTour, ShareWindow } from "./share.tsx";
 import { TourBar } from "./tour-bar.tsx";
+import { openInAddress, useAddress, type Open } from "./use-address.ts";
 import { useGuide } from "./use-guide.ts";
 import { useMedia } from "./use-media.ts";
 import { isUnread } from "../lib/files.ts";
@@ -33,8 +35,36 @@ import { isUnread } from "../lib/files.ts";
 // The 3D code is big and needs a browser, so load it apart from the rest of the page.
 const Scene = dynamic(() => import("./city/scene.tsx").then((m) => m.Scene), { ssr: false });
 
-/** `inside` is a subfolder of the district, when someone went further into a big folder. */
-type Place = { kind: "building" | "district"; index: number; byClick: boolean; inside?: string } | null;
+interface Place {
+  kind: "building" | "district";
+  index: number;
+  /** Clicked in the city, so the keyboard focus can stay there. */
+  byClick: boolean;
+  /** A subfolder of the district, when someone went further into a big folder. */
+  inside?: string;
+  /** The first line of the function someone searched for. */
+  line?: number;
+}
+
+function findFile(plan: CityPlan, path: string): Place | null {
+  const index = plan.byPath.get(path);
+  return index === undefined ? null : { kind: "building", index, byClick: false };
+}
+
+function findFolder(plan: CityPlan, path: string): Place | null {
+  const exact = plan.districts.find((d) => d.district.path === path);
+  // Not a district: then it's either inside one, or it holds several.
+  const index = exact?.index ?? plan.buildings.find((b) => b.file.path.startsWith(`${path}/`))?.district;
+  if (index === undefined) return null;
+  const deeper = !exact && !plan.districts[index].district.path.startsWith(`${path}/`);
+  return { kind: "district", index, byClick: false, inside: deeper ? path : undefined };
+}
+
+/** "file:src/app.py" or "folder:src" → that place, if it's on the map. */
+function findOpen(plan: CityPlan, open: Open): Place | null {
+  const path = open.slice(open.indexOf(":") + 1);
+  return open.startsWith("file:") ? findFile(plan, path) : open.startsWith("folder:") ? findFolder(plan, path) : null;
+}
 
 interface Props {
   map: RepoMap;
@@ -46,10 +76,14 @@ interface Props {
 export function Explorer({ map, source, shared = null }: Props) {
   const plan = useMemo(() => planCity(map), [map]);
   const small = useMedia("(max-width: 820px)");
+  // A phone on its side, or a page zoomed in to 200%: the panel goes beside the city, where there's more room.
+  const low = useMedia("(max-height: 500px) and (min-width: 560px)");
+  const sheet = small && !low;
+  const panelWidth = low ? Math.min(376, window.innerWidth * 0.5) : 376;
   const reducedMotion = useMedia("(prefers-reduced-motion: reduce)");
   const prefersDark = useMedia("(prefers-color-scheme: dark)");
 
-  const [place, setPlace] = useState<Place>(null);
+  const [place, setPlace] = useState<Place | null>(() => (source.kind === "github" ? findOpen(plan, openInAddress()) : null));
   const [hover, setHover] = useState<{ pick: NonNullable<Pick>; x: number; y: number } | null>(null);
   const [layer, setLayer] = useState<RoadLayer>("main");
   const [nightChoice, setNightChoice] = useState<boolean | null>(null);
@@ -63,6 +97,14 @@ export function Explorer({ map, source, shared = null }: Props) {
   const labels = useMemo(() => Object.fromEntries(Object.entries(guide.names?.districts ?? {}).map(([path, d]) => [path, d.name])), [guide.names]);
   const camera = useRef<CameraHandle>(null);
   const has3D = useHas3D();
+  // "failed": the 3D view never started. "lost": it stopped later, which happens when a phone needs the memory.
+  const [trouble, setTrouble] = useState<"failed" | "lost" | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const start3D = () => {
+    setTrouble(null);
+    setAttempt(attempt + 1);
+    setView("city");
+  };
 
   const night = nightChoice ?? prefersDark;
   useEffect(() => {
@@ -76,8 +118,8 @@ export function Explorer({ map, source, shared = null }: Props) {
   const inside = place?.kind === "district" ? place.inside : undefined;
   const opened = useMemo(() => {
     if (!place) return null;
-    return place.kind === "district" ? openFolder(plan, place.index, most, inside) : openFile(plan, place.index, most);
-  }, [plan, place?.kind, place?.index, inside, most]);
+    return place.kind === "district" ? openFolder(plan, place.index, most, inside) : openFile(plan, place.index, most, place.line);
+  }, [plan, place?.kind, place?.index, place?.line, inside, most]);
   const entries = useMemo(() => (place?.kind === "district" ? folderEntries(plan, place.index, most, inside) : []), [plan, place?.kind, place?.index, inside, most]);
   /** The folder one level up from where we are, or null at the top of the district. */
   const above = useMemo(() => {
@@ -90,7 +132,7 @@ export function Explorer({ map, source, shared = null }: Props) {
   // Coming back from a file or a subfolder, its floor lights up, so you can see where you were.
   const cameFrom = useRef<string | null>(null);
   useEffect(() => {
-    setFloor(opened?.floors.find((f) => f.key === cameFrom.current)?.key ?? null);
+    setFloor(opened?.floors.find((f) => f.key === cameFrom.current || f.key.startsWith(`${place?.line}:`))?.key ?? null);
     cameFrom.current = null;
     setAllFloors(false);
   }, [opened]);
@@ -134,24 +176,13 @@ export function Explorer({ map, source, shared = null }: Props) {
     requestAnimationFrame(() => camera.current && move(camera.current));
   }, []);
 
-  const goToFile = useCallback((path: string, byClick = false) => {
-    const index = plan.byPath.get(path);
-    if (index === undefined) return;
-    setView("city");
-    setPlace({ kind: "building", index, byClick });
-    fly((c) => c.visitBuilding(index));
-  }, [plan, fly]);
-
-  const goToFolder = useCallback((path: string, byClick = false) => {
-    const exact = plan.districts.find((d) => d.district.path === path);
-    // Not a district: then it's either inside one, or it holds several.
-    const index = exact?.index ?? plan.buildings.find((b) => b.file.path.startsWith(`${path}/`))?.district;
-    if (index === undefined) return;
-    const deeper = !exact && !plan.districts[index].district.path.startsWith(`${path}/`);
-    setView("city");
-    setPlace({ kind: "district", index, byClick, inside: deeper ? path : undefined });
-    fly((c) => c.visitDistrict(index));
-  }, [plan, fly]);
+  const visit = useCallback((found: Place | null, extra: Partial<Place> = {}) => {
+    if (!found) return;
+    setPlace({ ...found, ...extra });
+    fly((c) => (found.kind === "building" ? c.visitBuilding(found.index) : c.visitDistrict(found.index)));
+  }, [fly]);
+  const goToFile = useCallback((path: string, byClick = false) => visit(findFile(plan, path), { byClick }), [plan, visit]);
+  const goToFolder = useCallback((path: string, byClick = false) => visit(findFolder(plan, path), { byClick }), [plan, visit]);
 
   /** Opens the folder that has a floor for this file. */
   const goToFolderOf = useCallback((path: string) => {
@@ -180,10 +211,8 @@ export function Explorer({ map, source, shared = null }: Props) {
     setHover(null);
     if (!pick) return setPlace(null);
     if (pick.kind === "floor") return opened ? goToFloor(opened.floors[pick.index].key) : undefined;
-    const { kind, index } = pick;
-    setPlace({ kind, index, byClick: true });
-    fly((c) => (kind === "building" ? c.visitBuilding(index) : c.visitDistrict(index)));
-  }, [fly, opened, goToFloor]);
+    visit({ kind: pick.kind, index: pick.index, byClick: true });
+  }, [visit, opened, goToFloor]);
 
   const onHover = useCallback((pick: Pick, x: number, y: number) => {
     setHover(pick && { pick, x, y });
@@ -214,9 +243,13 @@ export function Explorer({ map, source, shared = null }: Props) {
     setStop(null);
     if (!answer) return;
     setPlace(null);
-    setView("city");
     fly((c) => c.showBuildings(answer.stops.map((s) => plan.byPath.get(s.path)).filter((i) => i !== undefined)));
   }, [answer, plan, fly]);
+
+  // A question can be asked with a file open. Close it, so the panel can say that the answer is coming.
+  useEffect(() => {
+    if (guide.asking !== null) setPlace(null);
+  }, [guide.asking]);
 
   const goToStop = useCallback((index: number) => {
     const building = answer && plan.byPath.get(answer.stops[index].path);
@@ -231,21 +264,56 @@ export function Explorer({ map, source, shared = null }: Props) {
   };
 
   // A shared link opens with its tour.
-  const [notice, setNotice] = useState(shared && !shared.answer ? shared.note : "");
+  const [notice, setNotice] = useState("");
   useEffect(() => {
     if (shared?.answer) guide.show(shared.answer, shared.note);
+    else if (shared) setNotice(shared.note);
   }, [shared]);
   const [sharing, setSharing] = useState(false);
 
   const onSearch = (hit: SearchHit) => {
     if (hit.kind === "folder") goToFolder(hit.path);
-    else goToFile(hit.path);
+    else visit(findFile(plan, hit.path), { line: hit.line });
   };
+
+  // Back, Forward, reload and copied links.
+  const touring = answer !== null && stop !== null;
+  const openNow: Open = place
+    ? place.kind === "building" ? `file:${plan.buildings[place.index].file.path}` : `folder:${inside ?? plan.districts[place.index].district.path}`
+    : touring ? "tour" : open ? "answer" : "";
+  const last = useRef({ answer, note: "", stop: 0 });
+  if (answer) last.current = { answer, note: guide.note, stop: stop ?? last.current.stop };
+  useAddress(openNow, (wanted) => {
+    if (wanted.includes(":")) return visit(findOpen(plan, wanted));
+    setPlace(null);
+    if (wanted !== "tour") setStop(null);
+    if (wanted === "") guide.close();
+    else if (last.current.answer && !answer) guide.show(last.current.answer, last.current.note);
+    else if (wanted === "tour") setStop(last.current.stop);
+  }, source.kind === "github");
+
+  // Closing a panel also removes the button that had the keyboard focus, and Tab would start again at
+  // the top of the page. So the focus goes back to what opened it, or else to the city.
+  const main = useRef<HTMLElement>(null);
+  const opener = useRef<Element | null>(null);
+  const layers = (open ? 1 : 0) + (touring ? 1 : 0) + (place ? 1 : 0);
+  const layersBefore = useRef(layers);
+  useLayoutEffect(() => {
+    if (layers && !layersBefore.current) opener.current = document.activeElement;
+  }, [layers]);
+  useEffect(() => {
+    const closed = layers < layersBefore.current;
+    layersBefore.current = layers;
+    if (!closed || document.activeElement !== document.body) return;
+    const heading = main.current?.querySelector<HTMLElement>(".panel h2");
+    const back = opener.current !== document.body && opener.current?.isConnected ? (opener.current as HTMLElement) : null;
+    (heading ?? back ?? main.current)?.focus({ preventScroll: true });
+  }, [layers]);
 
   // Escape closes what's open, one thing at a time.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || code || (e.target as HTMLElement).closest("input, dialog")) return;
+      if (e.key !== "Escape" || code || (e.target as HTMLElement).closest("input:not([type=radio]), dialog")) return;
       if (above) goUp();
       else if (place) setPlace(null);
       else if (stop !== null) setStop(null);
@@ -257,10 +325,9 @@ export function Explorer({ map, source, shared = null }: Props) {
 
   const title = map.repo.owner ? `${map.repo.owner}/${map.repo.name}` : map.repo.name;
   const hovered = hover?.pick.kind === "building" ? hover.pick.index : null;
-  const showList = view === "list" || has3D === false;
-  const touring = answer !== null && stop !== null;
+  const showList = view === "list" || has3D === false || trouble === "failed";
   // On a phone the caption bar replaces the panel during a tour, or there'd be no city left to see.
-  const answerPanel = !place && open && !(small && touring);
+  const answerPanel = !place && open && !(sheet && touring);
   const panelOpen = !!place || answerPanel;
 
   return (
@@ -277,98 +344,112 @@ export function Explorer({ map, source, shared = null }: Props) {
         <div className="top-actions">
           {source.kind === "github" && <button type="button" onClick={() => setSharing(true)}>Share</button>}
           <button type="button" onClick={() => setNightChoice(!night)}>{night ? "Day" : "Night"}</button>
-          <button type="button" onClick={() => setView(showList ? "city" : "list")} disabled={has3D === false}>{showList ? "City" : "List"}</button>
+          <button type="button" onClick={() => (showList ? start3D() : setView("list"))} disabled={has3D === false}>{showList ? "City" : "List"}</button>
         </div>
       </header>
 
-      {showList ? (
-        <main className="list-page">
-          {has3D === false && <p className="note">Your browser can&apos;t show 3D, so here is the same map as a list.</p>}
-          <ListView map={map} labels={labels} onGo={(path) => (plan.byPath.has(path) ? goToFile(path) : goToFolder(path))} />
-        </main>
-      ) : (
-        <main className="stage">
-          <Scene
-            plan={plan}
-            night={night}
-            lit={litSet}
-            selected={selected}
-            hovered={hovered}
-            open={opened}
-            hoveredFloor={floor}
-            roads={roads}
-            roadsKey={`${place ? `${place.kind}${place.index}` : ""}|${lit.join()}|${layer}`}
-            signs={signs}
-            covered={!small && panelOpen ? 404 : 0}
-            coveredBelow={small && panelOpen ? window.innerHeight * 0.48 : touring ? 190 : 0}
-            reducedMotion={reducedMotion}
-            camera={camera}
-            startAt={place ?? (litSet.size ? { kind: "buildings", indexes: [...litSet] } : null)}
-            onHover={onHover}
-            onPick={onPick}
-            onSign={onSign}
-            onSignHover={onSignHover}
+      <main ref={main} tabIndex={-1} className={trouble === "lost" && !showList ? "stage stopped" : "stage"}>
+        {showList ? (
+          <div className="list-page">
+            {has3D === false && <p className="note">Your browser can&apos;t show 3D, so here is the same map as a list.</p>}
+            {trouble === "failed" && <p className="note">The 3D view couldn&apos;t start, so here is the same map as a list. Press &quot;City&quot; to try again.</p>}
+            <ListView map={map} labels={labels} onGo={(path) => (plan.byPath.has(path) ? goToFile(path) : goToFolder(path))} />
+          </div>
+        ) : (
+          <>
+            <SceneGuard key={attempt} onFail={() => setTrouble("failed")}>
+              <Scene
+                plan={plan}
+                night={night}
+                lit={litSet}
+                selected={selected}
+                hovered={hovered}
+                open={opened}
+                hoveredFloor={floor}
+                roads={roads}
+                roadsKey={`${place ? `${place.kind}${place.index}` : ""}|${lit.join()}|${layer}`}
+                signs={signs}
+                covered={!sheet && panelOpen ? panelWidth + 28 : 0}
+                coveredBelow={sheet && panelOpen ? window.innerHeight * 0.48 : touring ? 190 : 0}
+                reducedMotion={reducedMotion}
+                paused={!!code || sharing || !!guide.permission}
+                camera={camera}
+                startAt={place ?? (litSet.size ? { kind: "buildings", indexes: [...litSet] } : null)}
+                onHover={onHover}
+                onPick={onPick}
+                onSign={onSign}
+                onSignHover={onSignHover}
+                onLost={(lost) => setTrouble(lost ? "lost" : null)}
+              />
+            </SceneGuard>
+            <Legend map={map} layer={layer} onLayer={setLayer} camera={camera} quiet={open} />
+            {!open && !place && (
+              <button type="button" className="primary first-tour" onClick={guide.firstTour}>
+                Take a first tour
+              </button>
+            )}
+            {hover && hover.pick.kind !== "floor" && <Tooltip plan={plan} hover={hover} />}
+            {trouble === "lost" && (
+              <div className="notice" role="alert">
+                <p>The 3D view stopped, most likely because the graphics card ran out of room.</p>
+                <button type="button" className="primary" onClick={() => start3D()}>Start it again</button>
+                <button type="button" onClick={() => setView("list")}>Show the list</button>
+              </div>
+            )}
+          </>
+        )}
+        {place?.kind === "building" && (
+          <FilePanel
+            map={map}
+            file={plan.buildings[place.index].file}
+            source={source}
+            focus={!place.byClick}
+            explanation={guide.ai && !isUnread(plan.buildings[place.index].file) ? <ExplanationView state={guide.explained[plan.buildings[place.index].file.path]} onExplain={() => guide.explain(plan.buildings[place.index].file.path)} /> : null}
+            onGo={goToFile}
+            onGoFolder={goToFolder}
+            onOpenFolder={() => goToFolderOf(plan.buildings[place.index].file.path)}
+            floor={floor}
+            onFloor={setFloor}
+            inBuilding={inBuilding}
+            allFloors={allFloors}
+            onShowCode={(from, to) => setCode({ path: plan.buildings[place.index].file.path, from, to })}
+            onClose={() => setPlace(null)}
           />
-          <Legend map={map} layer={layer} onLayer={setLayer} camera={camera} quiet={open} />
-          {!open && !place && (
-            <button type="button" className="primary first-tour" onClick={guide.firstTour}>
-              Take a first tour
-            </button>
-          )}
-          {hover && hover.pick.kind !== "floor" && <Tooltip plan={plan} hover={hover} />}
-          {place?.kind === "building" && (
-            <FilePanel
-              map={map}
-              file={plan.buildings[place.index].file}
-              source={source}
-              focus={!place.byClick}
-              explanation={guide.ai && !isUnread(plan.buildings[place.index].file) ? <ExplanationView state={guide.explained[plan.buildings[place.index].file.path]} onExplain={() => guide.explain(plan.buildings[place.index].file.path)} /> : null}
-              onGo={goToFile}
-              onGoFolder={goToFolder}
-              onOpenFolder={() => goToFolderOf(plan.buildings[place.index].file.path)}
-              floor={floor}
-              onFloor={setFloor}
-              inBuilding={inBuilding}
-              allFloors={allFloors}
-              onShowCode={(from, to) => setCode({ path: plan.buildings[place.index].file.path, from, to })}
-              onClose={() => setPlace(null)}
-            />
-          )}
-          {place?.kind === "district" && (
-            <FolderPanel
-              path={inside ?? plan.districts[place.index].district.path}
-              entries={entries}
-              label={inside ? "" : labels[plan.districts[place.index].district.path] ?? ""}
-              summary={inside ? "" : guide.names?.districts[plan.districts[place.index].district.path]?.about}
-              above={above}
-              onUp={goUp}
-              focus={!place.byClick}
-              floor={floor}
-              onFloor={setFloor}
-              inBuilding={inBuilding}
-              allFloors={allFloors}
-              onGo={goToFile}
-              onGoFolder={goToFolder}
-              onClose={() => setPlace(null)}
-            />
-          )}
-          {answerPanel && guide.asking !== null && <WaitingPanel question={guide.asking} onClose={guide.close} />}
-          {answerPanel && answer && (
-            <AnswerPanel
-              answer={answer}
-              note={guide.note}
-              night={night}
-              stop={stop}
-              onStop={goToStop}
-              onGo={goToFile}
-              onClose={guide.close}
-              onUseAi={guide.declined ? guide.askWithAi : undefined}
-              actions={source.kind === "github" && map.repo.commit ? <ShareTour map={map} answer={answer} /> : undefined}
-            />
-          )}
-          {touring && !place && <TourBar stops={answer.stops} current={stop} onStop={goToStop} onFinish={finishTour} onOpenFile={goToFile} />}
-        </main>
-      )}
+        )}
+        {place?.kind === "district" && (
+          <FolderPanel
+            path={inside ?? plan.districts[place.index].district.path}
+            entries={entries}
+            label={inside ? "" : labels[plan.districts[place.index].district.path] ?? ""}
+            summary={inside ? "" : guide.names?.districts[plan.districts[place.index].district.path]?.about}
+            above={above}
+            onUp={goUp}
+            focus={!place.byClick}
+            floor={floor}
+            onFloor={setFloor}
+            inBuilding={inBuilding}
+            allFloors={allFloors}
+            onGo={goToFile}
+            onGoFolder={goToFolder}
+            onClose={() => setPlace(null)}
+          />
+        )}
+        {answerPanel && guide.asking !== null && <WaitingPanel question={guide.asking} onClose={guide.close} />}
+        {answerPanel && answer && (
+          <AnswerPanel
+            answer={answer}
+            note={guide.note}
+            night={night}
+            stop={stop}
+            onStop={goToStop}
+            onGo={goToFile}
+            onClose={guide.close}
+            onUseAi={guide.declined ? guide.askWithAi : undefined}
+            actions={source.kind === "github" && map.repo.commit ? <ShareTour map={map} answer={answer} /> : undefined}
+          />
+        )}
+        {touring && !place && <TourBar stops={answer.stops} current={stop} onStop={goToStop} onFinish={finishTour} onOpenFile={goToFile} />}
+      </main>
       {notice && (
         <div className="notice" role="status">
           <p>{notice}</p>
@@ -384,7 +465,7 @@ export function Explorer({ map, source, shared = null }: Props) {
 
 function Tooltip({ plan, hover }: { plan: ReturnType<typeof planCity>; hover: { pick: NonNullable<Pick>; x: number; y: number } }) {
   const { pick, x, y } = hover;
-  const style = { transform: `translate(${Math.min(x + 14, window.innerWidth - 260)}px, ${y + 14}px)` };
+  const style = { transform: `translate(${Math.min(x + 14, window.innerWidth - 260)}px, ${Math.min(y + 14, window.innerHeight - 70)}px)` };
   if (pick.kind === "district") {
     const { district } = plan.districts[pick.index];
     return <div className="tooltip" style={style}><strong>{district.path === "(root)" ? "Top folder" : `${district.path}/`}</strong><span>{count(district.files, "file")}</span></div>;

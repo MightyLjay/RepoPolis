@@ -7,7 +7,7 @@ import type { SourceFile } from "./types.ts";
 interface LocalFolder {
   files: SourceFile[];
   skipped: number;
-  truncated: boolean;
+  tooMany: number;
   leftOut: LeftOut[];
 }
 

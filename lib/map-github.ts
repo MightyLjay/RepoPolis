@@ -6,9 +6,9 @@ import type { RepoMap } from "./types.ts";
 
 export async function mapGitHubRepo(ref: RepoRef): Promise<{ map: RepoMap; repo: FetchedRepo }> {
   const repo = await fetchGitHubRepo(ref);
-  const { owner, name, commit, files, skipped, truncated, leftOut } = repo;
+  const { owner, name, commit, files, skipped, tooMany, leftOut } = repo;
   const map = await buildRepoMap(
-    { repo: { source: "github", owner, name, ref: repo.ref, commit, url: `https://github.com/${owner}/${name}` }, files, skipped, truncated, leftOut },
+    { repo: { source: "github", owner, name, ref: repo.ref, commit, url: `https://github.com/${owner}/${name}` }, files, skipped, tooMany, leftOut },
     nodeParser,
   );
   return { map, repo };

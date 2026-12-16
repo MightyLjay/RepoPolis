@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Overpass, Overpass_Mono } from "next/font/google";
 import type { ReactNode } from "react";
+import { OWN_REPO } from "../lib/source.ts";
 import "./globals.css";
 
 // Overpass is drawn after the lettering on US road signs, which is what the labels in the city are.
@@ -14,7 +15,7 @@ export const metadata: Metadata = {
   // Other sites need the full address of our pictures. Vercel tells us what it is.
   metadataBase: new URL(process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000"),
   // The start page shows the city of this project itself.
-  openGraph: { siteName: "RepoAtlas", type: "website", images: [{ url: "/picture/MightyLjay/RepoPolis", width: 1200, height: 630, alt: "A codebase drawn as a city at night" }] },
+  openGraph: { siteName: "RepoAtlas", type: "website", images: [{ url: `/picture/${OWN_REPO}`, width: 1200, height: 630, alt: "A codebase drawn as a city at night" }] },
   twitter: { card: "summary_large_image" },
 };
 

@@ -37,14 +37,14 @@ export function unwrapCssUrl(text: string): string {
 }
 
 function cssUrls(css: string): string[] {
-  return [...css.matchAll(/url(\([^)]*\))/gi)].map((m) => unwrapCssUrl(m[1]));
+  return [...css.matchAll(/url(\([^)]{0,2000}\))/gi)].map((m) => unwrapCssUrl(m[1]));
 }
 
 /** HTML addresses by text search, for files that mix HTML with other code, like PHP and Vue. */
 export function tagUrls(content: string): UrlRef[] {
   const found: UrlRef[] = [];
-  for (const [, tag, attributes] of withoutComments(content).matchAll(/<([a-z][\w-]*)\s([^>]*)>/gi)) {
-    for (const [, name, double, single] of attributes.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+  for (const [, tag, attributes] of withoutComments(content).matchAll(/<([a-z][\w-]{0,50})\s([^>]{0,2000})>/gi)) {
+    for (const [, name, double, single] of attributes.matchAll(/(?<![\w:-])([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
       found.push(...attributeUrls(tag, name, double ?? single, true));
     }
   }
@@ -53,7 +53,7 @@ export function tagUrls(content: string): UrlRef[] {
 
 const PAGE = "html?|php";
 const MEDIA = MEDIA_EXTENSIONS.join("|");
-const FILE_NAME = `[^\\n]{1,300}?\\.(?:${PAGE}|${MEDIA})(?:[?#][^\\n]*?)?`;
+const FILE_NAME = `[^\\n]{1,300}?\\.(?:${PAGE}|${MEDIA})(?:[?#][^\\n]{0,300}?)?`;
 // One pattern per kind of quote, because the name can't contain the quote that ends it.
 const QUOTED_FILES = [["\"", "\""], ["'", "'"], ["`", "`"], ["\\(", "\\)"]].map(
   ([open, close]) => new RegExp(`${open}(${FILE_NAME.replaceAll("[^\\n]", `[^\\n${close}${open}]`)})${close}`, "gi"),
@@ -76,5 +76,13 @@ export function quotedUrls(content: string): UrlRef[] {
 
 /** Drops <!-- ... --> so images and links that were switched off don't become roads. */
 function withoutComments(content: string): string {
-  return content.replace(/<!--[\s\S]*?-->/g, "");
+  let out = "";
+  let at = 0;
+  for (;;) {
+    const open = content.indexOf("<!--", at);
+    const close = open === -1 ? -1 : content.indexOf("-->", open + 4);
+    if (close === -1) return out + content.slice(at); // a comment that never ends isn't one
+    out += content.slice(at, open);
+    at = close + 3;
+  }
 }
