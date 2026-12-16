@@ -1,23 +1,56 @@
 "use client";
 
 import { useFrame } from "@react-three/fiber";
-import { useRef, type RefObject } from "react";
+import { useRef, type MouseEvent, type RefObject } from "react";
 import { Vector3 } from "three";
 import type { Sign } from "../../lib/city/signs.ts";
 
+interface MoverProps {
+  signs: Sign[];
+  layer: RefObject<HTMLDivElement | null>;
+  hidden: RefObject<number>;
+  /** Pixels on the right and at the bottom that a panel covers. */
+  covered: number;
+  coveredBelow: number;
+}
+
 /** Moves the HTML signs along with the camera. Runs inside the canvas, the signs live outside it. */
-export function SignMover({ signs, layer, hidden }: { signs: Sign[]; layer: RefObject<HTMLDivElement | null>; hidden: RefObject<number> }) {
+export function SignMover({ signs, layer, hidden, covered, coveredBelow }: MoverProps) {
   const at = useRef(new Vector3());
-  const order = useRef<{ signs: Sign[]; sorted: number[] }>({ signs: [], sorted: [] });
+  const order = useRef<{ signs: Sign[]; sorted: number[]; widths: number[] }>({ signs: [], sorted: [], widths: [] });
 
   useFrame(({ camera, size }) => {
     const elements = layer.current?.children;
     if (!elements || elements.length !== signs.length) return;
-    if (order.current.signs !== signs) order.current = { signs, sorted: signs.map((_, i) => i).sort((a, b) => signs[b].priority - signs[a].priority) };
+    if (order.current.signs !== signs) order.current = { signs, sorted: signs.map((_, i) => i).sort((a, b) => signs[b].priority - signs[a].priority), widths: [] };
     const taken: { l: number; r: number; t: number; b: number }[] = [];
+    // Where the open building is on the screen. Signs of other places don't hang in front of its floors.
+    const front = { l: Infinity, r: -Infinity, t: Infinity, b: -Infinity };
+    const half = size.width < 600 ? 8.5 : 10; // half the height of a floor's tag
     for (const i of order.current.sorted) {
       const sign = signs[i];
       const element = elements[i] as HTMLElement;
+      if (sign.beside) {
+        // A floor's tag hangs at the corner that's furthest to the right on the screen.
+        let x = -Infinity, y = 0, behind = false;
+        for (const [sx, sz] of CORNERS) {
+          at.current.set(sign.x + (sx * sign.beside.w) / 2, sign.y, sign.z + (sz * sign.beside.d) / 2).project(camera);
+          if (at.current.z >= 1) behind = true;
+          if (at.current.x > x) { x = at.current.x; y = at.current.y; }
+          const left = ((at.current.x + 1) / 2) * size.width, top = ((1 - at.current.y) / 2) * size.height;
+          Object.assign(front, { l: Math.min(front.l, left), r: Math.max(front.r, left), t: Math.min(front.t, top), b: Math.max(front.b, top) });
+        }
+        const width = (order.current.widths[i] ||= element.offsetWidth); // measured once, because measuring is slow
+        // On a narrow screen it moves over the building rather than off the edge.
+        x = Math.min(((x + 1) / 2) * size.width + 10, size.width - Math.max(0, covered) - width - 6);
+        y = ((1 - y) / 2) * size.height;
+        const box = { l: x, r: x + width, t: y - half, b: y + half };
+        const show = !behind && x > -width && y > 14 && y < size.height - coveredBelow - 12 && hidden.current! < 0.5 && !taken.some((o) => box.l < o.r && box.r > o.l && box.t < o.b && box.b > o.t);
+        if (show) taken.push(box);
+        element.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translateY(-50%)`;
+        element.classList.toggle("gone", !show);
+        continue;
+      }
       at.current.set(sign.x, sign.y, sign.z).project(camera);
       const x = ((at.current.x + 1) / 2) * size.width;
       const y = ((1 - at.current.y) / 2) * size.height;
@@ -26,7 +59,7 @@ export function SignMover({ signs, layer, hidden }: { signs: Sign[]; layer: RefO
         // Estimated from the text, because measuring the real size of 50 signs every frame is slow.
         const half = Math.max(sign.text.length * 4.6, (sign.detail?.length ?? 0) * 3.4) + 14;
         const box = { l: x - half, r: x + half, t: y - (sign.detail ? 58 : 38), b: y };
-        show = !taken.some((o) => box.l < o.r && box.r > o.l && box.t < o.b && box.b > o.t);
+        show = ![...taken, front].some((o) => box.l < o.r && box.r > o.l && box.t < o.b && box.b > o.t);
         if (show) taken.push(box);
       }
       element.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
@@ -36,13 +69,30 @@ export function SignMover({ signs, layer, hidden }: { signs: Sign[]; layer: RefO
   return null;
 }
 
-export function SignLayer({ signs, layer, onPick }: { signs: Sign[]; layer: RefObject<HTMLDivElement | null>; onPick?: (sign: Sign) => void }) {
+const CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+
+interface LayerProps {
+  signs: Sign[];
+  layer: RefObject<HTMLDivElement | null>;
+  /** The sign that should stand out, because the mouse is on what it belongs to. */
+  active?: string | null;
+  onPick?: (sign: Sign) => void;
+  onHover?: (sign: Sign | null) => void;
+}
+
+export function SignLayer({ signs, layer, active, onPick, onHover }: LayerProps) {
+  // Dragging the city by a sign isn't a click on that sign.
+  const from = useRef({ x: 0, y: 0 });
+  const click = (e: MouseEvent, sign: Sign) => {
+    if (Math.hypot(e.clientX - from.current.x, e.clientY - from.current.y) < 8 || e.detail === 0) onPick?.(sign);
+  };
   return (
-    <div className="signs" ref={layer}>
+    <div className="signs" ref={layer} onPointerDown={(e) => { from.current = { x: e.clientX, y: e.clientY }; }}>
       {signs.map((sign) => (
-        <div key={sign.key} className={`sign sign-${sign.kind} gone`}>
+        <div key={sign.key} className={`sign sign-${sign.kind} gone`} data-on={sign.key === active || undefined}>
           {/* Signs are extra click targets. Keyboard users get the same places from the list and search. */}
-          <button type="button" tabIndex={-1} onClick={() => onPick?.(sign)}>
+          <button type="button" tabIndex={-1} onClick={(e) => click(e, sign)} onPointerEnter={() => onHover?.(sign)} onPointerLeave={() => onHover?.(null)}>
+            {sign.beside && <span className="swatch" style={{ background: sign.beside.color }} aria-hidden />}
             <span className="sign-text">{sign.text}</span>
             {sign.detail && <span className="sign-detail">{sign.detail}</span>}
           </button>

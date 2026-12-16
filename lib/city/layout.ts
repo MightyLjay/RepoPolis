@@ -50,6 +50,9 @@ export interface CityPlan {
   byPath: Map<string, number>;
 }
 
+/** How far the pavement sticks out above the street. Buildings stand on it. */
+export const PAVEMENT_TOP = 0.16;
+
 /** Space between buildings, and from a street's middle to the pavement. Bigger roads between top folders. */
 const ALLEY = 0.55;
 const STREET = 1;

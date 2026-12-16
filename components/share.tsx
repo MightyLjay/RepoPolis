@@ -46,7 +46,9 @@ export function ShareTour({ map, answer }: { map: RepoMap; answer: Answer }) {
 /** Sharing the whole city: a link, and a badge for the project's README. */
 export function ShareWindow({ map, onClose }: { map: RepoMap; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => dialog.current?.showModal(), []);
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
   const origin = window.location.origin;
   const { owner, name, commit } = map.repo;
   const badge = badgeMarkdown(origin, map.repo);

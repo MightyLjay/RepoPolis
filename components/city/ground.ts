@@ -2,9 +2,9 @@
 import { Color, ConeGeometry, CylinderGeometry, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, Object3D, PlaneGeometry, ShaderMaterial, UniformsLib, UniformsUtils, Vector3, type BufferGeometry, type IUniform, type Material } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { colorOf } from "../../lib/city/colors.ts";
-import type { CityPlan } from "../../lib/city/layout.ts";
+import { PAVEMENT_TOP, type CityPlan } from "../../lib/city/layout.ts";
 import { ISLAND_CORNER, SHORE, plantTrees, type Tree } from "../../lib/city/scenery.ts";
-import { PAVEMENT_TOP, type SharedUniforms } from "./buildings.ts";
+import type { SharedUniforms } from "./buildings.ts";
 import { instanced, roundedBlock } from "./geometry.ts";
 import { THEME, mix } from "./theme.ts";
 

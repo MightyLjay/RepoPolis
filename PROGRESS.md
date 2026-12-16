@@ -4,7 +4,7 @@ What we're doing, what's finished, and what to improve. Tick a box when the work
 
 ## Doing now
 
-Nothing. All four phases are built. What's left needs your answers below, or is under "To improve".
+Nothing. All four phases are built, and buildings now open into floors. What's left needs your answers below, or is under "To improve".
 
 ## Questions for you
 
@@ -18,6 +18,20 @@ Saved up while you were away. Nothing waits on them, but some features only come
 6. **Look:** green highway signs, the island, the Overpass typeface. Do you like the direction?
 7. **Next.js 16:** it fixes 2 security warnings, but it's a big update. Shall we do it?
 8. **Dev log:** what did you change or rewrite yourself? I never guess that part. Is "Built (with AI help)" fine in a public file?
+
+## Finished: buildings you can look into
+
+- [x] Click a folder's sign: its buildings make way for one open building, and every floor is a file. The most used files are at the top
+- [x] Click a file: its building opens too, and every floor is a function. Click a floor to see its code
+- [x] The name of each floor hangs beside it. Pointing at a floor, its name or its line in the panel marks all three
+- [x] 20 floors at most (9 on a phone). The floor below them says how many more there are, and clicking it lists them all
+- [x] Up close, every building has doors, window frames, sills, shutters or awnings, roof tiles, and rooms with people behind the glass
+- [x] Scrolling goes to what's under the mouse and stops in front of it. Before, it could take you under the street
+- [x] Scrolling, dragging and pinching also work when you start on a sign
+- [x] A file used by many others no longer disappears behind its own roads: they're thinner, and see-through in front of the open building
+- [x] Fix: in the newest Chrome, closing the code window broke the page
+- [x] Checked by a script in Chrome: opening and closing folders and files, on a big and a phone-sized screen
+- [x] Speed: 1.6 ms per frame for flask, 2.8 close up and 1.9 with a folder open. React takes 3.7, and 4.8 with a folder open
 
 ## Finished: testing the production build
 
@@ -111,7 +125,8 @@ Walked through by a script in Chrome, the way a visitor would use it. The last t
 
 ## To improve
 
-- [ ] A file that very many others use disappears behind its own roads up close (seen on `index.ts` in sindresorhus/ky, used by 60 files). Thinner or fewer roads would help
+- [ ] Go through the floors with the keyboard. The list in the panel already works with it, the 3D floors don't
+- [ ] A folder with thousands of files shows only its 19 most used ones as floors. Opening a subfolder from there would help
 - [ ] Find out why one run of the folder test got stuck (see "testing the production build")
 - [ ] Try it on Vercel, with the real Gemini and the real Supabase (questions 1 to 3)
 - [ ] Test the real folder window and dragging a folder in, in Chrome and Firefox (tested so far: everything after the window, with a folder made by a script)

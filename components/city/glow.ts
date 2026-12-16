@@ -2,7 +2,8 @@
 // question, and the shadow where a building meets the pavement. All three are the same thing, a
 // rectangle that fades out at its edges, so they share one small shader.
 import { AdditiveBlending, Color, InstancedBufferAttribute, InstancedMesh, Matrix4, NormalBlending, PlaneGeometry, ShaderMaterial } from "three";
-import { PAVEMENT_TOP, type SharedUniforms } from "./buildings.ts";
+import { PAVEMENT_TOP } from "../../lib/city/layout.ts";
+import type { SharedUniforms } from "./buildings.ts";
 
 export interface Patch {
   x: number;

@@ -10,9 +10,11 @@ export interface Sign {
   text: string;
   /** Smaller second line, such as the real folder name. */
   detail?: string;
-  kind: "district" | "building" | "stop";
+  kind: "district" | "building" | "stop" | "floor";
   /** Signs with a higher number win when two overlap. */
   priority: number;
+  /** For a floor: the size of its building. The tag hangs beside it instead of floating above. */
+  beside?: { w: number; d: number; color: string };
 }
 
 export function districtSigns(plan: CityPlan, labels: Record<string, string>): Sign[] {

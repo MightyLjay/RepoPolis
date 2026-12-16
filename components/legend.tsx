@@ -42,6 +42,7 @@ export function Legend({ map, layer, onLayer, camera, quiet }: Props) {
               <div><dt>Building</dt> <dd>one file. Taller means more lines, wider means more files use it.</dd></div>
               <div><dt>Rows of windows</dt> <dd>the functions inside it.</dd></div>
               <div><dt>Roof colour</dt> <dd>its language.</dd></div>
+              <div><dt>Green sign</dt> <dd>a folder. Click it to see its files as floors.</dd></div>
             </dl>
             <ul className="legend-languages">
               {colorKey(Object.keys(map.stats.languages)).map(({ color, name }) => (

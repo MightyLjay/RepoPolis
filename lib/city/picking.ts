@@ -1,13 +1,14 @@
 // Finds the building or district under the pointer. Testing 5,000 plain boxes takes a fraction of a
 // millisecond, while asking three.js to test every triangle would be felt on each mouse move.
-import type { Building, CityPlan } from "./layout.ts";
+import type { OpenPlace } from "./floors.ts";
+import { PAVEMENT_TOP, type Building, type CityPlan } from "./layout.ts";
 
 export interface Ray {
   origin: { x: number; y: number; z: number };
   direction: { x: number; y: number; z: number };
 }
 
-/** How tall a building is right now. Buildings sink while they're not part of an answer. */
+/** How tall a building is right now. Buildings sink while they're not part of an answer, or to make way for an open one. */
 export type HeightNow = (building: Building) => number;
 const fullHeight: HeightNow = (b) => b.h;
 
@@ -45,21 +46,43 @@ export function blockedBy(plan: CityPlan, from: Ray["origin"], to: Ray["origin"]
   return blocked;
 }
 
+/** How far it is to the first wall, roof or street along a line of sight. Infinity for the sky. */
+export function distanceToCity(plan: CityPlan, ray: Ray, height = fullHeight): number {
+  const down = ray.direction.y;
+  let nearest = down < -1e-6 ? (PAVEMENT_TOP - ray.origin.y) / down : Infinity;
+  for (const b of plan.buildings) {
+    const now = height(b);
+    if (now > 0) nearest = Math.min(nearest, hitBox(ray, b.x, b.z, b.w, b.d, now + PAVEMENT_TOP));
+  }
+  return nearest < 0 ? Infinity : nearest;
+}
+
 /** True when a point is inside a building or just above its roof. */
 export function insideBuilding(plan: CityPlan, at: Ray["origin"], height = fullHeight, margin = 1): boolean {
   return plan.buildings.some((b) => Math.abs(at.x - b.x) < b.w / 2 + margin && Math.abs(at.z - b.z) < b.d / 2 + margin && at.y < height(b) + margin);
 }
 
-export type Pick = { kind: "building" | "district"; index: number } | null;
+/** A "floor" is one of the floors of the open building. */
+export type Pick = { kind: "building" | "district" | "floor"; index: number } | null;
 
 /** `far` is true when the city shows only district blocks, so buildings can't be picked. */
-export function pick(plan: CityPlan, ray: Ray, far: boolean, height = fullHeight): Pick {
+export function pick(plan: CityPlan, ray: Ray, far: boolean, height = fullHeight, open: OpenPlace | null = null): Pick {
   let best: Pick = null;
   let distance = Infinity;
   if (!far) {
     for (const b of plan.buildings) {
-      const at = hitBox(ray, b.x, b.z, b.w + 0.2, b.d + 0.2, height(b) + 0.2);
+      const now = height(b);
+      if (now <= 0) continue; // it made way for the open building
+      const at = hitBox(ray, b.x, b.z, b.w + 0.2, b.d + 0.2, now + 0.2);
       if (at < distance) { distance = at; best = { kind: "building", index: b.index }; }
+    }
+    const at = open ? hitBox(ray, open.x, open.z, open.w, open.d, open.h + PAVEMENT_TOP) : Infinity;
+    if (open && at < distance) {
+      distance = at;
+      const y = ray.origin.y + ray.direction.y * at - PAVEMENT_TOP;
+      // The roof belongs to the top floor, which comes first. The closed base is the place itself.
+      const floor = open.floors.findIndex((f) => y >= f.y);
+      best = floor === -1 ? { kind: open.kind === "file" ? "building" : "district", index: open.index } : { kind: "floor", index: floor };
     }
   }
   for (const { rect, index, mass } of plan.districts) {

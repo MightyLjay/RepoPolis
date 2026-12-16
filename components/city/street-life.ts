@@ -2,14 +2,17 @@
 // under every building. Nothing here means anything, so it stays quiet and small.
 import { BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshLambertMaterial, Object3D } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import type { CityPlan } from "../../lib/city/layout.ts";
+import type { Aside } from "../../lib/city/floors.ts";
+import { PAVEMENT_TOP, type CityPlan } from "../../lib/city/layout.ts";
 import { SHORE, placeLamps, randomFrom } from "../../lib/city/scenery.ts";
-import { PAVEMENT_TOP, type SharedUniforms } from "./buildings.ts";
+import type { SharedUniforms } from "./buildings.ts";
 import { createPatches } from "./glow.ts";
 import { LAMP } from "./theme.ts";
 
 export interface StreetLife {
   group: Object3D;
+  /** Takes away the shadow under buildings that made way for an open one. */
+  makeWay: (aside: Aside) => void;
   dispose: () => void;
 }
 
@@ -57,7 +60,15 @@ export function createStreetLife(plan: CityPlan, uniforms: SharedUniforms): Stre
   group.add(boats.mesh);
   trash.push(boats);
 
-  return { group, dispose: () => trash.forEach((t) => t.dispose()) };
+  const makeWay = (aside: Aside) => {
+    plan.buildings.forEach((b, i) => {
+      const size = aside.get(b.index) === 2 ? 0 : 1;
+      shadows.mesh.setMatrixAt(i, matrix.makeScale(size, size, size).setPosition(b.x, PAVEMENT_TOP + 0.012, b.z));
+    });
+    shadows.mesh.instanceMatrix.needsUpdate = true;
+  };
+
+  return { group, makeWay, dispose: () => trash.forEach((t) => t.dispose()) };
 }
 
 /** Warm light on the ground around the buildings that answer a question. */

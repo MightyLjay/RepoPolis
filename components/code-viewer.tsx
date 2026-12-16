@@ -39,7 +39,10 @@ export function CodeViewer({ source, path, from, to, onClose }: Props) {
     };
   }, [source, path]);
 
-  useEffect(() => marked.current?.scrollIntoView({ block: "center" }), [lines]);
+  // The braces matter: newer browsers return a promise here, and React would take it for a clean-up function.
+  useEffect(() => {
+    marked.current?.scrollIntoView({ block: "center" });
+  }, [lines]);
 
   const hidden = lines ? Math.max(0, lines.length - MAX_LINES) : 0;
   return (

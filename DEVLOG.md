@@ -51,3 +51,21 @@ One entry per session: what was built, what I decided, and what I changed or rew
 - Never tried with the real Gemini, the real Supabase, or on Vercel. The tests used pretend versions.
 - Never tried in Firefox, Safari or on a real phone.
 - One run of the folder test got stuck. Five runs after it passed, and the cause isn't known.
+
+## 2026-12-16, after that: buildings you can look into
+
+**Built (with AI help)**
+- A folder opens into one building with a file on every floor, and a file opens into its functions.
+- Detail that appears when you come closer: doors, window frames, shutters, awnings, roof tiles, and rooms behind the windows. The rooms aren't real 3D. The graphics card works out what you'd see through each window, so 5,000 buildings cost no extra memory.
+- A new way of zooming that heads for what's under the mouse and stops in front of it.
+- Found while testing: in the newest Chrome, closing the code window broke the page. Scrolling returns a promise there, and React took it for a clean-up function.
+
+**Decided by me**
+- Buildings should be detailed when you zoom in on them or click them.
+- Clicking a folder's building, such as "App pages", should show its files as floors.
+
+**Changed or rewrote myself**
+- _To fill in._
+
+**Known problems**
+- The same as in the entry above: no real Gemini, Supabase or Vercel yet, and no Firefox, Safari or real phone.

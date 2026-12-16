@@ -12,12 +12,16 @@ export interface RoadMesh {
   setNight: (night: number) => void;
   /** 0 = hidden, 1 = complete. Roads grow from the file that uses something to the one it uses. */
   reveal: (amount: number) => void;
+  /** Fades the parts that are closer to the camera than this, so they don't hide the open building. 0 = fade nothing. */
+  clearUpTo: (distance: number) => void;
   dispose: () => void;
 }
 
-export function createRoads(roads: Road[], uniforms: SharedUniforms, strength = 1): RoadMesh {
+export function createRoads(roads: Road[], uniforms: SharedUniforms): RoadMesh {
   const steps = roads.length > 600 ? 14 : 26;
-  const thickness = 0.055 * Math.min(2.6, Math.max(1, uniforms.uRadius.value / 38)) * strength;
+  // Sixty roads to one building would bury it, so the more there are, the thinner they get.
+  const crowd = roads.length > 600 ? 1 : Math.max(0.45, Math.min(1, Math.sqrt(16 / Math.max(1, roads.length))));
+  const thickness = 0.055 * Math.min(2.6, Math.max(1, uniforms.uRadius.value / 38)) * crowd;
   const count = roads.length * (steps + 1) * SIDES;
   const position = new Float32Array(count * 3), info = new Float32Array(count * 4);
   const index: number[] = [];
@@ -64,23 +68,26 @@ export function createRoads(roads: Road[], uniforms: SharedUniforms, strength = 
       ...UniformsUtils.clone(UniformsLib.fog),
       uTime: uniforms.uTime,
       uReveal: { value: 0 },
+      uClear: { value: 0 },
       uNight: uniforms.uNight,
       uColors: { value: TYPES.map(() => new Color()) },
       uOpacity: { value: roads.length > 600 ? 0.5 : 0.92 },
     },
     vertexShader: /* glsl */ `
       #include <fog_pars_vertex>
-      attribute vec4 aInfo; varying vec4 vInfo;
+      attribute vec4 aInfo; varying vec4 vInfo; varying float vAway;
       void main() {
         vInfo = aInfo;
         vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        vAway = -mvPosition.z;
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
     fragmentShader: /* glsl */ `
       #include <common>
       #include <fog_pars_fragment>
-      uniform float uTime; uniform float uReveal; uniform float uNight; uniform float uOpacity; uniform vec3 uColors[4];
+      uniform float uTime; uniform float uReveal; uniform float uNight; uniform float uOpacity; uniform float uClear; uniform vec3 uColors[4];
+      varying float vAway;
       varying vec4 vInfo; // how far along (0 to 1), distance, type, estimated
       void main() {
         if (vInfo.x > uReveal) discard;
@@ -90,7 +97,8 @@ export function createRoads(roads: Road[], uniforms: SharedUniforms, strength = 
         // Light travels towards the file being used.
         float pulse = pow(1.0 - abs(fract(vInfo.y * 0.07 - uTime * 0.32) * 2.0 - 1.0), 14.0);
         color = mix(color, vec3(1.0, 0.82, 0.42), pulse * 0.9) * (1.0 + uNight * pulse);
-        gl_FragColor = vec4(color, uOpacity);
+        float clear = uClear > 0.0 ? mix(0.07, 1.0, smoothstep(uClear * 0.8, uClear, vAway)) : 1.0;
+        gl_FragColor = vec4(color, uOpacity * clear);
         #include <colorspace_fragment>
         #include <fog_fragment>
       }`,
@@ -100,6 +108,7 @@ export function createRoads(roads: Road[], uniforms: SharedUniforms, strength = 
   return {
     mesh,
     setNight: (night) => TYPES.forEach((type, i) => mix(ROAD_COLORS[type], night, material.uniforms.uColors.value[i])),
+    clearUpTo: (distance) => { material.uniforms.uClear.value = distance; },
     reveal: (amount) => { material.uniforms.uReveal.value = amount * 1.001; },
     dispose: () => { geometry.dispose(); material.dispose(); },
   };

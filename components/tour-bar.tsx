@@ -18,7 +18,9 @@ export function TourBar({ stops, current, onStop, onFinish, onOpenFile }: Props)
   const last = current === stops.length - 1;
   const next = useRef<HTMLButtonElement>(null);
   // Enter walks on from the first stop, without reaching for the mouse.
-  useEffect(() => next.current?.focus({ preventScroll: true }), []);
+  useEffect(() => {
+    next.current?.focus({ preventScroll: true });
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

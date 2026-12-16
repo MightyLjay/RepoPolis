@@ -4,13 +4,15 @@
 // road is decided by the page around it.
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, type Ref } from "react";
-import { BackSide, Color, DirectionalLight, Fog, HemisphereLight, Mesh, Raycaster, ShaderMaterial, Vector2, type PerspectiveCamera } from "three";
+import { BackSide, Color, DirectionalLight, Fog, HemisphereLight, Mesh, Raycaster, ShaderMaterial, Vector2, Vector3, type PerspectiveCamera } from "three";
+import { makeWay, withOpen, type Aside, type OpenPlace } from "../../lib/city/floors.ts";
 import { sunkHeight, type CityPlan } from "../../lib/city/layout.ts";
 import { pick, type HeightNow, type Pick } from "../../lib/city/picking.ts";
 import type { Road } from "../../lib/city/roads.ts";
 import { createBuildings, createUniforms, type SharedUniforms } from "./buildings.ts";
 import { CameraRig, FIELD_OF_VIEW, type CameraHandle, type StartAt } from "./camera.tsx";
 import { createGround } from "./ground.ts";
+import { createOpenBuilding } from "./open-building.ts";
 import { createRoads } from "./road-mesh.ts";
 import type { Sign } from "../../lib/city/signs.ts";
 import { SignLayer, SignMover } from "./signs.tsx";
@@ -25,6 +27,10 @@ export interface SceneProps {
   lit: Set<number>;
   selected: number | null;
   hovered: number | null;
+  /** The folder or file that's opened up into floors. */
+  open?: OpenPlace | null;
+  /** The key of the floor the mouse is on, here or in the panel. */
+  hoveredFloor?: string | null;
   roads: Road[];
   /** Changes whenever the roads should grow again, for example for another building. */
   roadsKey: string;
@@ -38,13 +44,21 @@ export interface SceneProps {
   onHover?: (pick: Pick, x: number, y: number) => void;
   onPick?: (pick: Pick) => void;
   onSign?: (sign: Sign) => void;
+  onSignHover?: (sign: Sign | null) => void;
 }
+
+const NOBODY: Aside = new Map();
 
 export function Scene(props: SceneProps) {
   const layer = useRef<HTMLDivElement>(null);
   const far = useRef(0);
   const home = useRef(props.plan.radius * 3);
   const hidden = useRef(0);
+  const { plan, lit, selected } = props;
+  const open = props.open ?? null;
+  const aside = useMemo(() => (open ? makeWay(plan, open) : NOBODY), [plan, open]);
+  const view = useMemo(() => withOpen(plan, open), [plan, open]);
+  const height = heightNow(plan, lit, selected, aside);
   return (
     <div className="scene">
       <Canvas
@@ -55,16 +69,24 @@ export function Scene(props: SceneProps) {
         role="img"
         aria-label={`A 3D city with ${props.plan.buildings.length} buildings in ${props.plan.districts.length} districts. The list view has the same information as text.`}
       >
-        <City {...props} far={far} home={home} />
-        <CameraRig plan={props.plan} handle={props.camera} covered={props.covered} coveredBelow={props.coveredBelow} reducedMotion={props.reducedMotion} showcase={!!props.showcase} home={home} startAt={props.startAt} height={heightNow(props.lit, props.selected)} />
-        <SignMover signs={props.signs} layer={layer} hidden={hidden} />
+        <City {...props} open={open} aside={aside} height={height} far={far} home={home} />
+        <CameraRig plan={plan} view={view} open={open} handle={props.camera} covered={props.covered} coveredBelow={props.coveredBelow} reducedMotion={props.reducedMotion} showcase={!!props.showcase} home={home} startAt={props.startAt} height={height} />
+        <SignMover signs={props.signs} layer={layer} hidden={hidden} covered={props.covered} coveredBelow={props.coveredBelow} />
       </Canvas>
-      <SignLayer signs={props.signs} layer={layer} onPick={props.onSign} />
+      <SignLayer signs={props.signs} layer={layer} active={props.hoveredFloor ? `f:${props.hoveredFloor}` : null} onPick={props.onSign} onHover={props.onSignHover} />
     </div>
   );
 }
 
-function City({ plan, night, lit, selected, hovered, roads, roadsKey, reducedMotion, showcase, onHover, onPick, far, home }: SceneProps & { far: { current: number }; home: { current: number } }) {
+interface CityProps extends SceneProps {
+  open: OpenPlace | null;
+  aside: Aside;
+  height: HeightNow;
+  far: { current: number };
+  home: { current: number };
+}
+
+function City({ plan, night, lit, selected, hovered, open, aside, height, hoveredFloor, roads, roadsKey, reducedMotion, showcase, onHover, onPick, far, home }: CityProps) {
   const { gl, scene, camera } = useThree();
   const uniforms = useMemo(() => createUniforms(plan.radius), [plan]);
   const buildings = useMemo(() => createBuildings(plan, uniforms), [plan, uniforms]);
@@ -76,8 +98,10 @@ function City({ plan, night, lit, selected, hovered, roads, roadsKey, reducedMot
   if (lit.size) lastLit.current = lit;
   const glow = useMemo(() => createAnswerGlow(plan, lastLit.current, uniforms), [plan, lastLit.current, uniforms]);
   const network = useMemo(() => createRoads(roads, uniforms), [roadsKey, uniforms]);
+  const opened = useMemo(() => open && createOpenBuilding(open, uniforms), [open, uniforms]);
   const revealed = useRef(0);
   const nightNow = useRef(-1);
+  const tools = useMemo(() => ({ roof: new Vector3() }), []);
   const sun = useRef<DirectionalLight>(null);
   const sky = useRef<HemisphereLight>(null);
   const dome = useRef<Mesh>(null);
@@ -87,6 +111,11 @@ function City({ plan, night, lit, selected, hovered, roads, roadsKey, reducedMot
   useEffect(() => () => traffic.dispose(), [traffic]);
   useEffect(() => () => life.dispose(), [life]);
   useEffect(() => () => glow.dispose(), [glow]);
+  useEffect(() => () => opened?.dispose(), [opened]);
+  useEffect(() => {
+    const floor = open?.floors.findIndex((f) => f.key === hoveredFloor) ?? -1;
+    opened?.setHover(floor === -1 ? null : floor);
+  }, [open, opened, hoveredFloor]);
   useEffect(() => {
     revealed.current = reducedMotion ? 1 : 0;
     nightNow.current = Math.min(nightNow.current, 0.999) - 0.0001; // repaint the new roads for the time of day
@@ -102,10 +131,11 @@ function City({ plan, night, lit, selected, hovered, roads, roadsKey, reducedMot
     for (const b of plan.buildings) {
       const strong = b.index === selected || lit.has(b.index);
       const near = b.index === hovered;
+      const sinks = aside.get(b.index);
       // Around one chosen building the rest steps back a little. Around an answer, a lot.
-      buildings.setLight(b.index, strong ? 1 : near ? 0.45 : lit.size ? -1 : selected !== null ? -0.35 : 0);
+      buildings.setLight(b.index, sinks === 2 ? -2 : strong ? 1 : sinks ? -1 : near ? 0.45 : lit.size ? -1 : selected !== null || open ? -0.35 : 0);
     }
-  }, [plan, buildings, lit, selected, hovered]);
+  }, [plan, buildings, lit, selected, hovered, open, aside]);
 
   useEffect(() => {
     // Lets a test time how long one frame takes. Left out of the real site.
@@ -121,12 +151,15 @@ function City({ plan, night, lit, selected, hovered, roads, roadsKey, reducedMot
   const sinking = useRef(0);
   useEffect(() => {
     // Shadows follow while buildings sink, and once more while they come back up.
-    const timer = setTimeout(() => { sinking.current = lit.size; }, 1500);
-    if (lit.size) sinking.current = lit.size;
+    const moved = lit.size + aside.size;
+    const timer = setTimeout(() => { sinking.current = moved; }, 1500);
+    if (moved) sinking.current = moved;
     return () => clearTimeout(timer);
-  }, [lit]);
+  }, [lit, aside]);
 
-  usePointer(plan, far, heightNow(lit, selected), onHover, onPick);
+  useEffect(() => life.makeWay(aside), [life, aside]);
+
+  usePointer(plan, far, height, open, onHover, onPick);
 
   const skyMaterial = useMemo(() => createSky(), []);
   useEffect(() => () => skyMaterial.dispose(), [skyMaterial]);
@@ -143,6 +176,8 @@ function City({ plan, night, lit, selected, hovered, roads, roadsKey, reducedMot
     uniforms.uFocus.value = reducedMotion ? focus : uniforms.uFocus.value + (focus - uniforms.uFocus.value) * (1 - Math.exp(-seconds * 3.2));
     if (revealed.current < 1) revealed.current = Math.min(1, revealed.current + seconds / 0.9);
     network.reveal(revealed.current);
+    if (open) tools.roof.set(open.x, open.h, open.z).applyMatrix4(camera.matrixWorldInverse);
+    network.clearUpTo(open ? Math.max(0, -tools.roof.z - Math.max(open.w, open.d) * 0.35) : 0);
 
     // Zoomed far out, the buildings sink and each district becomes one simple block.
     const distance = camera.position.length();
@@ -177,6 +212,7 @@ function City({ plan, night, lit, selected, hovered, roads, roadsKey, reducedMot
       sky.current!.intensity = 1.75 - 0.35 * now;
     }
     if (buildings.update(seconds) && lit.size + sinking.current > 0) gl.shadowMap.needsUpdate = true;
+    if (opened?.update(seconds, reducedMotion)) gl.shadowMap.needsUpdate = true;
     dome.current?.position.copy(camera.position);
   });
 
@@ -200,6 +236,7 @@ function City({ plan, night, lit, selected, hovered, roads, roadsKey, reducedMot
       </directionalLight>
       <primitive object={ground.group} />
       <primitive object={buildings.group} />
+      {opened && <primitive object={opened.group} />}
       <primitive object={traffic.group} />
       <primitive object={life.group} />
       <primitive object={glow.mesh} />
@@ -208,9 +245,12 @@ function City({ plan, night, lit, selected, hovered, roads, roadsKey, reducedMot
   );
 }
 
-/** Buildings outside an answer are sunk, except the one that's open in the panel. */
-export const heightNow = (lit: Set<number>, selected: number | null): HeightNow => (b) =>
-  lit.size && !lit.has(b.index) && b.index !== selected ? sunkHeight(b.h) : b.h;
+/** Buildings outside an answer are sunk, and so is everything that could hide the open building. */
+const heightNow = (plan: CityPlan, lit: Set<number>, selected: number | null, aside: Aside): HeightNow => (b) => {
+  if (aside.get(b.index) === 2) return 0;
+  if (lit.has(b.index) || b.index === selected || b.index >= plan.buildings.length) return b.h; // the last one is the open building itself
+  return aside.has(b.index) || lit.size ? sunkHeight(b.h) : b.h;
+};
 
 const smooth = (from: number, to: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
@@ -238,8 +278,8 @@ function createSky(): ShaderMaterial {
   });
 }
 
-/** Turns mouse and finger events into "this building" or "this district". */
-function usePointer(plan: CityPlan, far: { current: number }, height: HeightNow, onHover: SceneProps["onHover"], onPick: SceneProps["onPick"]) {
+/** Turns mouse and finger events into "this building", "this district" or "this floor". */
+function usePointer(plan: CityPlan, far: { current: number }, height: HeightNow, open: OpenPlace | null, onHover: SceneProps["onHover"], onPick: SceneProps["onPick"]) {
   const { gl, camera } = useThree();
   const handlers = useRef({ onHover, onPick });
   handlers.current = { onHover, onPick };
@@ -250,7 +290,7 @@ function usePointer(plan: CityPlan, far: { current: number }, height: HeightNow,
     const box = gl.domElement.getBoundingClientRect();
     tools.at.set(((e.clientX - box.left) / box.width) * 2 - 1, 1 - ((e.clientY - box.top) / box.height) * 2);
     tools.caster.setFromCamera(tools.at, camera);
-    return pick(plan, tools.caster.ray, far.current > 0.5, height);
+    return pick(plan, tools.caster.ray, far.current > 0.5, height, open);
   };
 
   useEffect(() => {

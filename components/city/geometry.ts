@@ -210,6 +210,11 @@ export function roundedBlock(radius: number, steps = 5): BufferGeometry {
   return b.build();
 }
 
+/** A box that stands on the ground, one unit in every direction. */
+export function unitBox(): BufferGeometry {
+  return new ShapeBuilder().box([-0.5, 0, -0.5], [0.5, 1, 0.5]).build();
+}
+
 /** Copies a shape so each use can have its own per-building data. */
 export function instanced(shape: BufferGeometry): InstancedBufferGeometry {
   const geometry = new InstancedBufferGeometry();
