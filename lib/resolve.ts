@@ -589,15 +589,27 @@ function stripDotSlash(p: string): string {
   return p.replace(/^\.\//, "").replace(/^\/+/, "");
 }
 
-/** C# namespace → the folder where most of its files are. */
+/**
+ * C# namespace → the folder where most of its files are.
+ * Many projects add a helper or two to .NET's own namespaces, such as `System`. That doesn't make `System`
+ * theirs: `using System` still means .NET. Unless a good part of the project is in there, like .NET itself.
+ */
 function findNamespaces(sources: SourceFile[]): Map<string, string> {
   const folders = new Map<string, Map<string, number>>();
+  const roots = new Map<string, number>();
+  let all = 0;
   for (const { path, content } of sources) {
     if (!path.endsWith(".cs")) continue;
     for (const [, name] of content.matchAll(/^[ \t]*namespace[ \t]+([\w.]+)/gm)) {
+      const root = name.split(".")[0];
+      roots.set(root, (roots.get(root) ?? 0) + 1);
+      all++;
       const counts = folders.get(name) ?? new Map<string, number>();
       folders.set(name, counts.set(dirOf(path), (counts.get(dirOf(path)) ?? 0) + 1));
     }
+  }
+  for (const root of ["System", "Microsoft"]) {
+    if ((roots.get(root) ?? 0) < all / 4) for (const name of folders.keys()) if (name.split(".")[0] === root) folders.delete(name);
   }
   return new Map([...folders].map(([name, counts]) => [name, [...counts].sort((a, b) => b[1] - a[1])[0][0]]));
 }

@@ -4,9 +4,9 @@ What we're doing, what's finished, and what to improve. Tick a box when the work
 
 ## Doing now
 
-Trying to break RepoAtlas, and turning every weak spot into a strong one. The list is below.
+Nothing is half done. Next are the things only you can start: questions 1 to 3 below.
 
-## Doing now: weak spots, biggest first
+## Finished: weak spots, biggest first
 
 Found by testing strange and hostile projects, and by a fresh look at every file.
 
@@ -39,7 +39,9 @@ The server:
 - [x] Imports of `.d.ts` files had no road
 - [x] A road to a package could end at its types file, where its real code was on the map as well
 - [x] A pasted link to a file opened the city, but not at that file
-- [x] C#: `using System.Threading.Tasks` could lead into the project's own folders. Newtonsoft.Json got 433 roads it missed
+- [x] C#: `using System.Threading.Tasks` could lead into the project's own folders. Newtonsoft.Json got 394 roads it missed
+- [x] C#: measuring again showed that a small helper inside .NET's own `System` gave wrong roads. 15 in Dapper and 39 in Newtonsoft.Json are gone
+- [x] At night, the marked line in the list of floors was hard to read
 
 The page:
 
@@ -75,7 +77,7 @@ Saved up while you were away. Nothing waits on them, but some features only come
 4. **Name:** the GitHub repo is RepoPolis and the app says RepoAtlas. Which one stays?
 5. **Explain button:** a file is explained when you press "Explain in plain English", not on every click, to save the free limit. Keep it that way?
 6. **Look:** green highway signs, the island, the Overpass typeface. Do you like the direction?
-7. **Dev log:** what did you change or rewrite yourself? I never guess that part. Is "Built (with AI help)" fine in a public file?
+7. **Dev log:** what did you change or rewrite yourself? I never guess that part. The headings just say "Built" now, like the rest of the repo. Your portfolio has a section about how AI helped: should the log say more for that?
 
 ## Finished: buildings you can look into
 
@@ -188,7 +190,7 @@ Walked through by a script in Chrome, the way a visitor would use it. The last t
 - [x] Find out why one run of the folder test got stuck. 78 more runs, up to 4 at a time, all finished. The old run was sharing the computer with two other tests and its messages were held back, so it was most likely slow
 - [ ] Try it on Vercel, with the real Gemini and the real Supabase (questions 1 to 3)
 - [ ] Test the real folder window and dragging a folder in, in Chrome and Firefox (tested so far: everything after the window, with a folder made by a script)
-- [ ] Try the city in Firefox and Safari, and on a real phone (tested so far: Chrome, and Chrome pretending to be a phone)
+- [ ] Try the city in Firefox and Safari, and on a real phone (tested so far: Chrome, Edge, and Chrome pretending to be a phone, also a slow one)
 - [x] Update Next.js to 16.5, which removes the 2 security warnings. It uses a new bundler (the program that packs the code for the browser), so the production build was checked again: every page, picked folders, and AI with a pretend Gemini
 - [x] Websites that keep files in folders named `vendor`, `dist` or `build`: the ones a page links to get a building. A repo with nothing but a finished website in `dist` is read like any other
 - [x] Show PDFs and minified scripts that pages link to. They're on the map by name and size, and never opened

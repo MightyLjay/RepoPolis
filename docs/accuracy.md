@@ -4,21 +4,21 @@ Measured on 2026-12-16 with `npm run accuracy` on 15 public projects, at their n
 
 | Repo | Main language | Files | Exact | Estimated | Roads | Imports found | Missed | Time |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| sindresorhus/ky | typescript | 116 | 99 | 0 | 207 (1 est.) | 206 (100%) | 0 | 966 ms |
-| shadcn-ui/taxonomy | tsx | 187 | 134 | 0 | 291 (15 est.) | 276 (100%) | 0 | 279 ms |
-| withastro/starlight | typescript | 1125 | 431 | 0 | 757 (15 est.) | 744 (99%) | 3 | 804 ms |
-| pallets/flask | python | 236 | 105 | 0 | 231 (32 est.) | 482 (100%) | 0 | 318 ms |
-| gin-gonic/gin | go | 129 | 99 | 0 | 216 (204 est.) | 31 (100%) | 0 | 319 ms |
-| google/gson | java | 319 | 271 | 0 | 1371 (285 est.) | 1154 (100%) | 0 | 842 ms |
-| square/okio | kotlin | 413 | 359 | 0 | 1470 (1077 est.) | 880 (100%) | 0 | 777 ms |
-| sharkdp/fd | rust | 60 | 25 | 0 | 60 (1 est.) | 77 (100%) | 0 | 106 ms |
-| sinatra/sinatra | ruby | 292 | 147 | 4 | 242 (94 est.) | 148 (100%) | 0 | 335 ms |
-| DaveGamble/cJSON | c | 215 | 117 | 0 | 179 (8 est.) | 171 (77%) | 51 | 309 ms |
-| fmtlib/fmt | cpp | 148 | 82 | 0 | 172 (1 est.) | 171 (95%) | 8 | 1679 ms |
-| slimphp/Slim | php | 76 | 72 | 0 | 163 (51 est.) | 112 (100%) | 0 | 60 ms |
-| DapperLib/Dapper | c_sharp | 237 | 166 | 0 | 241 (239 est.) | 0 (0%) | 2 | 687 ms |
-| onevcat/Kingfisher | swift | 326 | 187 | 0 | 679 (667 est.) | 81 (100%) | 0 | 6131 ms |
-| felangel/bloc | dart | 1912 | 949 | 0 | 1489 (276 est.) | 1159 (99%) | 3 | 2954 ms |
+| sindresorhus/ky | typescript | 116 | 99 | 0 | 207 (1 est.) | 206 (100%) | 0 | 596 ms |
+| shadcn-ui/taxonomy | tsx | 187 | 134 | 0 | 291 (15 est.) | 276 (100%) | 0 | 111 ms |
+| withastro/starlight | typescript | 1125 | 431 | 0 | 757 (15 est.) | 744 (99%) | 3 | 635 ms |
+| pallets/flask | python | 236 | 105 | 0 | 231 (32 est.) | 482 (100%) | 0 | 302 ms |
+| gin-gonic/gin | go | 129 | 99 | 0 | 216 (204 est.) | 31 (100%) | 0 | 421 ms |
+| google/gson | java | 319 | 271 | 0 | 1371 (285 est.) | 1154 (100%) | 0 | 855 ms |
+| square/okio | kotlin | 413 | 359 | 0 | 1470 (1077 est.) | 880 (100%) | 0 | 1046 ms |
+| sharkdp/fd | rust | 60 | 25 | 0 | 60 (1 est.) | 77 (100%) | 0 | 113 ms |
+| sinatra/sinatra | ruby | 292 | 147 | 4 | 242 (94 est.) | 148 (100%) | 0 | 455 ms |
+| DaveGamble/cJSON | c | 215 | 117 | 0 | 179 (8 est.) | 171 (77%) | 51 | 444 ms |
+| fmtlib/fmt | cpp | 148 | 82 | 0 | 172 (1 est.) | 171 (95%) | 8 | 2539 ms |
+| slimphp/Slim | php | 76 | 72 | 0 | 163 (51 est.) | 112 (100%) | 0 | 64 ms |
+| DapperLib/Dapper | c_sharp | 237 | 166 | 0 | 241 (236 est.) | 18 (90%) | 2 | 595 ms |
+| onevcat/Kingfisher | swift | 326 | 187 | 0 | 679 (667 est.) | 81 (100%) | 0 | 7248 ms |
+| felangel/bloc | dart | 1912 | 949 | 0 | 1489 (276 est.) | 1159 (99%) | 3 | 1589 ms |
 
 ## What the columns mean
 
@@ -38,4 +38,5 @@ Measured on 2026-12-16 with `npm run accuracy` on 15 public projects, at their n
 - SCSS, Less and some smaller languages are read with text search only.
 - Swift takes long to read, up to 2.5 seconds for one very long file. After 25 seconds the rest of a project is searched instead, and the map says so. Signal's iOS app (1.5 million lines) reaches that limit, Kingfisher doesn't.
 - In Kotlin projects built for several platforms, a source folder with a name of its own (okio's `hashFunctions`) isn't known to belong to a platform, so it's only picked when nothing fits better.
+- C#: a project's own additions to `System` and `Microsoft` are left out, because `using System` nearly always means .NET itself.
 - C# roads can't tell apart a class and a property with the same name in every case.

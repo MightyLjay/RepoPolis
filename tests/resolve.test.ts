@@ -241,3 +241,15 @@ test("a package that lists both its types and its code leads to the code", async
   const project = { "tsconfig.json": `{ "compilerOptions": { "paths": { "@acme/kit": ["./kit/types/index"] } } }`, "app/a.js": `import { x } from "@acme/kit"; import "@acme/types";`, "kit/package.json": `{ "name": "@acme/kit", "exports": { ".": { "types": "./types/index.d.ts", "import": "./src/index.js" } } }`, "kit/types/index.d.ts": "", "kit/src/index.js": "", "t/package.json": `{ "name": "@acme/types", "types": "./main.d.ts" }`, "t/main.d.ts": "" };
   assert.deepEqual(await roadsFrom("app/a.js", project), ["kit/src/index.js", "t/main.d.ts"]);
 });
+
+test("C#: a helper added to .NET's own namespace doesn't make System part of the project", async () => {
+  const use = "using System;\nusing System.Diagnostics.CodeAnalysis;\nnamespace Shop;\nclass ";
+  const project: Record<string, string> = { "src/Helpers/NotNull.cs": "namespace System.Diagnostics.CodeAnalysis;\nclass NotNullAttribute {}" };
+  for (const name of ["Cart", "Price", "Order", "Till"]) project[`src/${name}.cs`] = `${use}${name} {}`;
+  const map = await mapOf(project);
+  assert.deepEqual(map.edges.filter((e) => e.to.startsWith("src/Helpers")), []);
+  assert.ok(map.files.find((f) => f.path === "src/Cart.cs")!.external.includes("System"));
+  // In .NET's own code, they are the project's.
+  const own = await mapOf({ "Text/Reader.cs": "namespace System.Text;\nclass Reader {}", "IO/File.cs": "using System.Text;\nnamespace System.IO;\nclass File {}" });
+  assert.deepEqual(own.edges.map((e) => [e.from, e.to]), [["IO/File.cs", "Text"]]);
+});

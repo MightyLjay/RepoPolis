@@ -9,11 +9,13 @@ Explore any codebase as a 3D city. Paste a GitHub link, or pick any code folder 
 - **Roads** show which file uses which: imports, links between web pages, and pages showing images. Roads found by searching text instead of reading the code properly are marked as estimates.
 - **Images, fonts, video and audio** are small buildings. They're never opened, only listed.
 
-**Look inside.** Click a folder's sign and its buildings make way for one open building, where every floor is a file. Click a floor to go into that file: now the floors are its functions, and clicking one shows its code. In a very big folder, a floor can also be a subfolder, which opens the same way. The arrow keys work too. Scroll up to any building to see its doors, its window frames and the rooms behind the glass.
+**Look inside.** Click a folder's sign and its buildings make way for one open building, where every floor is a file. Click a floor to go into that file: now the floors are its functions, and clicking one shows its code. In a very big folder, a floor can also be a subfolder, which opens the same way. The arrow keys work too, and the Back button closes what you opened. Scroll up to any building to see its doors, its window frames and the rooms behind the glass.
 
 **Ask it something.** Type "How does logging in work?" and night falls over the city. Only the buildings that matter stay lit, a diagram shows how they work together, and a guided tour flies you from one to the next with a caption at each stop. Any file can be explained in plain English, with a comparison from everyday life.
 
-**Share it.** Every answer has a link that opens the same tour on the same version of the code. Links to a city show a picture of it in chat apps, and there's a badge for your README.
+**No 3D? No problem.** The list view shows the same map as text and simple bars, and opens the same files, answers and tours. Everything works with only a keyboard.
+
+**Share it.** The address always leads to the place you have open. Every answer has a link that opens the same tour on the same version of the code. Links to a city show a picture of it in chat apps, and there's a badge for your README.
 
 ## Run it
 
@@ -81,6 +83,7 @@ The 3D city is split in two. The maths knows nothing about 3D libraries, so it c
 | `components/city/open-building.ts` | Draws the opened building with its furniture, people and roof garden, in one draw call |
 | `components/city/street-life.ts`, `glow.ts` | Street lamps, sailboats, soft shadows, and the light on the ground around an answer |
 | `components/city/scene.tsx`, `camera.tsx`, `signs.tsx` | Put it together: light, time of day, camera and the signs above the districts |
+| `components/city/load-scene.ts`, `scene-guard.tsx` | Load the 3D code when it's needed, try again on a bad connection, and show the list if it fails |
 | `components/explorer.tsx` | The page around the city: search, panels, map key and list view |
 
 Questions, explanations and tours:
@@ -93,6 +96,7 @@ Questions, explanations and tours:
 | `lib/ai/tasks.ts`, `lib/ai/model.ts` | What we ask the AI, and the shape its answer must have. Change the provider in `model.ts` |
 | `lib/tour.ts` | Checks every answer: files that aren't on the map are dropped. Also writes the Mermaid diagram, so the AI never writes diagram code |
 | `lib/server/` | Remembers results, limits how often one visitor can ask, and runs the AI routes |
+| `components/use-address.ts` | Keeps the open place in the address, for Back, reload and links |
 | `components/use-guide.ts` | Ties it together on the page: asking permission, asking the AI, and falling back to search |
 
 Sharing:

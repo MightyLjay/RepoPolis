@@ -4,7 +4,7 @@ One entry per session: what was built, what I decided, and what I changed or rew
 
 ## 2026-12-16
 
-**Built (with AI help)**
+**Built**
 - Fixed tree-sitter, which had never read a single file. Three things were wrong: `Language` was read before `init()` created it, Next.js rewrote the code that finds the `.wasm` files, and those files weren't included in the Vercel build. Regex had quietly covered for all of it.
 - Made the self-test fail when tree-sitter doesn't read every file it has rules for. Before, it only checked the roads, so it passed while tree-sitter was broken.
 - GitHub links to folders, files and README tabs now work. Downloads use codeload, because the GitHub API allows only about 60 an hour per address and Vercel sites share addresses.
@@ -28,7 +28,7 @@ One entry per session: what was built, what I decided, and what I changed or rew
 
 ## 2026-12-16, later: phases 2 to 4
 
-**Built (with AI help)**
+**Built**
 - The 3D city: districts, streets, four kinds of buildings, roads that bend over the rooftops, day and night, search, a list view, and a start page with a live city of this app's own code.
 - Better map data: functions inside files, grouped imports in Rust and PHP, monorepos, and files that use each other without an import. Measured on 13 real projects ([docs/accuracy.md](docs/accuracy.md)). This fixed both known problems of the entry above.
 - Questions, explanations, diagrams and guided tours. Without an AI key, questions are answered from the map.
@@ -54,7 +54,7 @@ One entry per session: what was built, what I decided, and what I changed or rew
 
 ## 2026-12-16, after that: buildings you can look into
 
-**Built (with AI help)**
+**Built**
 - A folder opens into one building with a file on every floor, and a file opens into its functions.
 - Detail that appears when you come closer: doors, window frames, shutters, awnings, roof tiles, and rooms behind the windows. The rooms aren't real 3D. The graphics card works out what you'd see through each window, so 5,000 buildings cost no extra memory.
 - A new way of zooming that heads for what's under the mouse and stops in front of it.
@@ -69,3 +69,40 @@ One entry per session: what was built, what I decided, and what I changed or rew
 
 **Known problems**
 - The same as in the entry above: no real Gemini, Supabase or Vercel yet, and no Firefox, Safari or real phone.
+
+## 2026-12-16, the "to improve" list
+
+**Built**
+- Folders that look like tool output but hold real pages (`vendor`, `dist`, `build`) are on the map when a page links to them.
+- Swift, Dart and Astro are read by tree-sitter now. Kingfisher, a Swift project, went from 6 roads to 679.
+- Kotlin projects for several platforms lead to the right version of a file, and Java and Kotlin tests are connected to what they test.
+- Updated to Next.js 16, which removed 2 security warnings, and checked the production build again.
+
+**Decided by me**
+- Work through the whole "to improve" list before calling it done.
+
+**Changed or rewrote myself**
+- _To fill in._
+
+## 2026-12-16, testing it hard
+
+About 50 weak spots found and fixed. The full list is in [PROGRESS.md](PROGRESS.md). What I'd tell someone about it:
+
+**Built**
+- Memory: mapping a TypeScript project took up to 3.5 GB, more than a free server has. The cause was the JavaScript engine, which spends gigabytes on speeding up a big language file it only needs for a second. With that switched off, and one combined search per language in place of many, it takes about 200 MB and is twice as fast.
+- Hostile projects: crafted files could crash the reader for everyone, keep it busy for minutes, or unpack from 1.7 MB to 1.5 GB. Now every step has a limit, and what's left out is said on the page.
+- The page works without 3D, remembers what's open when you press Back or reload, and recovers when the 3D code doesn't arrive.
+- The filter that hides passwords from the AI knows 29 of the 30 ways of writing them that I tried.
+- Visitor limits count only work that costs something. 40 visitors opening one city at once take one download.
+- Walked through with only a keyboard, checked every screen with an accessibility tester, and tried slow phones, slow networks and no network.
+
+**Decided by me**
+- We were ahead of schedule, so use the time: no rushing, test it hard, and turn each weakness into a strength.
+
+**Changed or rewrote myself**
+- _To fill in._
+
+**Known problems**
+- Still never tried: the real Gemini, the real Supabase, Vercel, Firefox, Safari and a real phone.
+- A password inside a function call, like `login("me", "secret")`, isn't recognized.
+- A browser test with a picked folder stopped halfway once in Edge, and 33 runs after it were fine. The cause isn't known.

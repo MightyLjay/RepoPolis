@@ -176,7 +176,10 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
 .floor button::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: var(--long); background: var(--lamp); opacity: 0.22; }
 .floor button > * { position: relative; }
 .floor button:focus-visible { outline-offset: -3px; }
-.floor[data-on] button::before { opacity: 0.55; }
+/* The same look as this floor's sign in the city. */
+.floor[data-on] :is(button, button:hover) { color: #1c1300; background: var(--lamp); outline-color: #1c1300; }
+.floor[data-on] button::before { background: #1c1300; opacity: 0.12; }
+.floor[data-on] .muted { color: inherit; }
 .floor .swatch { margin-right: 7px; }
 .floor code { min-width: 0; font-size: 14px; overflow-wrap: anywhere; } /* a long name goes on, because its end is often what tells it apart */
 .floor .muted { flex: none; font-size: 12px; }
