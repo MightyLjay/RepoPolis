@@ -36,6 +36,9 @@ test("a password is hidden in every usual way to write one down", () => {
     `const password: string = "hunter22x";`, `let pwd: &str = "hunter22x";`, `var token string = "hunter22x"`, `private static final String PASSWORD = "hunter22x";`, `SECRET_KEY = b"hunter22x"`, `password: "hunter'22x"`,
     `const key = process.env.JWT_SECRET || "hunter22x";`, `const key = process.env["JWT_SECRET"] ?? 'hunter22x'`, `$config['password'] = 'hunter22x';`, `'password' => 'hunter22x',`, `auth: { user: "me", pass: "hunter22x" }`,
     "<password>hunter22x</password>", `<add key="ApiToken" value="hunter22x"/>`,
+    // No name says which one is the password, but the function's name says there is one.
+    `login("me", "hunter22x")`, `await signInWithEmailAndPassword(auth, "me@x.io", 'hunter22x');`, `new NetworkCredential("me", "hunter22x")`, `requests.get(url, auth=("me", "hunter22x"))`,
+    `jwt.sign(payload, "hunter22x", { expiresIn: "1h" })`, `db.connect(\n  "db.example.com",\n  "admin",\n  "hunter22x"\n)`, `client.authenticate("hunter22x")`, `HTTPBasicAuth('me', f"hunter22x")`,
   ];
   for (const line of ways) assert.doesNotMatch(hideSecrets(`before\n${line}\r\nafter`), /22x/, line);
 });
@@ -49,7 +52,9 @@ test("keys, passwords and tokens are hidden, normal code stays", () => {
   for (const line of secrets) assert.match(hideSecrets(line), /\[hidden\]/, line);
   for (const gone of ["correct-horse", "abcd1234efgh", "s3cretvalue", "letmein99", "MIIEpAIBAAKCAQEA"]) assert.ok(!hideSecrets(secrets.join("\n")).includes(gone), gone);
   const normal = [`import { token } from "./tokens";`, `function checkPassword(password: string) { return hash(password); }`, `if (token === next) tokens.push(token);`, `const veryLongFunctionNameThatExplainsItself = 1;`, `href="/docs/getting-started/installation-guide"`,
-    `if (password === "") return;`, `<label for="password">Password</label>`, "export interface Login { password: string; remember: boolean }", "password = request.form['password']", `import { hashPassword } from "./password";`, `<input type="password" name="password" required>`, "tokenize(text, options)", "npm login --token <your token>"];
+    `if (password === "") return;`, `<label for="password">Password</label>`, "export interface Login { password: string; remember: boolean }", "password = request.form['password']", `import { hashPassword } from "./password";`, `<input type="password" name="password" required>`, "tokenize(text, options)", "npm login --token <your token>",
+    `router.post("/login", login);`, `mongoose.connect("mongodb://localhost/shop");`, `login(user, password)`, `await page.goto("/login"); login(); author("Jane Doe")`, `console.log("Login failed", error)`,
+    `const secret = getSecret("API_SECRET");`, `if (check_password(request.form['password'])) {`, `redisConnect("127.0.0.1", 6379);`, `o.SelectToken("Manufacturers[0].Name")`, `PasswordField('Repeat Password')`];
   for (const line of normal) assert.equal(hideSecrets(line), line);
   // The line numbers of functions still have to fit afterwards.
   assert.equal(hideSecrets(secrets.join("\n")).split("\n").length, secrets.join("\n").split("\n").length);

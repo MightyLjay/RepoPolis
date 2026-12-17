@@ -253,3 +253,19 @@ test("C#: a helper added to .NET's own namespace doesn't make System part of the
   const own = await mapOf({ "Text/Reader.cs": "namespace System.Text;\nclass Reader {}", "IO/File.cs": "using System.Text;\nnamespace System.IO;\nclass File {}" });
   assert.deepEqual(own.edges.map((e) => [e.from, e.to]), [["IO/File.cs", "Text"]]);
 });
+
+test("SCSS and Less: every import is exact, also @use with settings and lists, and commented-out ones aren't", async () => {
+  const project = {
+    "styles/main.scss": [
+      "// @import \"old\";", "/* @use \"older\"; */", "@use \"sass:math\";", "@use \"config\" as * with (", "  $gap: (1: 4px),", "  $note: \"a (b)\"", ");",
+      "@forward \"list\" hide reset;", "@import \"variables\", \"mixins\";", ".a { background: url(\"img/#{$name}.png\"); }",
+    ].join("\n"),
+    "styles/_config.scss": "", "styles/_list.scss": "", "styles/_variables.scss": "", "styles/_mixins.scss": "", "styles/_old.scss": "", "styles/_older.scss": "",
+    "site/main.less": "// @import \"old.less\";\n.a { .round(4px); }\n@import (reference) \"theme.less\";\n@import \"@{name}.less\";", "site/theme.less": "", "site/old.less": "",
+  };
+  const map = await mapOf(project);
+  assert.deepEqual(map.edges.map((e) => [e.to, e.estimated]), [
+    ["site/theme.less", false], ["styles/_config.scss", false], ["styles/_list.scss", false], ["styles/_variables.scss", false], ["styles/_mixins.scss", false],
+  ]);
+  assert.ok(map.files.every((f) => f.parsedBy === "tree-sitter"));
+});

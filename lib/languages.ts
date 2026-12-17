@@ -80,6 +80,14 @@ const TAG_QUERIES: QueryPattern[] = [
   { query: "(style_element (raw_text) @css)" },
 ];
 /** Vue, Svelte and Astro: tags, with TypeScript in the scripts. */
+const CSS_QUERIES: QueryPattern[] = [
+  { query: "(import_statement (string_value) @src)" },
+  // @import "a", "b": the grammar only expects one, so the first lands in an error node.
+  { query: "(import_statement (ERROR (string_value) @src))" },
+  // Take the whole bracket: for url(../a.png) the grammar loses the "../" from the value itself.
+  { query: "(call_expression (function_name) @fn (arguments) @url)", calls: ["url"] },
+];
+
 const COMPONENT_QUERIES: QueryPattern[] = [...TAG_QUERIES, { query: "(script_element (raw_text) @ts)" }];
 
 /** The grammar in tree-sitter-wasms crashes Node for Swift, so that one comes from another package. */
@@ -188,17 +196,10 @@ export const LANGUAGES: Record<string, LanguageSpec> = {
       { query: "(configuration_uri (uri) @src)" },
       { query: "(part_directive (uri) @src)" },
     ], regex: [/^[ \t]*(?:import|export|part)[ \t]+['"]([^'"]+)['"]/gm] },
-  css: {
-    grammar: "css",
-    queries: [
-      { query: "(import_statement (string_value) @src)" },
-      // Take the whole bracket: for url(../a.png) the grammar loses the "../" from the value itself.
-      { query: "(call_expression (function_name) @fn (arguments) @url)", calls: ["url"] },
-    ],
-    regex: [/@import[ \t]+(?:url\()?['"]([^'"]+)['"]/g],
-  },
-  scss: { regex: [/@(?:import|use|forward)[ \t]+['"]([^'"]+)['"]/g] },
-  less: { regex: [/@import[ \t]+(?:\([\w, ]+\)[ \t]*)?['"]([^'"]+)['"]/g] },
+  css: { grammar: "css", queries: CSS_QUERIES, regex: [/@import[ \t]+(?:url\()?['"]([^'"]+)['"]/g] },
+  // SCSS and Less are CSS with more in it. `prepare` in parser.ts moves what the CSS grammar doesn't know out of the way.
+  scss: { grammar: "css", queries: CSS_QUERIES, regex: [/@(?:import|use|forward)[ \t]+['"]([^'"]+)['"]/g] },
+  less: { grammar: "css", queries: CSS_QUERIES, regex: [/@import[ \t]+(?:\([\w, ]+\)[ \t]*)?['"]([^'"]+)['"]/g] },
   html: {
     grammar: "html",
     queries: [...TAG_QUERIES, { query: "(script_element (raw_text) @js)" }],

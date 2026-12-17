@@ -9,7 +9,7 @@ Explore any codebase as a 3D city. Paste a GitHub link, or pick any code folder 
 - **Roads** show which file uses which: imports, links between web pages, and pages showing images. Roads found by searching text instead of reading the code properly are marked as estimates.
 - **Images, fonts, video and audio** are small buildings. They're never opened, only listed.
 
-**Look inside.** Click a folder's sign and its buildings make way for one open building, where every floor is a file. Click a floor to go into that file: now the floors are its functions, and clicking one shows its code. In a very big folder, a floor can also be a subfolder, which opens the same way. The arrow keys work too, and the Back button closes what you opened. Scroll up to any building to see its doors, its window frames and the rooms behind the glass.
+**Look inside.** Click a folder's sign and its buildings make way for one open building, where every floor is a file. Click a floor to go into that file: now the floors are its functions and classes, or, in a web page, its parts (the header, each section, each form), and clicking one shows its code. In a very big folder, a floor can also be a subfolder, which opens the same way. The arrow keys work too, and the Back button closes what you opened. Scroll up to any building to see its doors, its window frames and the rooms behind the glass.
 
 **Ask it something.** Type "How does logging in work?" and night falls over the city. Only the buildings that matter stay lit, a diagram shows how they work together, and a guided tour flies you from one to the next with a caption at each stop. Any file can be explained in plain English, with a comparison from everyday life.
 
@@ -63,11 +63,12 @@ Each run saves `maps/<owner>-<repo>.json`.
 | `lib/languages.ts` | Works out each file's language, plus the tree-sitter queries and regex fallbacks for imports |
 | `lib/parser.ts` | Reads imports with tree-sitter. Where tree-sitter can't, it uses regex and marks the file `"parsedBy": "regex"` (estimated) |
 | `lib/parser-node.ts`, `lib/parser-browser.ts` | Tell the parser where tree-sitter's files are: on disk, or by URL |
+| `lib/grammar-fixes.ts` | Repairs a bug in the Swift grammar as it loads, which made every Swift file after the first slow and wrong |
 | `lib/folder.ts`, `lib/folder-worker.ts` | Read a picked folder and map it in a background thread in the browser |
 | `lib/resolve.ts` | Turns `"../utils"` or `app.models` into a real file in the repo, or an outside package name |
 | `lib/project.ts`, `lib/source-sets.ts` | Read a project's own settings, and know which Java and Kotlin folders see each other, so imports lead to the right file |
 | `lib/analyze.ts` | Builds the final map: files, districts, roads, stats |
-| `lib/symbols.ts`, `lib/names.ts` | List the functions inside each file, and connect files that use each other without an import |
+| `lib/symbols.ts`, `lib/names.ts` | List the functions inside each file (and the parts of a web page), and connect files that use each other without an import |
 | `app/api/analyze/route.ts` | `POST /api/analyze` with `{ "url": "…" }` returns the map |
 | `scripts/copy-wasm.ts`, `scripts/make-demo.ts` | Prepare tree-sitter's files and the start page's city. Run by themselves before `dev` and `build` |
 
@@ -108,7 +109,7 @@ Sharing:
 | `lib/badge.ts`, `app/badge` | The README badge, `/badge/owner/repo.svg` |
 | `lib/city/postcard.ts`, `app/picture` | The picture of a city, `/picture/owner/repo`. It's drawn without a graphics card, because servers don't have one |
 
-Tree-sitter reads JavaScript, TypeScript, Python, Go, Java, Kotlin, Scala, Rust, Ruby, PHP, Swift, Dart, C, C++, C#, HTML, CSS, Vue, Svelte and Astro. SCSS and Less use text search for now, so their roads are marked as estimates. If a grammar fails to load, that language falls back to text search too, and so does the rest of a project that takes more than 25 seconds to read.
+Tree-sitter reads JavaScript, TypeScript, Python, Go, Java, Kotlin, Scala, Rust, Ruby, PHP, Swift, Dart, C, C++, C#, HTML, CSS, SCSS, Less, Vue, Svelte and Astro. SCSS and Less have no grammar of their own, so they're read as CSS after the few parts CSS doesn't know are moved out of the way. If a grammar fails to load, that language falls back to text search too, and so does the rest of a project that takes more than 25 seconds to read.
 
 ## The map data
 

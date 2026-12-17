@@ -104,5 +104,22 @@ About 50 weak spots found and fixed. The full list is in [PROGRESS.md](PROGRESS.
 
 **Known problems**
 - Still never tried: the real Gemini, the real Supabase, Vercel, Firefox, Safari and a real phone.
-- A password inside a function call, like `login("me", "secret")`, isn't recognized.
+- A password inside a function call, like `login("me", "secret")`, isn't recognized. (Fixed the next day.)
 - A browser test with a picked folder stopped halfway once in Edge, and 33 runs after it were fine. The cause isn't known.
+
+## 2026-12-17: closing four small gaps
+
+**Built**
+- Passwords in function calls, like `login("me", "secret")`, are hidden from the AI too. The hard part was leaving normal code alone: `router.post("/login", login)`, `getSecret("API_SECRET")` and error messages stay as they are.
+- Web pages have floors now: the header, menu, each section and form, named by their id or heading. A page without a script used to say "We can't list the functions in HTML files yet."
+- SCSS and Less are read exactly, with the CSS grammar, after the few things it doesn't know are moved aside. It found 10 imports the old text search missed, and none of the ones in comments.
+- Swift was slow because of a bug in the Swift grammar itself: it kept one number in memory it didn't own, so only the first Swift file was read right. The rest came out with hundreds of mistakes and up to 50 times slower. The grammar is repaired as it loads, by changing two small pieces of it, and only when they are exactly as expected. Kingfisher takes 1.1 seconds instead of 7.2.
+
+**Decided by me**
+- Close the four gaps found after testing, before going online.
+
+**Changed or rewrote myself**
+- _To fill in._
+
+**Known problems**
+- Still never tried: the real Gemini, the real Supabase, Vercel, Firefox, Safari and a real phone.

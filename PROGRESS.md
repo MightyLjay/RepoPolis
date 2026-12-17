@@ -6,6 +6,13 @@ What we're doing, what's finished, and what to improve. Tick a box when the work
 
 Nothing is half done. Next are the things only you can start: questions 1 to 3 below.
 
+## Finished: four small gaps
+
+- [x] Passwords inside a function call, like `login("me", "secret")` or `jwt.sign(data, "secret")`, are hidden from the AI too. 8 more ways of writing them are tested, and 10 normal lines that look like them are left alone
+- [x] Web pages have floors: their header, menu, sections, forms and other parts, named by id, heading, label or class (`section#pricing`, `section "Our team"`, `form /join`), with the functions of their scripts in between. Before, a page without a script had no floors. HTML, Vue, Svelte and Astro
+- [x] SCSS and Less are read exactly. There's no grammar for them, so they're read with the CSS grammar after the few things it doesn't know are moved aside. On Bootstrap and Less's own tests it found every import the old text search found, except ones in comments, plus 10 the text search missed
+- [x] Swift is fast. The cause was a bug in the Swift grammar: it kept its one number in memory it didn't own, so every Swift file after the first was read with hundreds of mistakes, up to 50 times slower. It's repaired when the grammar loads. Kingfisher takes 1.1 seconds instead of 7.2, and Signal's iOS app (1.5 million lines) is read in full instead of hitting the 25-second limit
+
 ## Finished: weak spots, biggest first
 
 Found by testing strange and hostile projects, and by a fresh look at every file.

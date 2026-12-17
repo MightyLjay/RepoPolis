@@ -124,7 +124,7 @@ export function FilePanel({ map, file, source, focus, explanation, floor, onFloo
   );
 }
 
-const KIND_NAMES: Record<CodeSymbol["kind"], string> = { function: "function", class: "class", method: "method", type: "type" };
+const KIND_NAMES: Record<CodeSymbol["kind"], string> = { function: "function", class: "class", method: "method", type: "type", part: "page part" };
 /** The functions inside a file, drawn as the floors of its building. */
 function Floors({ file, floor, onFloor, inBuilding, allFloors, onShowCode }: FloorLink & { file: RepoFile; onShowCode: FileProps["onShowCode"] }) {
   const [all, setAll] = useState(false);

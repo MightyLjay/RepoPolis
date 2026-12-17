@@ -56,8 +56,79 @@ export function hideSecrets(text: string): string {
   const [quoted, ...others] = NAMED;
   text = text.replace(quoted, (_, before, quote) => before + quote + HIDDEN + quote);
   for (const pattern of others) text = text.replace(pattern, (_, before) => before + HIDDEN);
+  text = hideLoginArguments(text);
   return text.replace(LONG_WORD, (word) => (looksRandom(word) ? HIDDEN : word));
 }
+
+// Words in a function's name that mean its text arguments may be secret: login("me", "hunter22").
+const LOGIN_WORDS = new Set(["login", "logon", "signin", "signon", "authenticate", "authorize", "authorise", "auth", "credential", "credentials", "password", "passwd", "pwd", "passphrase", "secret", "connect"]);
+const LOGIN_PAIRS = /\b(log|sign) (in|on)\b/;
+
+/** True for names like signIn, HTTPBasicAuth, NetworkCredential, createConnection and jwt.sign. */
+function takesSecrets(name: string): boolean {
+  const words = name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").toLowerCase().split(/[\s_$]+/);
+  return words.some((word) => LOGIN_WORDS.has(word)) || LOGIN_PAIRS.test(words.join(" ")) || name === "sign";
+}
+
+const QUOTES = "\"'`";
+const CLOSE: Record<string, string> = { "(": ")", "[": "]", "{": "}" };
+
+/**
+ * Hides the text arguments of calls such as login("me", "hunter22"), where no name says which one is the password.
+ * When text is the first argument and more text follows, the first stays: it's usually the user or the server. So do addresses and file paths.
+ * Written as a plain loop instead of one regex: a regex this loose could take minutes on a crafted file.
+ */
+function hideLoginArguments(text: string): string {
+  const cuts: [number, number][] = [];
+  const names = /[A-Za-z_$][\w$]*/g;
+  for (let found = names.exec(text); found; found = names.exec(text)) {
+    let at = names.lastIndex;
+    while (text[at] === " " || text[at] === "\t") at++;
+    // Python: requests.get(url, auth=("me", "hunter22"))
+    if (found[0].toLowerCase() === "auth" && text[at] === "=") for (at++; text[at] === " "; ) at++;
+    if (text[at] !== "(" || found[0].length > 80 || !takesSecrets(found[0])) continue;
+
+    const strings: [number, number][] = [];
+    const open: string[] = [];
+    let firstIsText = false; // login("me", …) and not jwt.sign(payload, "…")
+    let commas = 0;
+    let i = at;
+    for (const end = Math.min(text.length, at + 600); i < end; i++) {
+      const c = text[i];
+      if (QUOTES.includes(c)) {
+        let j = i + 1;
+        while (j < end && text[j] !== c && (c === "`" || text[j] !== "\n")) j += text[j] === "\\" ? 2 : 1;
+        if (text[j] !== c) break; // a string that doesn't close here: not code we understand
+        if (!strings.length && !commas) firstIsText = true;
+        let k = i - 1;
+        while (text[k] === " ") k--;
+        if (text[k] !== "[") strings.push([i + 1, j]); // json["password"] names a field, it isn't one
+        i = j;
+      } else if (CLOSE[c]) open.push(CLOSE[c]);
+      else if (c === "," && open.length === 1) commas++;
+      else if (c === open.at(-1)) {
+        open.pop();
+        if (!open.length) break; // the end of the call
+      }
+    }
+    // connect("localhost", 5432): the first is where to, also when nothing else is text.
+    const kept = firstIsText && (strings.length > 1 || (commas > 0 && /connect/i.test(found[0]))) ? 1 : 0;
+    for (const [from, to] of strings.slice(kept)) if (maySecret(text.slice(from, to))) cuts.push([from, to]);
+    names.lastIndex = Math.max(names.lastIndex, i);
+  }
+  // Put together in one go: cutting a big file 80,000 times would copy it 80,000 times.
+  const parts: string[] = [];
+  let done = 0;
+  for (const [from, to] of cuts) {
+    parts.push(text.slice(done, from), HIDDEN);
+    done = to;
+  }
+  return parts.join("") + text.slice(done);
+}
+
+/** Not a message with spaces, a setting's name like "API_TOKEN", a path, or an address without a login in it. */
+const maySecret = (value: string) =>
+  value.length >= 4 && !/\s/.test(value) && !/^[A-Z][A-Z0-9_]+$/.test(value) && !/^\.{0,2}\//.test(value) && !(value.includes("://") && !value.includes("@"));
 
 /** Long, mixed and without readable words: more likely a key than a name. File paths don't count. */
 function looksRandom(word: string): boolean {

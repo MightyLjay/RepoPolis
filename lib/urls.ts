@@ -32,7 +32,9 @@ export function attributeUrls(tag: string, attribute: string, value: string, est
 }
 
 /** Takes the address out of CSS's url(...), with or without quotes. */
+/** The address inside url(…). Empty when a variable fills it in, like url("#{$path}/a.png"): that's only known later. */
 export function unwrapCssUrl(text: string): string {
+  if (/[#@]\{|\$[\w-]|@[\w-]/.test(text)) return "";
   return text.trim().replace(/^\(|\)$/g, "").trim().replace(/^["']|["']$/g, "");
 }
 
@@ -67,7 +69,8 @@ const IS_PAGE = new RegExp(`\\.(?:${PAGE})(?:[?#]|$)`, "i");
 export function quotedUrls(content: string): UrlRef[] {
   const text = withoutComments(content);
   return QUOTED_FILES.flatMap((pattern) =>
-    [...text.matchAll(pattern)].map(([, name]) => {
+    // "icons/#{$name}.svg" in SCSS or Ruby: the name is only known when the code runs.
+    [...text.matchAll(pattern)].filter(([, name]) => !/[#@$]\{/.test(name)).map(([, name]) => {
       const url = name.trim().replace(/^location:\s*/i, ""); // PHP: header("Location: login.php")
       return { url, link: IS_PAGE.test(url), estimated: true, guess: true };
     }),

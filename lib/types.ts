@@ -4,7 +4,8 @@
 /** How a file's imports were found. "estimated" parts of the map come from regex. */
 export type ParsedBy = "tree-sitter" | "regex" | "none";
 
-export type SymbolKind = "function" | "class" | "method" | "type";
+/** "part" is a part of a web page, such as its header, a section or a form. */
+export type SymbolKind = "function" | "class" | "method" | "type" | "part";
 
 /** A named part of a file. In the city, the floors of its building. */
 export interface CodeSymbol {

@@ -2,7 +2,8 @@
 // This runs on the server and in the browser, so it never looks for files itself:
 // each place passes in a WasmSource that says where tree-sitter's files are.
 import { LANGUAGES, cleanSpec, expandUse } from "./languages.ts";
-import { SYMBOL_QUERIES, arrangeSymbols, type FoundSymbol } from "./symbols.ts";
+import { SYMBOL_QUERIES, arrangeSymbols, pagePartName, type FoundSymbol } from "./symbols.ts";
+import { repairGrammar } from "./grammar-fixes.ts";
 import type { CodeSymbol, ParsedBy } from "./types.ts";
 import type { Language, Node, Parser, Query } from "web-tree-sitter";
 import { attributeUrls, quotedUrls, tagUrls, unwrapCssUrl, type UrlRef } from "./urls.ts";
@@ -64,7 +65,7 @@ interface Running {
   failedLanguages: Set<string>;
 }
 
-/** Longest time for one file. A very long Swift file needs 2.5 seconds, nearly all others far less than one. */
+/** Longest time for one file. Nearly all take far less than a second, a 4,000-line Swift test file about 0.1. */
 const MAX_FILE_MS = 5000;
 
 export function createParser(wasm: WasmSource): CodeParser {
@@ -93,7 +94,9 @@ export function createParser(wasm: WasmSource): CodeParser {
         const ts = await engine;
         if (!ts) return null;
         try {
-          const lang = await ts.Language.load(await wasm.readGrammar(spec.grammar!));
+          const bytes = await wasm.readGrammar(spec.grammar!);
+          repairGrammar(spec.grammar!, bytes);
+          const lang = await ts.Language.load(bytes);
           const parser = new ts.Parser();
           parser.setLanguage(lang);
           const wanted: Pattern[] = spec.queries!.map((p) => ({ text: p.query, calls: p.calls }));
@@ -145,6 +148,7 @@ export function createParser(wasm: WasmSource): CodeParser {
           else imports.push(...refs.imports);
           symbols.push(...(refs.symbols ?? []).map((s) => ({ ...s, line: s.line + block.row })));
         }
+        if (inside.length) symbols.sort((a, b) => a.line - b.line); // a page's script among its parts, in order
         const canList = language in SYMBOL_QUERIES || symbols.length > 0;
         return { imports: unique(imports), urls, parsedBy: "tree-sitter", ...(canList ? { symbols } : {}) };
       } catch (err) {
@@ -191,11 +195,47 @@ function prepare(language: string, content: string): { code: string; top?: Block
   const blank = (text: string) => text.replace(/[^\n]/g, " ");
   // "#if os(iOS)" in the middle of a Swift class makes the grammar lose the whole class.
   if (language === "swift") return { code: content.replace(/^[ \t]*#(if|elseif|else|endif)\b.*$/gm, blank) };
+  // SCSS and Less read like CSS, apart from a few things. `@use "x"` loads a file like `@import "x"` does. A Less
+  // mixin call like `.round(4px);` would make the grammar lose the rest of its block. Comments stay comments,
+  // so a commented-out import doesn't become a road.
+  if (language === "scss" || language === "less") {
+    const calls = /^([ \t]*)([.#][\w-]+(?:[.#][\w-]+)*[ \t]*(?:\([^;{}\n]{0,500}\))?[ \t]*(?:!important)?[ \t]*;)/gm;
+    return { code: useAsImport(content.replace(calls, (_, indent: string, call: string) => indent + blank(call))) };
+  }
   // An Astro file starts with TypeScript between two "---" lines. The rest reads like HTML.
   const top = language === "astro" && /^(\s*)---\r?\n([\s\S]*?)\r?\n---/.exec(content);
   if (!top) return { code: content };
   const [whole, before, code] = top;
   return { code: blank(whole) + content.slice(whole.length), top: { language: "typescript", code, row: before.split("\n").length } };
+}
+
+/**
+ * `@use "config" as cfg with ($a: 1);` becomes `@import "config"` followed by spaces, ending with the same ";".
+ * The settings after the name can take many lines, and every line stays where it was.
+ */
+function useAsImport(code: string): string {
+  const parts: string[] = [];
+  let done = 0;
+  for (const found of code.matchAll(/@(?:use|forward)([ \t]+)("[^"\n]*"|'[^'\n]*')/g)) {
+    if (found.index < done) continue;
+    let end = found.index + found[0].length;
+    // Up to the ";" that ends the statement. Without brackets open, a line break ends it too, as in a comment.
+    let depth = 0;
+    for (const most = end + 5000; end < code.length && end < most; end++) {
+      const c = code[end];
+      if (c === "(") depth++;
+      else if (c === ")") depth--;
+      else if (depth <= 0 && (c === ";" || c === "\n")) break;
+      else if (c === '"' || c === "'") {
+        const close = code.indexOf(c, end + 1);
+        if (close < 0) break;
+        end = close;
+      }
+    }
+    parts.push(code.slice(done, found.index), `@import${found[1]}${found[2]}`, code.slice(found.index + found[0].length, end).replace(/[^\n]/g, " "));
+    done = end;
+  }
+  return parts.join("") + code.slice(done);
 }
 
 class TooSlow extends Error {}
@@ -252,8 +292,8 @@ function withTreeSitter(language: string, loaded: LoadedLanguage, content: strin
       const get = (name: string) => captures.find((c) => c.name === name)?.node;
 
       if (symbol) {
-        const name = get("name")?.text;
         const whole = get("def");
+        const name = symbol === "part" && whole ? pagePartName(get("name")!.text, whole.text) : get("name")?.text;
         // In Dart the body of a function sits next to its first line, not inside it.
         const last = get("end") ?? whole;
         if (name && whole && last) found.push({ kind: symbol, name, start: whole.startPosition.row, end: last.endPosition.row });
@@ -301,7 +341,7 @@ function withTreeSitter(language: string, loaded: LoadedLanguage, content: strin
       }
 
       const src = get("src")?.text;
-      if (!src) continue;
+      if (!src || /[#@]\{/.test(src)) continue; // "#{$theme}/colors" is only known when the styles are built
       const cleaned = cleanSpec(language, src, fn);
       const name = get("name")?.text;
       if (name && language === "python") {

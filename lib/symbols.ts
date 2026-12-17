@@ -33,10 +33,47 @@ const C_FUNCTIONS = [
   "(function_definition declarator: (pointer_declarator declarator: (function_declarator declarator: (_) @name))) @def",
 ];
 
+// The parts of a web page someone would point at: its header, a section, a form. A div only when it has an id,
+// like the <div id="app"> that a whole app is drawn into. The names are written in `pagePartName`.
+const PAGE_PARTS: SymbolQueries = {
+  part: [
+    '((element (start_tag (tag_name) @name)) @def (#match? @name "^(header|nav|main|section|article|aside|footer|form|dialog)$"))',
+    '((element (start_tag (tag_name) @name (attribute (attribute_name) @_attr))) @def (#eq? @name "div") (#eq? @_attr "id"))',
+  ],
+};
+
+/**
+ * "section#pricing" when it has an id, else the heading inside it: section "Our team".
+ * Then its label for screen readers, then its first class. Only the plain tag when none of them is there.
+ */
+export function pagePartName(tag: string, html: string): string {
+  const start = html.slice(0, html.indexOf(">") + 1);
+  const attribute = (name: string) => new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i").exec(start)?.slice(1).find((v) => v !== undefined)?.trim();
+  const words = (text: string) => text.replace(/<[^>]*>/g, " ").replace(/&\w+;/g, " ").replace(/\s+/g, " ").trim().slice(0, 40);
+  const id = attribute("id");
+  if (id && !id.includes("{")) return `${tag}#${id}`; // "{id}" is filled in later by a framework
+  // Its own heading, not one of a section inside it: <main><section><h2>Prices</h2> isn't a main called "Prices".
+  // Nor the title of the first item in a list: a list of projects isn't called after the first project.
+  const inner = html.slice(start.length, 4000);
+  const found = /<h[1-6][^>]*>([\s\S]{0,300}?)<\/h[1-6]>/i.exec(inner);
+  const nested = /<(header|nav|main|section|article|aside|footer|form|dialog|ul|ol|table)\b/i.exec(inner);
+  const heading = found && (!nested || nested.index > found.index) ? found[1] : undefined;
+  const label = (heading && words(heading)) || attribute("aria-label");
+  if (label && !label.includes("{")) return `${tag} "${label}"`;
+  const action = tag === "form" && attribute("action"); // where a form sends what you type
+  if (action && /^[\w./~-]/.test(action) && action.length <= 40 && !action.includes("{")) return `form ${action}`;
+  const first = attribute("class")?.split(/\s+/)[0];
+  return first && /^[\w-]+$/.test(first) ? `${tag}.${first}` : tag;
+}
+
 const DART_SIGNATURES = ["function_signature", "getter_signature", "setter_signature"];
 
 export const SYMBOL_QUERIES: Record<string, SymbolQueries> = {
   javascript: JS_SYMBOLS,
+  html: PAGE_PARTS,
+  svelte: PAGE_PARTS,
+  astro: PAGE_PARTS,
+  vue: PAGE_PARTS,
   typescript: TS_SYMBOLS,
   tsx: TS_SYMBOLS,
   python: { function: [def("function_definition")], class: [def("class_definition")] },

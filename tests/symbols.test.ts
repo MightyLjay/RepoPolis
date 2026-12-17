@@ -70,6 +70,21 @@ test("functions at the top of an Astro page keep their real line numbers", async
   assert.deepEqual(await floors("a.astro", "---\nconst a = 1;\nfunction go() {}\n---\n<p>Hi</p>\n<script>\nfunction click() {}\n</script>"), ["function go:3+1", "function click:7+1"]);
 });
 
+test("a web page's floors are its parts, named by id, heading, label or class, with its script in between", async () => {
+  const page = [
+    "<header class=\"top bar\">", "  <nav aria-label=\"Main menu\"><a href=\"/\">Home</a></nav>", "</header>", "<script>", "function start() {}", "</script>",
+    "<main>", "  <section id=\"pricing\"><h2>Prices</h2></section>", "  <section>", "    <h2>Our <em>team</em></h2>", "    <form action=\"/join\"></form>", "  </section>",
+    "  <div id=\"app\"></div>", "  <div class=\"plain\"></div>", "</main>", "<footer>Bye</footer>",
+  ].join("\n");
+  assert.deepEqual(await floors("index.html", page), [
+    "part header.top:1+3", "part header.top.nav \"Main menu\":2+1", "function start:5+1", "part main:7+9", "part main.section#pricing:8+1",
+    "part main.section \"Our team\":9+4", "part section \"Our team\".form /join:11+1", "part main.div#app:13+1", "part footer:16+1",
+  ]);
+  assert.deepEqual(await floors("a.svelte", "<section id=\"{id}\">\n  <h1>{title}</h1>\n</section>"), ["part section:1+3"], "a framework fills these in later");
+  const list = "<section class=\"projects\">\n  <ul><li><h3>Finance</h3></li></ul>\n</section>\n<form action=\"#\"></form>";
+  assert.deepEqual(await floors("b.html", list), ["part section.projects:1+3", "part form:4+1"], "not called after its first item, and # goes nowhere");
+});
+
 test("a file in a language we can't list has no floors at all", async () => {
   assert.equal((await mapOf({ "a.scss": ".a { color: red }" })).files[0].symbols, undefined);
 });

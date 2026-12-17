@@ -7,7 +7,7 @@ import type { RepoMap } from "../types.ts";
 import { cached, load, save } from "./cache.ts";
 
 // Raise this when the map data changes shape or gets better, so old saved maps aren't used.
-const VERSION = 5;
+const VERSION = 6;
 const MINUTES = 1 / 60; // in hours
 const isCommit = (ref: string) => /^[0-9a-f]{40}$/.test(ref);
 
