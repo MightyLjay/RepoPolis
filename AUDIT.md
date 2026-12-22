@@ -1,4 +1,4 @@
-# Audit, 22 December 2026
+# Audit, 22 and 23 December 2026
 
 Branch `audit`, made from `demo-ready` (dbaa36b). Nothing here is pushed, merged or deployed.
 
@@ -72,6 +72,24 @@ so the AI's failure paths are real. No database, so nothing outside this compute
 No page errors in the console in any flow. The only console lines are the browser's own notes about the 4xx/5xx
 responses the flows asked for.
 
+## After the fixes
+
+The same checks on the final build of `audit`, with the same three servers.
+
+| Check | Before | After |
+|---|---|---|
+| `npm run typecheck` | passes | passes |
+| Strict check for unused code | 1 | 0 |
+| `npm test` | 106 of 106 | 123 of 123, 3.3 s |
+| `npm run selftest` | passes | passes, same counts |
+| `npm run build` | passes | passes |
+| `npm audit --omit=dev` | 0 known holes | no package changed |
+| Every flow above, with the real AI | all work | all work; the folder check again sent no `.env` and hid the key |
+| No AI key; made-up AI key | all work | all work |
+| A new question mid-tour; Back, a new question, Forward | page crashed | the new answer shows |
+| Quick click on a building | 1 of 4 | 4 of 4 |
+| Right key on a district's bars during a tour | moved the tour | stays at the stop |
+
 ## Findings
 
 Line numbers of fixed findings are from `demo-ready`, before the fix. Open ones are from `audit`.
@@ -82,19 +100,19 @@ Line numbers of fixed findings are from `demo-ready`, before the fix. Open ones 
 | # | Finding | Where | Status |
 |---|---|---|---|
 | 1 | Asking a new question during a tour, or Back, a new question, then Forward, crashed the page to "Road closed". The stop number outlived its answer. Seen in Chrome both ways. | `components/explorer.tsx` (stop state) | Fixed, ac015ad. Checked again in Chrome |
-| 2 | One crafted file froze the server for every visitor while its city was made. A pattern read ahead again from every possible start. 1 MB of PHP `use x` lines: 23 s. Package.swift of open `.target(`: 14 s. HTML of tag starts: 19 s, CSS `url(`: 14 s, JS `import`: 6 s. C#: 5,000 usings against 20,000 namespaces: 2.5 s. | `lib/symbols.ts:208`, `lib/project.ts:135`, `lib/urls.ts:42,48`, `lib/languages.ts:71`, `lib/resolve.ts:350` | Fixed: d42a3c2 (0.07 s), c7511dd (0.01 s), 844c826 (0.24 s for all three), cc7ce03 (0.1 s) |
+| 2 | One crafted file held up the server for every visitor while its city was made: a pattern read ahead again from every possible start. On a quiet machine, with the inputs the tests use: 1 MB of PHP `use x` lines 1.1 s, a Package.swift of open `.target(` 0.6 s, HTML of tag starts 2.1 s, CSS `url(` 1.7 s, JS `import` 1.1 s, C# with 5,000 usings against 20,000 namespaces 1.5 s. A bigger file takes longer, and a repo can hold many. (The commit messages give 6 to 23 s: those were measured while Chrome and three servers were running.) | `lib/symbols.ts:208`, `lib/project.ts:135`, `lib/urls.ts:42,48`, `lib/languages.ts:71`, `lib/resolve.ts:350` | Fixed, now 3 to 42 ms: d42a3c2, c7511dd and a47b3cf, 844c826, cc7ce03. Tests made strict in 5245157 |
 
 ### Medium
 
 | # | Finding | Where | Status |
 |---|---|---|---|
 | 3 | A short commit number followed by a folder (`abc1234/src`, `abc1234/docs`) downloaded the whole repo again for every folder | `lib/server/maps.ts:39-43` | Fixed, 578369e |
-| 4 | 300 made-up short commit numbers a minute from one visitor pushed every map and answer out of the server's memory | `lib/server/cache.ts` (`remember`) | Fixed, 4edb452 |
-| 5 | The AI routes said "The AI's answer couldn't be used" for problems that had nothing to do with the AI (a file with no code, GitHub not sending a file) and still used up one of the visitor's 15 AI answers a minute. A map made for an AI answer didn't count toward the map limit. | `lib/server/ai-route.ts:77-102` | Fixed, 2709057 |
+| 4 | 300 made-up short commit numbers a minute from one visitor pushed every map and answer out of the server's memory. Files read for the AI could do the same | `lib/server/cache.ts` (`remember`) | Fixed, 4edb452 and 69de694 |
+| 5 | The AI routes said "The AI's answer couldn't be used" for problems that had nothing to do with the AI (a file with no code, GitHub not sending a file) and still used up one of the visitor's 15 AI answers a minute. Maps made for an AI answer or a shared link's picture didn't count toward the map limit. | `lib/server/ai-route.ts:77-102`, `app/picture/[owner]/[repo]/route.tsx:22` | Fixed, 2709057, 69de694, d571f06 |
 | 6 | A short tour link opened with a visitor's own question as its heading and no note, while the code said a saved tour is always ours | `lib/share.ts:39`, `app/api/tour/route.ts:2` | Fixed, 3935947 (only matters once the database is on) |
 | 7 | A quick click on a building was often ignored: a hover that arrived between press and release redrew the city and the press was forgotten | `components/city/scene.tsx:318-341` | Fixed, cd33b49. In Chrome: 1 of 4 clicks worked before, 4 of 4 after |
-| 8 | Opening a big project's city held the page while the search box tried 11 example questions, each gathering every word again. Signal-iOS: 1.2 s | `lib/local-answer.ts:106`, `lib/relevant.ts:124` | Fixed, dd04194 (0.3 s) |
-| 9 | Go modules ending in `/v4` (Echo, Fiber, chi) were called "v4", so their files lost their roads | `lib/analyze.ts:150` | Fixed, 24d14c4 |
+| 8 | Opening a big project's city held the page while the search box tried 11 example questions, each gathering every word again. Signal-iOS: 1.2 s | `lib/local-answer.ts:106`, `lib/relevant.ts:80-90` | Fixed, dd04194 (0.3 s) |
+| 9 | Go modules ending in `/v4` (Echo, Fiber, chi) were called "v4", so their files lost their roads | `lib/analyze.ts:150` | Fixed, 24d14c4 and 7c820de (a folder really called `v1` keeps that name) |
 | 10 | Go and Java folder imports check every name in the folder. About 5 s on a made-up project the size of Kubernetes | `lib/names.ts:94-101` | Open. Needs an index of names per folder, a bigger change. Measured on a made-up project only |
 | 11 | Maps wait in one line, three at a time, with no limit on how many wait and no way to drop one whose visitor gave up | `lib/server/maps.ts:63` | Open. See question 6 |
 
@@ -103,18 +121,18 @@ Line numbers of fixed findings are from `demo-ready`, before the fix. Open ones 
 | # | Finding | Where | Status |
 |---|---|---|---|
 | 12 | A tour packed into a link could carry the number of another saved answer, so "Copy tour link" would lead somewhere else | `lib/share.ts` (`openSharedTour`) | Fixed, ed26388 |
-| 13 | Two districts could get the same name ("Town hall" and "Town Hall" on sindresorhus/ky) | `lib/ai/tasks.ts:52-61` | Fixed, 867c26a |
+| 13 | Two districts could get the same name ("Town hall" and "Town Hall" on sindresorhus/ky) | `lib/ai/tasks.ts:52-61` | Fixed, 867c26a and 6b77cd6. Districts past the first 80, which the AI never sees, aren't checked |
 | 14 | During a tour, pressing right on a district's bars also moved the tour on | `components/tour-bar.tsx:28` | Fixed, 9e4090a. Checked in Chrome: stop 2 before, stays at stop 1 after |
 | 15 | The roads stayed at the old height when an open building changed height | `components/explorer.tsx:373` | Fixed, cf9fe71. Height change checked by script, not looked at in the browser |
 | 16 | An import that climbs out of the repo (`../../outside.js`) drew a road to the top folder's index | `lib/resolve.ts:119` | Fixed, 11bb775 |
-| 17 | Deno imports showed up as a package called "https:", and `npm:`/`jsr:` kept their prefix | `lib/resolve.ts:132` | Fixed, 71e308b |
+| 17 | Deno imports showed up as a package called "https:", and `npm:`/`jsr:` kept their prefix | `lib/resolve.ts:132` | Fixed, 71e308b. A web address is now named by its site (`deno.land`, `esm.sh`), so all packages from one site count as one |
 | 18 | Dead code: a sign check against a value that never changed, an unused import | `components/city/scene.tsx:12,60`, `components/city/signs.tsx:51,63` | Fixed, 9d4288a |
 | 19 | The share picture had no test | `app/picture/[owner]/[repo]/route.tsx` | Test added, 2638e5b |
 | 20 | `/api/analyze` answers 422 for every failure and passes the error's own text to the visitor | `app/api/analyze/route.ts:34` | Open |
 | 21 | `/api/analyze` zips the whole map again for every visit, also when it was in memory | `app/api/analyze/route.ts:32` | Open |
 | 22 | Moving the mouse over the city redraws the legend's road counts on every hover | `components/legend.tsx:34-36`, `components/explorer.tsx:221` | Open |
 | 23 | The first tour of a project with no code (only images) says "0 stops that tell you the most" | `lib/local-answer.ts:93` | Open |
-| 24 | A file in the address that isn't on the map is dropped without a word | `components/explorer.tsx:85` | Open. See question 7 |
+| 24 | A file in the address that isn't on the map is dropped without a word | `components/explorer.tsx:86` | Open. See question 7 |
 | 25 | The test canvas used to check for 3D support is never let go | `components/explorer.tsx:504`, `app/page.tsx:168` | Open |
 | 26 | Safari before 16.4 has no `DecompressionStream`, so it can't open a city | `components/repo-page.tsx:20` | Open. See question 8 |
 | 27 | A `baseUrl` folder with the same name as an npm package hides the package | `lib/resolve.ts:162` | Open |
@@ -138,8 +156,26 @@ Line numbers of fixed findings are from `demo-ready`, before the fix. Open ones 
 - **Secrets:** no key reaches the page (`NEXT_PUBLIC_` is unused); `.env` files are never sent; passwords and keys
   in other files are hidden before the AI sees them. Checked in Chrome with a fake key.
 - **The AI can't make links** or run anything, whatever a project's files say to it.
-- **Input:** every API route checks its body with zod and answers 400 or 413 with a plain message.
+- **Input:** the AI routes check their body with zod; `/api/analyze` checks its one field by hand. All answer 400 or
+  413 with a plain message.
 - **Packages:** `npm audit --omit=dev` finds no known holes.
+
+## Second review
+
+A fresh reader went through the whole diff and compared old and new code on the same inputs. It found five real
+problems in the fixes themselves, all fixed with a failing test first:
+
+| Problem in a fix | Fix |
+|---|---|
+| Counting AI answers only when the AI is asked let a visitor with none left still have files read from GitHub, and those pushed maps out of memory | 69de694 |
+| The `/v4` fix renamed Go packages that really are called `v1` (`api/v1`) | 7c820de |
+| A refused district name fell back to a plain name that could be taken too | 6b77cd6 |
+| A bracket in a Package.swift comment (`// needs Foundation (for URL`) hid every target after it | a47b3cf |
+| The shared-link picture still made maps outside the map limit | d571f06 |
+
+It also found the speed tests too close to the old times (made strict in 5245157), and some wrong numbers and line
+references in this file, now corrected. Its random comparisons of the old and new address and PHP patterns
+(20,000 cases each) found no difference.
 
 ## Questions for you
 
@@ -156,7 +192,7 @@ Line numbers of fixed findings are from `demo-ready`, before the fix. Open ones 
    minute"?
 7. **A file that isn't on the map** in a link: show "That file isn't in this city" instead of opening nothing?
 8. **Old Safari:** show "update your browser", or keep it as it is?
-9. **This branch.** `audit` is 20 commits on top of `demo-ready`, not pushed. Merge it, and when?
+9. **This branch.** `audit` holds every commit in `git log demo-ready..audit`, none pushed. Merge it, and when?
 
 ## Not verified
 
@@ -167,5 +203,5 @@ Line numbers of fixed findings are from `demo-ready`, before the fix. Open ones 
 - **The real folder dialog.** The browser checks hand the files to the page directly.
 - **Going offline** and then opening `/folder`.
 - **The roads' height** (finding 15) was checked by script, not looked at.
-- **The real AI after the fixes.** The AI paths were checked with a pretend AI in the tests and a made-up key in
-  Chrome, to save the free requests.
+- **The AI's failure paths with the real Gemini.** They were checked with a made-up key and a pretend AI in the tests.
+  With the real key, only the main flows ran, a handful of free requests.
