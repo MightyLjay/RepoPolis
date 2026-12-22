@@ -9,7 +9,7 @@ import { makeWay, withOpen, type Aside, type OpenPlace } from "../../lib/city/fl
 import { sunkHeight, type CityPlan } from "../../lib/city/layout.ts";
 import { pick, type HeightNow, type Pick } from "../../lib/city/picking.ts";
 import type { Road } from "../../lib/city/roads.ts";
-import { createBuildings, createUniforms, type SharedUniforms } from "./buildings.ts";
+import { createBuildings, createUniforms } from "./buildings.ts";
 import { CameraRig, FIELD_OF_VIEW, type CameraHandle, type StartAt } from "./camera.tsx";
 import { createGround } from "./ground.ts";
 import { createOpenBuilding } from "./open-building.ts";
@@ -57,7 +57,6 @@ export function Scene(props: SceneProps) {
   const layer = useRef<HTMLDivElement>(null);
   const far = useRef(0);
   const home = useRef(props.plan.radius * 3);
-  const hidden = useRef(0);
   const { plan, lit, selected } = props;
   const open = props.open ?? null;
   const aside = useMemo(() => (open ? makeWay(plan, open) : NOBODY), [plan, open]);
@@ -76,7 +75,7 @@ export function Scene(props: SceneProps) {
       >
         <City {...props} open={open} aside={aside} height={height} far={far} home={home} />
         <CameraRig plan={plan} view={view} open={open} handle={props.camera} covered={props.covered} coveredBelow={props.coveredBelow} reducedMotion={props.reducedMotion} showcase={!!props.showcase} home={home} startAt={props.startAt} height={height} />
-        <SignMover signs={props.signs} layer={layer} hidden={hidden} covered={props.covered} coveredBelow={props.coveredBelow} />
+        <SignMover signs={props.signs} layer={layer} covered={props.covered} coveredBelow={props.coveredBelow} />
       </Canvas>
       <SignLayer signs={props.signs} layer={layer} active={props.hoveredFloor ? `f:${props.hoveredFloor}` : null} onPick={props.onSign} onHover={props.onSignHover} />
     </div>

@@ -8,14 +8,13 @@ import type { Sign } from "../../lib/city/signs.ts";
 interface MoverProps {
   signs: Sign[];
   layer: RefObject<HTMLDivElement | null>;
-  hidden: RefObject<number>;
   /** Pixels on the right and at the bottom that a panel covers. */
   covered: number;
   coveredBelow: number;
 }
 
 /** Moves the HTML signs along with the camera. Runs inside the canvas, the signs live outside it. */
-export function SignMover({ signs, layer, hidden, covered, coveredBelow }: MoverProps) {
+export function SignMover({ signs, layer, covered, coveredBelow }: MoverProps) {
   const at = useRef(new Vector3());
   const order = useRef<{ signs: Sign[]; sorted: number[]; widths: number[] }>({ signs: [], sorted: [], widths: [] });
 
@@ -48,7 +47,7 @@ export function SignMover({ signs, layer, hidden, covered, coveredBelow }: Mover
         // Low floors are closer together than their tags are high, so a tag may move down a little.
         if (above - (y - half) < half) y = Math.max(y, above + half + 0.01); // a hair, so rounding can't make them overlap
         const box = { l: x, r: x + width, t: y - half, b: y + half };
-        const show = !behind && x > -width && y > 14 && y < size.height - coveredBelow - 12 && hidden.current! < 0.5 && !taken.some((o) => box.l < o.r && box.r > o.l && box.t < o.b && box.b > o.t);
+        const show = !behind && x > -width && y > 14 && y < size.height - coveredBelow - 12 && !taken.some((o) => box.l < o.r && box.r > o.l && box.t < o.b && box.b > o.t);
         if (show) {
           taken.push(box);
           above = box.b;
@@ -60,7 +59,7 @@ export function SignMover({ signs, layer, hidden, covered, coveredBelow }: Mover
       at.current.set(sign.x, sign.y, sign.z).project(camera);
       const x = ((at.current.x + 1) / 2) * size.width;
       const y = ((1 - at.current.y) / 2) * size.height;
-      let show = at.current.z < 1 && x > -40 && x < size.width + 40 && y > 20 && y < size.height + 20 && hidden.current! < 0.5;
+      let show = at.current.z < 1 && x > -40 && x < size.width + 40 && y > 20 && y < size.height + 20;
       if (show) {
         // Estimated from the text, because measuring the real size of 50 signs every frame is slow.
         const half = Math.min(size.width * 0.35, Math.max(sign.text.length * 4.6, (sign.detail?.length ?? 0) * 3.4) + 14);
