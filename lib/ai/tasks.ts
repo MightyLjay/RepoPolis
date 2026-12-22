@@ -2,6 +2,7 @@
 // Every answer has a fixed shape, and everything in it is checked before anyone sees it.
 import { generateText, Output, type LanguageModel } from "ai";
 import { z } from "zod";
+import { plainFolderName } from "../city/signs.ts";
 import { checkAnswer, clip, type Answer } from "../tour.ts";
 import type { AskContext, ExplainContext, FileFacts, NamesContext } from "./context.ts";
 
@@ -53,10 +54,16 @@ export async function nameDistricts(model: LanguageModel, context: NamesContext)
   const list = context.districts.map((d) => `- ${d.path} (${d.files} files, ${d.languages.join(", ")}): ${d.samples.join(", ")}`).join("\n");
   const raw = await ask(model, namesShape, `Give every folder of this project a plain-English name.\n\n${project(context.project, `Readme:\n${context.readme || "(none)"}\n\nFolders, with a few of their files:\n${list}`)}`, 45);
   const known = new Set(context.districts.map((d) => d.path));
+  const named = new Set(raw.districts.map((d) => d.path));
+  // A district the AI didn't name keeps its own, like "Town hall" for the top folder. Two signs with one name
+  // would send people to the wrong place, so a name that's taken stays with the first one.
+  const taken = new Set(context.districts.filter((d) => !named.has(d.path)).map((d) => plainFolderName(d.path).toLowerCase()));
   const districts: Names["districts"] = {};
   for (const d of raw.districts) {
     const name = clip(d.name, 32);
-    if (known.has(d.path) && name) districts[d.path] = { name, about: clip(d.about, 200) };
+    if (!known.has(d.path) || !name || districts[d.path] || taken.has(name.toLowerCase())) continue;
+    taken.add(name.toLowerCase());
+    districts[d.path] = { name, about: clip(d.about, 200) };
   }
   return { project: clip(raw.project, 220), districts };
 }

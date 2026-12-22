@@ -203,6 +203,21 @@ test("district names are kept only for folders that exist", async () => {
   for (const d of Object.values(result.districts) as { name: string }[]) assert.ok(d.name.length <= 32);
 });
 
+test("two districts never get the same name, also not the top folder's", async () => {
+  // Seen on sindresorhus/ky: the AI called .github "Town Hall", which is already the name of the top folder.
+  const map = await mapOf({ ...SHOP, ".github/ci.yml": "on: push" });
+  reply = { json: { project: "A shop", districts: [
+    { path: ".github", name: "Town Hall", about: "Robots." },
+    { path: "src", name: "Front desk", about: "Runs the shop." },
+    { path: "tests", name: "front Desk", about: "Checks the shop." },
+  ] } };
+  const result = await (await post(names, { context: await contextForNames(map, read), input: {} })).json();
+  const names_ = Object.values(result.districts as Record<string, { name: string }>).map((d) => d.name.toLowerCase());
+  assert.equal(new Set(names_).size, names_.length, JSON.stringify(result.districts));
+  assert.ok(!names_.includes("town hall"), "the top folder is always called Town hall");
+  assert.equal(result.districts.src?.name, "Front desk", "the first one keeps its name");
+});
+
 test("wrong requests and AI problems give clear answers", async () => {
   const context = { project: "p", files: [], excerpts: [] };
   assert.equal((await post(ask, "not json")).status, 400);
