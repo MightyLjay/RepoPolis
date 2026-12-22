@@ -205,21 +205,41 @@ const NOT_CODE_ELSEWHERE = new RegExp(`${BLOCK_STRING}|${STRING}|${COMMENT}`, "g
 /** Import lines are followed exactly elsewhere. Here their words ("api" in org.x.api) would only confuse. */
 const IMPORT_LINES: Record<string, RegExp> = {
   c_sharp: /^[ \t]*(?:global[ \t]+)?using[ \t]+[\w. \t=]+;/gm,
-  php: /^[ \t]*use[ \t][^;]{0,2000};/gm,
 };
 const IMPORT_LINES_ELSEWHERE = /^[ \t]*(?:import|package)[ \t].*$/gm;
 
 /** Comments and strings can mention a name without using it, so they're blanked out first. */
 export function codeOnly(language: string, content: string): string {
-  return content
-    .replace(NOT_CODE[language] ?? NOT_CODE_ELSEWHERE, (found) => {
-      if (/^[/#]/.test(found)) return "";
-      // A quote without a partner isn't a string, like the one in "don't" on a PHP page.
-      const loose = /^(["'])(?!\1\1)/.test(found) && (found.length === 1 || found.at(-1) !== found[0]);
-      return loose ? found : '""';
-    })
-    // PHP also uses a trait inside a class with "use Name;". Only a name with a backslash is an import.
-    .replace(IMPORT_LINES[language] ?? IMPORT_LINES_ELSEWHERE, (line) => (language === "php" && !line.includes("\\") ? line : ""));
+  const code = content.replace(NOT_CODE[language] ?? NOT_CODE_ELSEWHERE, (found) => {
+    if (/^[/#]/.test(found)) return "";
+    // A quote without a partner isn't a string, like the one in "don't" on a PHP page.
+    const loose = /^(["'])(?!\1\1)/.test(found) && (found.length === 1 || found.at(-1) !== found[0]);
+    return loose ? found : '""';
+  });
+  return language === "php" ? withoutPhpImports(code) : code.replace(IMPORT_LINES[language] ?? IMPORT_LINES_ELSEWHERE, "");
+}
+
+/**
+ * Takes out "use App\Models\User;", which can span lines ("use App\{ Cart, Price };"), in one pass. A pattern
+ * that looked ahead for the semicolon from every line took 20 seconds on a file made of "use x" lines.
+ * PHP also uses a trait inside a class with "use Name;". Only a name with a backslash is an import.
+ */
+function withoutPhpImports(code: string): string {
+  let out = "", kept = 0, after = 0, semicolon = -Infinity;
+  for (const m of code.matchAll(/^[ \t]*use[ \t]/gm)) {
+    if (m.index < after) continue; // inside the statement before it
+    if (semicolon < m.index) {
+      const next = code.indexOf(";", m.index);
+      semicolon = next < 0 ? Infinity : next; // found once for all the lines before it
+    }
+    const end = m.index + m[0].length;
+    if (semicolon - end > 2000) continue;
+    after = semicolon + 1;
+    if (!code.slice(end, semicolon).includes("\\")) continue;
+    out += code.slice(kept, m.index);
+    kept = after;
+  }
+  return out + code.slice(kept);
 }
 
 /** Names used on their own, like `Context` or `save(`. `pkg.Save` and `Rack::Request` are kept apart as qualified names. */

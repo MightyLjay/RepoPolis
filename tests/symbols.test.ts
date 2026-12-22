@@ -88,3 +88,15 @@ test("a web page's floors are its parts, named by id, heading, label or class, w
 test("a file in a language we can't list has no floors at all", async () => {
   assert.equal((await mapOf({ "a.scss": ".a { color: red }" })).files[0].symbols, undefined);
 });
+
+test("PHP: use lines are taken out in one pass, also in a file made to be slow", async () => {
+  const { codeOnly } = await import("../lib/symbols.ts");
+  const php = "<?php\nuse App\\Models\\User;\nuse App\\{\n  Cart,\n  Price\n};\nclass Shop {\n  use HasFactory;\n  function f() { return new User(); }\n}";
+  const clean = codeOnly("php", php);
+  assert.ok(!clean.includes("Models") && !clean.includes("Cart"), clean);
+  assert.ok(clean.includes("use HasFactory;"), "a trait inside a class is code, not an import");
+  const started = performance.now();
+  codeOnly("php", "use x\n".repeat(166_666));
+  const ms = performance.now() - started;
+  assert.ok(ms < 500, `a 1 MB file took ${Math.round(ms)} ms`);
+});
