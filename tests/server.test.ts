@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import { POST as analyze } from "../app/api/analyze/route.ts";
-import { limited } from "../lib/server/limit.ts";
+import { limited, MAPS } from "../lib/server/limit.ts";
 import { getMap, mapKey } from "../lib/server/maps.ts";
 import { remember, save } from "../lib/server/cache.ts";
 import { archive } from "./helpers.ts";
@@ -218,6 +218,13 @@ test("a shared link gets a picture of the city, and a plain sign when there's no
   const missing = await get("corner", "private-thing");
   assert.equal(missing.status, 200, "a sign without a city, so chat apps still show something");
   assert.match(missing.headers.get("cache-control")!, /max-age=60\b/, "and it isn't remembered for long");
+
+  // A new map costs the same here as anywhere else.
+  const busy = new Request("http://x", { headers: { "x-forwarded-for": "8.8.8.8" } });
+  while (!limited(busy, "maps", MAPS)) { /* use up this visitor's maps */ }
+  const refused = await get("corner", "brand-new");
+  assert.equal(refused.status, 200, "still a sign");
+  assert.match(refused.headers.get("cache-control")!, /max-age=60\b/, "but no city");
 
   assert.equal((await get("../etc", "x")).status, 404);
   assert.equal((await get("corner", "shop", "?ref=main")).status, 404, "only a whole commit number");

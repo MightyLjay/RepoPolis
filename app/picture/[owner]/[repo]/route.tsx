@@ -3,7 +3,7 @@
 import { ImageResponse } from "next/og";
 import { drawCity, SEA } from "../../../../lib/city/postcard.ts";
 import { planCity } from "../../../../lib/city/layout.ts";
-import { limited } from "../../../../lib/server/limit.ts";
+import { charge, limited, MAPS } from "../../../../lib/server/limit.ts";
 import { getMap } from "../../../../lib/server/maps.ts";
 import type { RepoMap } from "../../../../lib/types.ts";
 import { count } from "../../../../lib/words.ts";
@@ -18,8 +18,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ owne
   const isRepo = /^[\w-]{1,60}$/.test(owner) && /^(?!\.+$)[\w.-]{1,120}$/.test(repo) && (!ref || /^[0-9a-f]{40}$/.test(ref));
   if (!isRepo || limited(request, "pictures", { minute: 20, day: 500 })) return new Response("Not available", { status: isRepo ? 429 : 404 });
 
-  // A repo that doesn't exist or is too big still gets a sign, only without a city.
-  const map = await getMap({ owner, name: repo, ref }).catch(() => null);
+  // A repo that doesn't exist or is too big still gets a sign, only without a city. So does a visitor who made
+  // too many new maps: a new one costs the same here as on the main page.
+  const map = await getMap({ owner, name: repo, ref }, () => charge(request, "maps", MAPS)).catch(() => null);
   const city = map && `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}"><g transform="translate(70 14)">${drawCity(planCity(map), WIDTH - 90, HEIGHT - 40)}</g></svg>`;
 
   return new ImageResponse(<Card title={`${owner}/${repo}`} map={map} city={city} />, {
