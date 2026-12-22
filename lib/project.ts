@@ -138,6 +138,12 @@ function swiftTargets(content: string): Map<string, string> {
     const own: string[] = [];
     let i = m.index + m[1].length + 2, from = i, depth = 1;
     for (; i < content.length && i < m.index + 5000 && depth > 0; i++) {
+      // Brackets in comments and strings are only text: "// needs Foundation (for URL" mustn't count.
+      const text = endOfText(content, i);
+      if (text >= 0) {
+        i = text;
+        continue;
+      }
       if (content[i] === "(") {
         if (depth === 1) own.push(content.slice(from, i));
         depth++;
@@ -154,6 +160,23 @@ function swiftTargets(content: string): Map<string, string> {
     if (path || !targets.has(m[2])) targets.set(m[2], path ?? `${m[1] === "testTarget" ? "Tests" : "Sources"}/${m[2]}`);
   }
   return targets;
+}
+
+/** Where a Swift comment or string that starts at `i` ends (its last letter), or -1 when none starts there. */
+function endOfText(content: string, i: number): number {
+  if (content[i] !== "/" && content[i] !== '"') return -1; // most letters, so answered first
+  const close = (end: string, from: number) => {
+    const at = content.indexOf(end, from);
+    return at < 0 ? content.length : at + end.length - 1;
+  };
+  if (content.startsWith("//", i)) return close("\n", i + 2);
+  if (content.startsWith("/*", i)) return close("*/", i + 2);
+  if (content.startsWith('"""', i)) return close('"""', i + 3);
+  if (content[i] !== '"') return -1;
+  let at = i;
+  do at = content.indexOf('"', at + 1);
+  while (at > 0 && content[at - 1] === "\\"); // \" is a quote inside the string
+  return at < 0 ? content.length : at;
 }
 
 /** JSON that may contain comments and trailing commas, as tsconfig files usually do. */

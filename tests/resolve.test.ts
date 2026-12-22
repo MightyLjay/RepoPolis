@@ -293,6 +293,14 @@ test("Swift: a Package.swift made to be slow is read in a moment", async () => {
   assert.ok(ms < 300, `took ${Math.round(ms)} ms`);
   const real = readProjectConfig([{ path: "Package.swift", content: `let package = Package(name: "Shop", targets: [\n.target(name: "Cart", dependencies: [.target(name: "Money"), "Tax"], path: "Code/Cart"),\n.target(name: "Money"),\n.testTarget(name: "CartTests")])`, bytes: 0 }]);
   assert.deepEqual([...real.swiftModules], [["Cart", "Code/Cart"], ["Money", "Sources/Money"], ["CartTests", "Tests/CartTests"]]);
+
+  // A bracket in a comment or a string is only text, and mustn't hide the targets after it.
+  const loose = readProjectConfig([{ path: "Package.swift", bytes: 0, content: `let package = Package(name: "App", targets: [
+  .target(name: "Core", exclude: ["notes(old"]), // needs Foundation (for URL
+  .target(name: "UI", path: "Code/UI"),
+  .testTarget(name: "UITests", path: "Checks/UI"),
+])` }]);
+  assert.deepEqual([...loose.swiftModules], [["Core", "Sources/Core"], ["UI", "Code/UI"], ["UITests", "Checks/UI"]]);
 });
 
 test("Go: a module ending in /v4 is still called by its own name", async () => {
