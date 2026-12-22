@@ -1,5 +1,6 @@
 // Works out where the camera should stand so a set of points exactly fills the screen. Pure maths.
-import type { Building } from "./layout.ts";
+import type { Building, CityPlan } from "./layout.ts";
+import { blockedBy, type HeightNow } from "./picking.ts";
 
 export interface Point {
   x: number;
@@ -48,4 +49,52 @@ export function cornersOf(buildings: Building[]): Point[] {
   return buildings.flatMap((b) =>
     [-0.5, 0.5].flatMap((sx) => [-0.5, 0.5].flatMap((sz) => [0, b.h].map((y) => ({ x: b.x + sx * b.w, y, z: b.z + sz * b.d })))),
   );
+}
+
+/** The free part of the screen in pixels, the whole picture's height, and the camera's field of view in degrees. */
+export interface Screen {
+  w: number;
+  h: number;
+  height: number;
+  fieldOfView: number;
+}
+
+export interface BuildingShot extends Shot {
+  turn: number;
+  tilt: number;
+}
+
+/** A sign stands this many pixels tall above its point on the roof, with a little room to spare. */
+const SIGN_ROOM = 48;
+
+/**
+ * Where to stand to visit one building: the building, its sign and a bit of the streets around it in
+ * the free part of the screen, from the side with the clearest view and close to the direction `now`.
+ */
+export function buildingShot(plan: CityPlan, index: number, now: number, screen: Screen, height: HeightNow): BuildingShot {
+  const b = plan.buildings[index];
+  const middle = { x: b.x, y: b.h * 0.5, z: b.z };
+  const half = Math.tan((screen.fieldOfView / 2) * (Math.PI / 180)) * 0.9; // 0.9 leaves a margin
+  const tanX = half * (screen.w / screen.height);
+  const tanY = half * (Math.max(screen.h / 2, screen.h - 2 * SIGN_ROOM) / screen.height);
+  // Measured from the building's middle. Measured from the middle of the city, as before, the camera
+  // stood too close to buildings on the near side and cut off their signs.
+  const around = cornersOf([{ ...b, x: 0, z: 0, w: b.w * 3.4, d: b.d * 3.4, h: b.h + 1 }]).map((p) => ({ ...p, y: p.y - middle.y }));
+  let best: BuildingShot & { cost: number } = { target: middle, distance: 15, turn: now, tilt: 0.95, cost: Infinity };
+  for (const tilt of [0.95, 0.75, 0.52]) {
+    for (let step = 0; step < 12; step++) {
+      // Walk around the building. Staying close to the current direction wins ties, so the camera
+      // doesn't swing around for nothing.
+      const away = (step % 2 ? 1 : -1) * Math.ceil(step / 2) * (Math.PI / 6);
+      const turn = now + away;
+      const shot = frame(around, turn, tilt, tanX, tanY);
+      const distance = Math.max(15, shot.distance);
+      const target = { x: middle.x + shot.target.x, y: middle.y + shot.target.y, z: middle.z + shot.target.z };
+      const eye = { x: target.x + Math.sin(turn) * Math.sin(tilt) * distance, y: target.y + Math.cos(tilt) * distance, z: target.z + Math.cos(turn) * Math.sin(tilt) * distance };
+      const cost = blockedBy(plan, eye, middle, index, height) * 3 + blockedBy(plan, eye, { ...middle, y: b.h * 0.95 }, index, height) * 4 + Math.abs(away) * 0.5 + (0.95 - tilt) * 2.5;
+      if (cost < best.cost) best = { target, distance, turn, tilt, cost };
+    }
+  }
+  const { cost: _, ...shot } = best;
+  return shot;
 }

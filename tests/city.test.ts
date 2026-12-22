@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { frame } from "../lib/city/framing.ts";
+import { buildingShot, frame } from "../lib/city/framing.ts";
 import { planCity, type CityPlan } from "../lib/city/layout.ts";
 import { allRoads, arch, highways, roadsOfBuilding } from "../lib/city/roads.ts";
 import { treemap, type Rect } from "../lib/city/treemap.ts";
@@ -94,5 +94,37 @@ test("the camera stands exactly far enough back to show every point", () => {
     });
     assert.ok(Math.max(...edges) <= 1 + 1e-9, `turn ${turn}: ${Math.max(...edges)}`);
     assert.ok(Math.max(...edges) > 0.98, "no needless empty space");
+  }
+});
+
+test("visiting a building keeps it and its sign in the free part of the screen, wherever it stands", async () => {
+  // Tall and short buildings in several folders: a city as big as a real project's, so many stand far from its middle.
+  const project: Record<string, string> = {};
+  for (let i = 0; i < 150; i++) project[`${["src", "api", "web/pages", "lib/util", "docs", "app/staff"][i % 6]}/f${i}.ts`] = "export const a = 1;\n".repeat(i % 9 === 0 ? 1500 : 10 + (i % 40) * 9);
+  const plan = planCity(await mapOf(project));
+  const fieldOfView = 38;
+  // A laptop with the answer panel and the tour bar open, a big screen, and a narrow window.
+  for (const screen of [{ w: 620, h: 514, height: 704 }, { w: 1516, h: 826, height: 1016 }, { w: 300, h: 560, height: 760 }]) {
+    const pixels = screen.height / 2 / Math.tan((fieldOfView / 2) * (Math.PI / 180));
+    for (const b of plan.buildings) {
+      for (const now of [0, 0.62, 2, -2.5]) {
+        const { target, distance, turn, tilt } = buildingShot(plan, b.index, now, { ...screen, fieldOfView }, (x) => x.h);
+        // Where a point lands, in pixels from the top left of the free part. Its middle is where the camera looks.
+        const onScreen = (p: { x: number; y: number; z: number }) => {
+          const q = { x: p.x - target.x, y: p.y - target.y, z: p.z - target.z };
+          const away = distance - (q.x * Math.sin(turn) * Math.sin(tilt) + q.y * Math.cos(tilt) + q.z * Math.cos(turn) * Math.sin(tilt));
+          const across = q.x * Math.cos(turn) - q.z * Math.sin(turn);
+          const up = -q.x * Math.sin(turn) * Math.cos(tilt) + q.y * Math.sin(tilt) - q.z * Math.cos(turn) * Math.cos(tilt);
+          return { x: screen.w / 2 + (across / away) * pixels, y: screen.h / 2 - (up / away) * pixels };
+        };
+        const sign = onScreen({ x: b.x, y: b.h + 1, z: b.z }); // where explorer.tsx puts a stop's sign
+        const where = `${b.file.path} on a ${screen.w}x${screen.h} screen, from ${now}`;
+        assert.ok(sign.y - 38 >= 0, `the sign of ${where} is cut off at the top (${Math.round(sign.y - 38)}px)`);
+        for (const sx of [-0.5, 0.5]) for (const sz of [-0.5, 0.5]) {
+          const foot = onScreen({ x: b.x + sx * b.w, y: 0, z: b.z + sz * b.d });
+          assert.ok(foot.y <= screen.h && foot.x >= 0 && foot.x <= screen.w, `the foot of ${where} is off the screen`);
+        }
+      }
+    }
   }
 });

@@ -6,7 +6,7 @@ import { useEffect, useImperativeHandle, useMemo, useRef, type Ref, type RefObje
 import { PerspectiveCamera, Raycaster, Vector2, Vector3 } from "three";
 import type { CityPlan } from "../../lib/city/layout.ts";
 import type { OpenPlace } from "../../lib/city/floors.ts";
-import { cornersOf, frame, type Point } from "../../lib/city/framing.ts";
+import { buildingShot, cornersOf, frame, type Point } from "../../lib/city/framing.ts";
 import { blockedBy, distanceToCity, insideBuilding, type HeightNow } from "../../lib/city/picking.ts";
 
 const { ACTION } = CameraControlsImpl;
@@ -152,26 +152,9 @@ export function CameraRig({ plan, view, open, handle, covered, coveredBelow, red
     visitBuilding: (index) => {
       heading.current = `file${index}`;
       if (open && heading.current === isOpen) return visitOpen(open);
-      const b = plan.buildings[index];
-      // Room around it for its sign, its neighbours and the roads leaving it.
-      const around = cornersOf([{ ...b, w: b.w * 3.4, d: b.d * 3.4, h: b.h * 1.25 + 2 }]);
-      const half = Math.tan((FIELD_OF_VIEW / 2) * (Math.PI / 180));
-      const distance = Math.max(15, frame(around, 0.8, 0.95, half * (free.w / size.height), half * (free.h / size.height)).distance);
-      const middle = { x: b.x, y: b.h * 0.5, z: b.z };
-      // Walk around the building and take the side with the clearest view. Staying close to the
-      // current direction wins ties, so the camera doesn't swing around for nothing.
-      const now = controls.current?.azimuthAngle ?? 0;
-      let best = { turn: now, tilt: 0.95, cost: Infinity };
-      for (const tilt of [0.95, 0.75, 0.52]) {
-        for (let step = 0; step < 12; step++) {
-          const away = (step % 2 ? 1 : -1) * Math.ceil(step / 2) * (Math.PI / 6);
-          const turn = now + away;
-          const eye = { x: b.x + Math.sin(turn) * Math.sin(tilt) * distance, y: middle.y + Math.cos(tilt) * distance, z: b.z + Math.cos(turn) * Math.sin(tilt) * distance };
-          const cost = blockedBy(plan, eye, middle, index, height) * 3 + blockedBy(plan, eye, { ...middle, y: b.h * 0.95 }, index, height) * 4 + Math.abs(away) * 0.5 + (0.95 - tilt) * 2.5;
-          if (cost < best.cost) best = { turn, tilt, cost };
-        }
-      }
-      look(middle.x, middle.y, middle.z, distance, true, best.turn, best.tilt);
+      const screen = { w: free.w, h: free.h, height: size.height, fieldOfView: FIELD_OF_VIEW };
+      const { target, distance, turn, tilt } = buildingShot(plan, index, controls.current?.azimuthAngle ?? 0, screen, height);
+      look(target.x, target.y, target.z, distance, true, turn, tilt);
     },
     visitDistrict: (index) => {
       heading.current = `folder${index}`;
