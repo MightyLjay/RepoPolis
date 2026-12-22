@@ -12,6 +12,7 @@
     "analyze": "tsx scripts/analyze.ts",
     "accuracy": "tsx scripts/accuracy.ts",
     "selftest": "tsx scripts/selftest.ts",
+    "size": "tsx scripts/first-load.ts",
     "test": "tsx --test \"tests/*.test.ts\"",
     "typecheck": "tsc --noEmit"
   },

@@ -163,7 +163,7 @@ Walked through by a script in Chrome, the way a visitor would use it. The last t
 - [x] Start page with a live city of this app's own code
 - [x] Every repo has its own address, like GitHub: `/pallets/flask`
 - [x] Works on a phone, with the keyboard only, with less motion, and as a list without 3D
-- [x] The first page download is 135 kB. The 3D code loads after it
+- [x] The first page download is 229 kB, zipped. The 3D code loads after it. `npm run size` measures it after a build
 - [x] Fix: after the dev server reloaded, tree-sitter stopped working and every road became an estimate
 
 ## Finished: phase 1, map data
