@@ -102,3 +102,24 @@ test("media becomes a building without being opened, whatever its size", async (
   const map = await mapOf({ "film.mp4": "" });
   assert.deepEqual([map.files[0].language, map.files[0].lines, map.files[0].parsedBy], ["video", 0, "none"]);
 });
+
+test("text made to be slow is searched for addresses and imports in a moment, and still finds them", async () => {
+  const { attributeUrls, tagUrls } = await import("../lib/urls.ts");
+  const { LANGUAGES } = await import("../lib/languages.ts");
+  const ms = (run: () => unknown) => {
+    const started = performance.now();
+    run();
+    return Math.round(performance.now() - started);
+  };
+  const jsImports = (text: string) => LANGUAGES.javascript.regex!.flatMap((re) => [...text.matchAll(new RegExp(re.source, re.flags))].map((m) => m[1]));
+  const times = {
+    page: ms(() => tagUrls("<a ".repeat(333_333))),
+    style: ms(() => attributeUrls("div", "style", "url(".repeat(250_000))),
+    script: ms(() => jsImports("import ".repeat(150_000))),
+  };
+  assert.ok(Object.values(times).every((t) => t < 400), JSON.stringify(times));
+
+  assert.deepEqual(tagUrls(`<a class="x" href="page.html" title="<?= $t ?>">Go</a> <img\n src="logo.png">`).map((u) => u.url), ["page.html", "logo.png"]);
+  assert.deepEqual(attributeUrls("div", "style", "background: url('a.png'), url(b.png)").map((u) => u.url), ["a.png", "b.png"]);
+  assert.deepEqual(jsImports(`import {\n  important,\n  exported\n} from "./shop";\nexport * from './cart';\nimport type { A } from "./types";`), ["./shop", "./cart", "./types"]);
+});

@@ -68,7 +68,8 @@ const JS_QUERIES: QueryPattern[] = [
 ];
 
 const JS_REGEX = [
-  /\b(?:import|export)\s[^'"]{0,3000}?\sfrom\s*['"]([^'"\n]+)['"]/g,
+  // Up to "from", but never past the next import: from every import, a file of nothing but imports was read to its end.
+  /\b(?:import|export)\s(?:(?!\b(?:import|export)\s)[^'"]){0,3000}?\sfrom\s*['"]([^'"\n]+)['"]/g,
   /import\s*['"]([^'"\n]+)['"]/g,
   /require\(\s*['"]([^'"\n]+)['"]\s*\)/g,
   /import\(\s*['"]([^'"\n]+)['"]\s*\)/g,

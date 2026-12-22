@@ -39,13 +39,33 @@ export function unwrapCssUrl(text: string): string {
 }
 
 function cssUrls(css: string): string[] {
-  return [...css.matchAll(/url(\([^)]{0,2000}\))/gi)].map((m) => unwrapCssUrl(m[1]));
+  return [...upTo(css, /url\(/gi, ")", 2000)].map(([, inside]) => unwrapCssUrl(`(${inside})`));
+}
+
+/**
+ * Each match of `start`, with the text after it up to the next `end`, when that's at most `most` letters away.
+ * The same as the pattern start[^end]{0,most}end, in one pass: that pattern reads up to `most` letters again
+ * from every start, and a file made of starts without an end took 20 seconds.
+ */
+function* upTo(text: string, start: RegExp, end: string, most: number): Generator<[RegExpExecArray, string]> {
+  let next = -Infinity, after = 0;
+  for (const m of text.matchAll(start)) {
+    if (m.index < after) continue; // inside the one before it
+    const from = m.index + m[0].length;
+    if (next < from) {
+      const at = text.indexOf(end, from);
+      next = at < 0 ? Infinity : at; // found once for all the starts before it
+    }
+    if (next - from > most) continue;
+    after = next + end.length;
+    yield [m, text.slice(from, next)];
+  }
 }
 
 /** HTML addresses by text search, for files that mix HTML with other code, like PHP and Vue. */
 export function tagUrls(content: string): UrlRef[] {
   const found: UrlRef[] = [];
-  for (const [, tag, attributes] of withoutComments(content).matchAll(/<([a-z][\w-]{0,50})\s([^>]{0,2000})>/gi)) {
+  for (const [[, tag], attributes] of upTo(withoutComments(content), /<([a-z][\w-]{0,50})\s/gi, ">", 2000)) {
     for (const [, name, double, single] of attributes.matchAll(/(?<![\w:-])([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
       found.push(...attributeUrls(tag, name, double ?? single, true));
     }
