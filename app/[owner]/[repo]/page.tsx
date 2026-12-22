@@ -19,7 +19,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     title,
     description,
     // What chat apps and social sites show when someone shares the link.
-    openGraph: { title: `${title} as a city`, description, siteName: "RepoAtlas", type: "website", images: [{ url: picture, width: 1200, height: 630, alt: `The city of ${title} at night` }] },
+    openGraph: { title: `${title} as a city`, description, siteName: "RepoPolis", type: "website", images: [{ url: picture, width: 1200, height: 630, alt: `The city of ${title} at night` }] },
     twitter: { card: "summary_large_image" },
   };
 }

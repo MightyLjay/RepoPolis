@@ -15,7 +15,7 @@ export function FolderPage() {
     <main className="waiting">
       <div className="road-sign">
         <h1>No folder open</h1>
-        <p>Your files are never uploaded, so RepoAtlas forgets them when the page reloads. Pick the folder again to see its city.</p>
+        <p>Your files are never uploaded, so RepoPolis forgets them when the page reloads. Pick the folder again to see its city.</p>
       </div>
       <div className="waiting-actions">
         <Link href="/" className="button primary">Pick a folder</Link>

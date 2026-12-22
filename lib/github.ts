@@ -25,7 +25,7 @@ function download({ owner, name }: RepoRef, ref: string, signal: AbortSignal, to
   const url = token
     ? `https://api.github.com/repos/${owner}/${name}/tarball${safeRef && `/${safeRef}`}`
     : `https://codeload.github.com/${owner}/${name}/tar.gz/${safeRef || "HEAD"}`;
-  const headers: Record<string, string> = { "User-Agent": "RepoAtlas" };
+  const headers: Record<string, string> = { "User-Agent": "RepoPolis" };
   if (token) headers.Authorization = `Bearer ${token}`;
   return fetch(url, { headers, redirect: "follow", signal });
 }
@@ -37,7 +37,7 @@ async function readUpTo(res: Response, most: number): Promise<Buffer> {
   // Leaving this loop early also stops the download.
   for await (const part of res.body as unknown as AsyncIterable<Uint8Array>) {
     size += part.length;
-    if (size > most) throw new Error("This repo is too big for RepoAtlas right now.");
+    if (size > most) throw new Error("This repo is too big for RepoPolis right now.");
     parts.push(part);
   }
   return Buffer.concat(parts);

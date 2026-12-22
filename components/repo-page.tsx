@@ -13,7 +13,7 @@ async function loadMap(url: string, signal: AbortSignal): Promise<RepoMap> {
     res = await fetch("/api/analyze", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/gzip" }, body: JSON.stringify({ url }), signal });
   } catch (err) {
     if (signal.aborted) throw err;
-    throw new Error("Couldn't reach RepoAtlas. Check your internet connection and try again.");
+    throw new Error("Couldn't reach RepoPolis. Check your internet connection and try again.");
   }
   // A crashed or timed-out server answers with a web page instead of JSON.
   const zipped = res.headers.get("content-type") === "application/gzip";

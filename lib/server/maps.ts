@@ -54,8 +54,8 @@ export async function getMap(repo: RepoRef, beforeMaking: () => void = () => {})
 
 // Every project takes memory while it's being read, so a busy server does a few at a time. The others wait.
 const AT_ONCE = 3;
-const shared = globalThis as { repoAtlasTurns?: { busy: number; waiting: (() => void)[] } };
-const turns = (shared.repoAtlasTurns ??= { busy: 0, waiting: [] });
+const shared = globalThis as { repoPolisTurns?: { busy: number; waiting: (() => void)[] } };
+const turns = (shared.repoPolisTurns ??= { busy: 0, waiting: [] });
 
 async function inTurn<T>(work: () => Promise<T>): Promise<T> {
   if (turns.busy >= AT_ONCE) await new Promise<void>((go) => turns.waiting.push(go));

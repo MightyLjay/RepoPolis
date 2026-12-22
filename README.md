@@ -1,4 +1,4 @@
-# RepoAtlas
+# RepoPolis
 
 Explore any codebase as a 3D city. Paste a GitHub link, or pick any code folder on your computer, and walk through it.
 

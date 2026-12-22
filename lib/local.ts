@@ -1,4 +1,4 @@
-// Reads a folder on your computer, so you can test RepoAtlas on your own projects offline.
+// Reads a folder on your computer, so you can test RepoPolis on your own projects offline.
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { mediaKind, toSourceFiles, type LeftOut, type RawFile } from "./files.ts";

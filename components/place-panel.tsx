@@ -80,7 +80,7 @@ export function FilePanel({ map, file, source, focus, explanation, floor, onFloo
   return (
     <Panel title={nameOfFile(file.path)} subtitle={file.path} color={colorOf(file.language)} focus={focus} onClose={onClose}>
       <p className="lead">
-        {file.unread && !media ? `${file.language === "document" ? "Document" : `${languageName(file.language)} file`}, ${fileSize(file.bytes)}. A page links to it, so it's on the map, but RepoAtlas doesn't read it.`
+        {file.unread && !media ? `${file.language === "document" ? "Document" : `${languageName(file.language)} file`}, ${fileSize(file.bytes)}. A page links to it, so it's on the map, but RepoPolis doesn't read it.`
           : media ? `${languageName(file.language).replace(/s$/, "")} file, ${fileSize(file.bytes)}.` : `${languageName(file.language)}, ${count(file.lines, "line")}.`}{" "}
         {usedBy.length ? `${count(usedBy.length, "other file")} ${usedBy.length === 1 ? "uses" : "use"} it.` : "No other file in this project uses it directly."}
       </p>

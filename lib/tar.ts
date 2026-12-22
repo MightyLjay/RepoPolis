@@ -11,7 +11,7 @@ export interface TarVisitor {
 }
 
 const BLOCK = 512;
-const TOO_BIG = "This repo is too big for RepoAtlas right now.";
+const TOO_BIG = "This repo is too big for RepoPolis right now.";
 const DAMAGED = "The download from GitHub was damaged. Please try again.";
 
 /** Unpacks a little at a time. The whole repo never has to fit in memory. */

@@ -13,8 +13,8 @@ interface Memory {
   busy: Map<string, Promise<unknown>>;
 }
 // Next.js gives each API route its own copy of this file. globalThis is the one place they share.
-const shared = globalThis as { repoAtlasCache?: Memory };
-const memory = (shared.repoAtlasCache ??= { values: new Map(), busy: new Map() });
+const shared = globalThis as { repoPolisCache?: Memory };
+const memory = (shared.repoPolisCache ??= { values: new Map(), busy: new Map() });
 
 interface Options<T> {
   /** How long to keep it in memory. */

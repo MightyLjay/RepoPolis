@@ -1,4 +1,4 @@
-# Putting RepoAtlas online
+# Putting RepoPolis online
 
 Everything here fits in free plans. Only step 1 is required. Without steps 2 and 3, questions are answered from the map alone and tour links are longer.
 

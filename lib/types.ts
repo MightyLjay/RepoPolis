@@ -1,4 +1,4 @@
-// The map data RepoAtlas builds from a repo. The 3D city (weeks 4–7) and the AI layer
+// The map data RepoPolis builds from a repo. The 3D city (weeks 4–7) and the AI layer
 // (weeks 8–10) both read this shape, so keep it stable and add fields rather than rename them.
 
 /** How a file's imports were found. "estimated" parts of the map come from regex. */

@@ -61,7 +61,7 @@ const EXPECTED_ROADS: [string, string][] = [
 const EXPECTED_PACKAGES = ["react", "zod", "requests", "dataclasses", "fmt", "serde", "stdio.h", "java.util", "json"];
 
 async function main() {
-  const dir = mkdtempSync(join(tmpdir(), "repoatlas-"));
+  const dir = mkdtempSync(join(tmpdir(), "repopolis-"));
   try {
     for (const [path, content] of Object.entries(SAMPLE)) {
       mkdirSync(dirname(join(dir, path)), { recursive: true });

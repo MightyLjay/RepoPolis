@@ -44,7 +44,7 @@ after(() => {
   delete process.env.SUPABASE_SERVICE_ROLE_KEY;
 });
 /** As if the server was just started: it knows nothing, and only the database is left. */
-const restart = () => (globalThis as { repoAtlasCache?: { values: Map<string, unknown> } }).repoAtlasCache!.values.clear();
+const restart = () => (globalThis as { repoPolisCache?: { values: Map<string, unknown> } }).repoPolisCache!.values.clear();
 beforeEach(() => {
   restart();
   rows.clear();

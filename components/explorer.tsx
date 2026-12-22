@@ -336,9 +336,9 @@ export function Explorer({ map, source, shared = null }: Props) {
   return (
     <div className="explorer">
       <header className="top-bar">
-        <Link href="/" className="brand" aria-label="RepoAtlas start page">
+        <Link href="/" className="brand" aria-label="RepoPolis start page">
           <Mark />
-          <span>RepoAtlas</span>
+          <span>RepoPolis</span>
         </Link>
         <h1 className="repo-name" title={title}>
           {title}

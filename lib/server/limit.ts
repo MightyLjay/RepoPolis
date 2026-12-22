@@ -2,8 +2,8 @@
 // simple, free, and enough for a site this size.
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
-const shared = globalThis as { repoAtlasVisits?: Map<string, number[]> };
-const visits: Map<string, number[]> = (shared.repoAtlasVisits ??= new Map());
+const shared = globalThis as { repoPolisVisits?: Map<string, number[]> };
+const visits: Map<string, number[]> = (shared.repoPolisVisits ??= new Map());
 
 interface Limits {
   minute: number;

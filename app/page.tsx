@@ -95,7 +95,7 @@ export default function Home() {
       onDrop={onDrop}
     >
       <div className="start-card">
-        <p className="brand"><Mark /> <span>RepoAtlas</span></p>
+        <p className="brand"><Mark /> <span>RepoPolis</span></p>
         <h1>See any codebase as a city</h1>
         <p className="start-lead">Every file is a building and every import is a road. Walk around, ask how something works, and watch the right windows light up.</p>
         <form
@@ -198,7 +198,7 @@ function DemoCity() {
         onSign={(sign) => enter("folder", sign.key.slice(2))}
         onLost={setFailed}
       />
-      <p className="start-caption">This city is RepoAtlas&apos;s own code. <Link href={`/${OWN_REPO}`}>Walk in</Link></p>
+      <p className="start-caption">This city is RepoPolis&apos;s own code. <Link href={`/${OWN_REPO}`}>Walk in</Link></p>
     </SceneGuard>
   );
 }

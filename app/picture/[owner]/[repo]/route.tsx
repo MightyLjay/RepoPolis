@@ -40,7 +40,7 @@ function Card({ title, map, city }: { title: string; map: RepoMap | null; city: 
           <div style={{ fontSize: 25, opacity: 0.9, marginTop: 4 }}>{map ? `${count(map.stats.files, "building")}, ${count(map.stats.edges, "road")}` : "Explore any codebase as a city"}</div>
         </div>
       </div>
-      <div style={{ position: "absolute", bottom: 30, right: 40, fontSize: 28, color: "#ffc861" }}>RepoAtlas</div>
+      <div style={{ position: "absolute", bottom: 30, right: 40, fontSize: 28, color: "#ffc861" }}>RepoPolis</div>
     </div>
   );
 }

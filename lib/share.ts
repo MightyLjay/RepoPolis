@@ -36,7 +36,7 @@ export async function openSharedTour(map: RepoMap, id: string, hash: string): Pr
     const answer = checkAnswer(raw, (path) => paths.has(path));
     if (!answer) return broken;
     // Nobody can change a saved answer. A tour inside a link can be edited by whoever sends it.
-    return { answer, note: id ? "" : "Someone shared this tour with you. Its text is part of the link, so RepoAtlas can't promise that it wasn't changed." };
+    return { answer, note: id ? "" : "Someone shared this tour with you. Its text is part of the link, so RepoPolis can't promise that it wasn't changed." };
   } catch {
     return broken;
   }

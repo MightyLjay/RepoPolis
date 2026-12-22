@@ -5,7 +5,7 @@ import { z } from "zod";
 import { checkAnswer, clip, type Answer } from "../tour.ts";
 import type { AskContext, ExplainContext, FileFacts, NamesContext } from "./context.ts";
 
-const RULES = `You work inside RepoAtlas, which shows a software project as a city: files are buildings, folders are districts, imports are roads.
+const RULES = `You work inside RepoPolis, which shows a software project as a city: files are buildings, folders are districts, imports are roads.
 You explain the project to someone who has never written code.
 
 How to write:

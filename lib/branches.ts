@@ -25,7 +25,7 @@ export async function findTip(repo: RepoRef, ask: typeof fetch = fetch): Promise
   try {
     const res = await ask(`https://github.com/${repo.owner}/${repo.name}.git/git-upload-pack`, {
       method: "POST",
-      headers: { "Git-Protocol": "version=2", "Content-Type": "application/x-git-upload-pack-request", Accept: "application/x-git-upload-pack-result", "User-Agent": "RepoAtlas" },
+      headers: { "Git-Protocol": "version=2", "Content-Type": "application/x-git-upload-pack-request", Accept: "application/x-git-upload-pack-result", "User-Agent": "RepoPolis" },
       body: new TextEncoder().encode(body),
       signal: AbortSignal.timeout(6000),
       cache: "no-store",

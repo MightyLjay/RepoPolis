@@ -1,4 +1,4 @@
--- The one table RepoAtlas needs. Run this once in the Supabase SQL editor.
+-- The one table RepoPolis needs. Run this once in the Supabase SQL editor.
 create table if not exists results (
   key text primary key,                          -- what it is, for example "map:pallets/flask@<commit>"
   data text not null,                            -- the result as JSON, zipped, written as base64

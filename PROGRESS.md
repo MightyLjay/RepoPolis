@@ -81,7 +81,7 @@ Saved up while you were away. Nothing waits on them, but some features only come
 1. **AI key:** can you make a free Gemini key at https://aistudio.google.com/apikey and put it in `.env.local`? Everything was tested with a pretend Gemini, never the real one, so the prompts still need a check with real answers.
 2. **Supabase:** can you make a free project, run `supabase/schema.sql` in it, and put its two settings in `.env.local`? It keeps results for good and makes tour links short. The code is tested with a pretend Supabase only.
 3. **Vercel:** can you connect the GitHub repo to a free Vercel project? I can't make accounts or handle your keys. All three are explained in [docs/deploy.md](docs/deploy.md).
-4. **Name:** the GitHub repo is RepoPolis and the app says RepoAtlas. Which one stays?
+4. ~~**Name:**~~ Answered: RepoPolis, the same as the GitHub repo. "Polis" is Greek for city.
 5. **Explain button:** a file is explained when you press "Explain in plain English", not on every click, to save the free limit. Keep it that way?
 6. **Look:** green highway signs, the island, the Overpass typeface. Do you like the direction?
 7. **Dev log:** what did you change or rewrite yourself? I never guess that part. The headings just say "Built" now, like the rest of the repo. Your portfolio has a section about how AI helped: should the log say more for that?

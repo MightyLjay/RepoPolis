@@ -135,7 +135,7 @@ async function callAi<T>(task: "names" | "explain" | "ask", map: RepoMap, source
     body = { context: await context, input };
   }
   const res = await fetch(`/api/${task}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => {
-    throw new Error("Couldn't reach RepoAtlas. Check your internet connection.");
+    throw new Error("Couldn't reach RepoPolis. Check your internet connection.");
   });
   const data = await res.json().catch(() => null);
   if (!res.ok || !data) throw new Error(data?.error ?? "The AI took too long. Try again in a moment.");

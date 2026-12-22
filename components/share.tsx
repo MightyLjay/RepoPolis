@@ -78,7 +78,7 @@ export function ShareWindow({ map, onClose }: { map: RepoMap; onClose: () => voi
           <img src={`/badge/${owner}/${name}.svg`} width={222} height={28} alt="Badge: Explore this repo as a city" />
           <code className="snippet">{badge}</code>
           <div className="panel-actions"><CopyButton text={badge} label="Copy badge" /></div>
-          {/^(localhost|127\.)/.test(window.location.hostname) && <p className="note">You&apos;re running RepoAtlas on your own computer, so links and badges only work here. Copy them from the online version to share them.</p>}
+          {/^(localhost|127\.)/.test(window.location.hostname) && <p className="note">You&apos;re running RepoPolis on your own computer, so links and badges only work here. Copy them from the online version to share them.</p>}
         </section>
       </div>
     </dialog>

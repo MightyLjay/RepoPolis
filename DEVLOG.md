@@ -15,7 +15,7 @@ One entry per session: what was built, what I decided, and what I changed or rew
 - Started `PROGRESS.md` to track what's done and what's next.
 
 **Decided by me**
-- RepoAtlas maps any code folder, not only GitHub repos.
+- RepoPolis maps any code folder, not only GitHub repos.
 - Picked folders stay on the person's computer. AI features may use them only after a clear warning and their OK.
 - The map should also show links between web pages, images and media, and functions inside files.
 
