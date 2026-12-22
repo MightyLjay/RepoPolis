@@ -19,7 +19,7 @@ Explore any codebase as a 3D city. Paste a GitHub link, or pick any code folder 
 
 ## Run it
 
-You need Node.js 20 or newer.
+You need Node.js 20.16 or newer (22 or 24 is best). The code reader uses `process.getBuiltinModule`, which older versions don't have.
 
 ```bash
 npm install
