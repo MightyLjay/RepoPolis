@@ -39,7 +39,9 @@ export async function getMap(repo: RepoRef, beforeMaking: () => void = () => {})
   const tip = await cached(`tip:${nameOf(repo)}@${repo.ref}`, () => findTip(repo), { hours: 2 * MINUTES, store: false });
   if (!tip?.commit) {
     const unsure = /^[0-9a-f]{7,39}$/.test(repo.ref.split("/")[0]); // it can be a short commit number
-    return cached(`branch:${nameOf(repo)}@${repo.ref}`, () => makeMap(repo, { unsure }), { hours: 10 * MINUTES, store: false });
+    // Keyed by what was found, without the folder after it, so "abc1234/src" and "abc1234/docs" share one download.
+    const ref = tip?.ref ?? repo.ref;
+    return cached(`branch:${nameOf(repo)}@${ref}`, () => makeMap({ ...repo, ref }, { unsure }), { hours: 10 * MINUTES, store: false });
   }
   const { commit, ref } = tip;
   if (ref === commit) return getMap({ ...repo, ref }, beforeMaking); // a link to a file or folder at one commit

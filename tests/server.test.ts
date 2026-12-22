@@ -76,6 +76,19 @@ test("says so when a commit may come from someone else's copy, and doesn't keep 
   assert.equal((await getMap(repo(DEV))).repo.unsure, false);
 });
 
+test("a short commit number is downloaded once, whatever folder the link goes on to", async () => {
+  await getMap(repo("abcdef1/src"));
+  await getMap(repo("abcdef1/docs/guide"));
+  await getMap(repo("abcdef1"));
+  assert.deepEqual(downloads, ["abcdef1"]);
+});
+
+test("maps of short commit numbers count toward the few maps kept in memory", async () => {
+  for (let i = 0; i < 30; i++) await getMap(repo(`abcde${String(i).padStart(2, "0")}`));
+  const kept = [...(globalThis as { repoPolisCache?: { values: Map<string, unknown> } }).repoPolisCache!.values.keys()];
+  assert.ok(kept.filter((key) => /^(map|branch):/.test(key)).length <= 24, `${kept.length} kept`);
+});
+
 test("never downloads a private repo, even when the server has a key that could", async () => {
   for (const ref of ["", "main", MAIN]) await assert.rejects(getMap(repo(ref, "private-shop")), /Couldn't find corner\/private-shop/);
   assert.deepEqual(downloads, []);

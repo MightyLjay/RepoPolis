@@ -62,7 +62,7 @@ export function remember(key: string, value: unknown, hours: number): void {
   memory.values.delete(key);
   memory.values.set(key, { value, until: Date.now() + hours * HOUR });
   // A Map keeps its order, so the first ones haven't been used for the longest time.
-  const maps = [...memory.values.keys()].filter((k) => k.startsWith("map:"));
+  const maps = [...memory.values.keys()].filter((k) => k.startsWith("map:") || k.startsWith("branch:"));
   for (const old of maps.slice(0, Math.max(0, maps.length - MOST_MAPS))) memory.values.delete(old);
   while (memory.values.size > MOST) memory.values.delete(memory.values.keys().next().value!);
 }
