@@ -89,7 +89,7 @@ One entry per session: what was built, what I decided, and what I changed or rew
 About 50 weak spots found and fixed. The full list is in [PROGRESS.md](PROGRESS.md). What I'd tell someone about it:
 
 **Built**
-- Memory: mapping a TypeScript project took up to 3.5 GB, more than a free server has. The cause was the JavaScript engine, which spends gigabytes on speeding up a big language file it only needs for a second. With that switched off, and one combined search per language in place of many, it takes about 200 MB and is twice as fast.
+- Memory: mapping a TypeScript project took about 3 GB, more than a free server has. The cause was the JavaScript engine, which spends gigabytes on speeding up a big language file it only needs for a second. With that switched off it takes about 130 MB, and one combined search per language in place of many made reading faster. (Re-measured on 22 Dec with `npm run memory`: shadcn-ui/taxonomy 2.9 GB without the fix, 131 MB with it.)
 - Hostile projects: crafted files could crash the reader for everyone, keep it busy for minutes, or unpack from 1.7 MB to 1.5 GB. Now every step has a limit, and what's left out is said on the page.
 - The page works without 3D, remembers what's open when you press Back or reload, and recovers when the 3D code doesn't arrive.
 - The filter that hides passwords from the AI knows 29 of the 30 ways of writing them that I tried.

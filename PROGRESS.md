@@ -28,7 +28,7 @@ Reading code:
 
 The server:
 
-- [x] Memory: mapping a normal TypeScript project took up to 3.5 GB, and a free server has about 2. Now it's about 200 MB, and reading got faster too
+- [x] Memory: mapping a normal TypeScript project took about 3 GB (shadcn-ui/taxonomy: 2.9 to 3.1 GB), and a free server has 2. Now it takes about 130 MB, and React, with 5,063 files, stays under 250 MB. `npm run memory -- shadcn-ui/taxonomy` measures it, and `--without-fix` shows the old number
 - [x] One message with 40,000 slashes in the link froze the server for a second, and a longer one for minutes
 - [x] The time limit for reading didn't count everything: a crafted project could take 94 seconds
 - [x] A 1.7 MB download could unpack to 1.5 GB in memory
