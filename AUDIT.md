@@ -1,0 +1,171 @@
+# Audit, 22 December 2026
+
+Branch `audit`, made from `demo-ready` (dbaa36b). Nothing here is pushed, merged or deployed.
+
+## Plan
+
+1. **Baseline.** Clean install from the lockfile, type check, unit tests, `selftest`, production build. There is no
+   linter in this project, so a one-off strict type check (unused code) stands in for it. `npm audit` for known
+   holes in packages.
+2. **Flows, in a real browser** against a local production build:
+   - start page: paste a link, the example links, a bad link, a link to a repo that does not exist, a private repo
+   - a city: search, open a folder, open a file, show code, explain a file, the list view, Back and reload
+   - ask a question with the AI, without the AI (no key), and with the AI failing
+   - tour, tour link, a broken tour link
+   - picked folder (permission before anything goes to the AI)
+   - badge and picture routes, the 404 and error pages
+3. **Read the code** in separate areas at the same time:
+   - the server: API routes, input checks, rate limits, cache, secrets
+   - reading code: download, unpacking, parser, resolver, picked folders
+   - the page and the 3D city: state, address, slow spots, accessibility
+   - docs and dead code
+4. **Fix** clear bugs one at a time: a failing test first, then the fix, then the whole suite. One commit each.
+5. **Tests** for important flows that have none.
+6. **Second review** of the whole diff by a fresh reader, and fix what is real.
+
+Out of bounds: pushing, merging, deploying, the real database, changing keys, spending money. The AI key is on the
+free plan, so the flow checks use a handful of requests and no more. Bigger redesigns and product choices go to
+"Questions" at the end.
+
+## Baseline (before any change)
+
+Node 24.15.0, npm 11.12.1, Windows 11.
+
+| Check | Result |
+|---|---|
+| `npm ci` | 225 packages in 74 s |
+| `npm run typecheck` | passes |
+| `npm test` | 106 of 106 pass, 8.3 s |
+| `npm run selftest` | passes: 25 files, 18 roads, 24 read with tree-sitter, 0 by regex |
+| `npm run build` | passes |
+| lint | none set up. A strict type check for unused code found 1: `SharedUniforms` in `components/city/scene.tsx:12` |
+| `npm audit --omit=dev` | 0 known holes |
+
+## Flows checked in Chrome
+
+Three local servers from the same build: the real AI key (port 3000), no key (3001), and a made-up key (3003),
+so the AI's failure paths are real. No database, so nothing outside this computer was written.
+
+| Flow | Result |
+|---|---|
+| Start page, empty link, text that isn't a link, a GitLab link | clear message each time, no request sent |
+| A repo that doesn't exist, by link and by address | "Couldn't find …, check that the repo is public", with Try again (0.4 s) |
+| Build sindresorhus/ky | 116 buildings in 6 districts, 3.9 s the first time |
+| Search, open a file, show code, close with Escape | works; focus goes back to Show code |
+| Explain a file (AI) | 5.7 s |
+| Reload with a file open; Back | reload reopens it; Back closes it and stays on the city |
+| Address naming a file that isn't on the map, or `<script>` | the city opens with nothing selected, no error, nothing runs |
+| List view | works; files sit under "Open a file" per district |
+| Keyboard only: type, arrow down, Enter | opens the file |
+| Ask a question, tour to the end, copy the tour link, open it in a new tab | works, 4.7 s, 3 stops; without the database the link carries the tour (`#tour=`) |
+| Three broken tour links | "The tour in this link couldn't be opened …", city still usable |
+| Badge, picture, 404 page, bad requests to every API route | 200 svg, 200 png, 404 page, 400 with a plain message |
+| Picked folder: keep it on my computer | answer from the map, 0 AI requests |
+| Picked folder: send and use AI | `.env` never sent; `const API_KEY = "sk-…"` arrived as `"[hidden]"` |
+| Picked folder of one binary; of only images | "There's nothing to map in that folder"; a 2-building city |
+| `/folder` with nothing picked | "No folder open" |
+| No AI key | answer and tour from the map; no Explain button |
+| Made-up AI key | "The AI didn't answer", then the map's answer; server log says "The AI answered 400" |
+| Share dialog, Escape, Night and Day, a folder in the address, first tour | all work |
+| Phone size (390 × 760) with a file open | fits, no sideways scrolling |
+
+No page errors in the console in any flow. The only console lines are the browser's own notes about the 4xx/5xx
+responses the flows asked for.
+
+## Findings
+
+Line numbers of fixed findings are from `demo-ready`, before the fix. Open ones are from `audit`.
+"Fixed" means a test that failed first and passes now, unless it says the check was done in the browser.
+
+### High
+
+| # | Finding | Where | Status |
+|---|---|---|---|
+| 1 | Asking a new question during a tour, or Back, a new question, then Forward, crashed the page to "Road closed". The stop number outlived its answer. Seen in Chrome both ways. | `components/explorer.tsx` (stop state) | Fixed, ac015ad. Checked again in Chrome |
+| 2 | One crafted file froze the server for every visitor while its city was made. A pattern read ahead again from every possible start. 1 MB of PHP `use x` lines: 23 s. Package.swift of open `.target(`: 14 s. HTML of tag starts: 19 s, CSS `url(`: 14 s, JS `import`: 6 s. C#: 5,000 usings against 20,000 namespaces: 2.5 s. | `lib/symbols.ts:208`, `lib/project.ts:135`, `lib/urls.ts:42,48`, `lib/languages.ts:71`, `lib/resolve.ts:350` | Fixed: d42a3c2 (0.07 s), c7511dd (0.01 s), 844c826 (0.24 s for all three), cc7ce03 (0.1 s) |
+
+### Medium
+
+| # | Finding | Where | Status |
+|---|---|---|---|
+| 3 | A short commit number followed by a folder (`abc1234/src`, `abc1234/docs`) downloaded the whole repo again for every folder | `lib/server/maps.ts:39-43` | Fixed, 578369e |
+| 4 | 300 made-up short commit numbers a minute from one visitor pushed every map and answer out of the server's memory | `lib/server/cache.ts` (`remember`) | Fixed, 4edb452 |
+| 5 | The AI routes said "The AI's answer couldn't be used" for problems that had nothing to do with the AI (a file with no code, GitHub not sending a file) and still used up one of the visitor's 15 AI answers a minute. A map made for an AI answer didn't count toward the map limit. | `lib/server/ai-route.ts:77-102` | Fixed, 2709057 |
+| 6 | A short tour link opened with a visitor's own question as its heading and no note, while the code said a saved tour is always ours | `lib/share.ts:39`, `app/api/tour/route.ts:2` | Fixed, 3935947 (only matters once the database is on) |
+| 7 | A quick click on a building was often ignored: a hover that arrived between press and release redrew the city and the press was forgotten | `components/city/scene.tsx:318-341` | Fixed, cd33b49. In Chrome: 1 of 4 clicks worked before, 4 of 4 after |
+| 8 | Opening a big project's city held the page while the search box tried 11 example questions, each gathering every word again. Signal-iOS: 1.2 s | `lib/local-answer.ts:106`, `lib/relevant.ts:124` | Fixed, dd04194 (0.3 s) |
+| 9 | Go modules ending in `/v4` (Echo, Fiber, chi) were called "v4", so their files lost their roads | `lib/analyze.ts:150` | Fixed, 24d14c4 |
+| 10 | Go and Java folder imports check every name in the folder. About 5 s on a made-up project the size of Kubernetes | `lib/names.ts:94-101` | Open. Needs an index of names per folder, a bigger change. Measured on a made-up project only |
+| 11 | Maps wait in one line, three at a time, with no limit on how many wait and no way to drop one whose visitor gave up | `lib/server/maps.ts:63` | Open. See question 6 |
+
+### Low
+
+| # | Finding | Where | Status |
+|---|---|---|---|
+| 12 | A tour packed into a link could carry the number of another saved answer, so "Copy tour link" would lead somewhere else | `lib/share.ts` (`openSharedTour`) | Fixed, ed26388 |
+| 13 | Two districts could get the same name ("Town hall" and "Town Hall" on sindresorhus/ky) | `lib/ai/tasks.ts:52-61` | Fixed, 867c26a |
+| 14 | During a tour, pressing right on a district's bars also moved the tour on | `components/tour-bar.tsx:28` | Fixed, 9e4090a. Checked in Chrome: stop 2 before, stays at stop 1 after |
+| 15 | The roads stayed at the old height when an open building changed height | `components/explorer.tsx:373` | Fixed, cf9fe71. Height change checked by script, not looked at in the browser |
+| 16 | An import that climbs out of the repo (`../../outside.js`) drew a road to the top folder's index | `lib/resolve.ts:119` | Fixed, 11bb775 |
+| 17 | Deno imports showed up as a package called "https:", and `npm:`/`jsr:` kept their prefix | `lib/resolve.ts:132` | Fixed, 71e308b |
+| 18 | Dead code: a sign check against a value that never changed, an unused import | `components/city/scene.tsx:12,60`, `components/city/signs.tsx:51,63` | Fixed, 9d4288a |
+| 19 | The share picture had no test | `app/picture/[owner]/[repo]/route.tsx` | Test added, 2638e5b |
+| 20 | `/api/analyze` answers 422 for every failure and passes the error's own text to the visitor | `app/api/analyze/route.ts:34` | Open |
+| 21 | `/api/analyze` zips the whole map again for every visit, also when it was in memory | `app/api/analyze/route.ts:32` | Open |
+| 22 | Moving the mouse over the city redraws the legend's road counts on every hover | `components/legend.tsx:34-36`, `components/explorer.tsx:221` | Open |
+| 23 | The first tour of a project with no code (only images) says "0 stops that tell you the most" | `lib/local-answer.ts:93` | Open |
+| 24 | A file in the address that isn't on the map is dropped without a word | `components/explorer.tsx:85` | Open. See question 7 |
+| 25 | The test canvas used to check for 3D support is never let go | `components/explorer.tsx:504`, `app/page.tsx:168` | Open |
+| 26 | Safari before 16.4 has no `DecompressionStream`, so it can't open a city | `components/repo-page.tsx:20` | Open. See question 8 |
+| 27 | A `baseUrl` folder with the same name as an npm package hides the package | `lib/resolve.ts:162` | Open |
+| 28 | A picked folder over the file limit keeps the files that come first in the listing, not the most useful ones | `lib/folders.ts:166` | Open |
+| 29 | Sass `index.scss` and `.sass` partials aren't found | `lib/resolve.ts:413` | Open |
+| 30 | A road narrowed to one file by a name is never marked as an estimate | `lib/analyze.ts:148` | Open |
+| 31 | The folder reader in the page shows a general message instead of the real reason | `lib/folder-worker.ts:32` | Open |
+| 32 | The command line version stops at the first file it can't read | `lib/local.ts:25` | Open |
+| 33 | C and C++ includes written with backslashes aren't followed | `lib/resolve.ts:83` | Open |
+| 34 | A GitHub repo with nothing readable gives an empty city with no message | `lib/github.ts:86` | Open |
+| 35 | A new answer with no stops leaves the camera at the old answer's last stop | `components/explorer.tsx` | Open, looks only |
+| 36 | `min.js` and `map` in the list of binary file endings can never match | `lib/files.ts:64` | Open |
+| 37 | An answer that wasn't saved still gets a number when it comes from memory | `lib/server/ai-route.ts:85` | Open, harmless |
+
+### Checked and fine
+
+- **Focus after the folder question.** Reported as lost after "Keep it on my computer". In Chrome, both before and
+  after the fixes, focus goes to the answer's heading, so nothing was changed.
+- **Scripts in pages:** no `dangerouslySetInnerHTML`; the badge can't run anything; Mermaid runs in strict mode.
+- **Requests to other servers:** only fixed GitHub and Supabase addresses, never one taken from a visitor.
+- **Secrets:** no key reaches the page (`NEXT_PUBLIC_` is unused); `.env` files are never sent; passwords and keys
+  in other files are hidden before the AI sees them. Checked in Chrome with a fake key.
+- **The AI can't make links** or run anything, whatever a project's files say to it.
+- **Input:** every API route checks its body with zod and answers 400 or 413 with a plain message.
+- **Packages:** `npm audit --omit=dev` finds no known holes.
+
+## Questions for you
+
+1. **Security headers.** There are none on the pages. A content security policy with `frame-ancestors` would stop
+   other sites from showing RepoPolis inside theirs. Do you want other sites to be able to embed it?
+2. **Rate limits.** They're counted in each server's memory and trust the `x-forwarded-for` header. On Vercel every
+   running copy counts on its own. A shared count (a Supabase table) would make them exact. Worth it?
+3. **AI per visitor.** 15 AI answers a minute per visitor is about the whole free Gemini limit per minute. Lower it
+   to 5?
+4. **Database size.** Anyone can make and save maps of any public repo, and Supabase's free plan has 500 MB. Keep
+   only maps under a size, or clear old ones?
+5. **Linter.** There is none. Add ESLint with Next.js's settings?
+6. **Map line.** Cap the maps waiting to be made (for example 10) and tell the visitor "busy, try again in a
+   minute"?
+7. **A file that isn't on the map** in a link: show "That file isn't in this city" instead of opening nothing?
+8. **Old Safari:** show "update your browser", or keep it as it is?
+9. **This branch.** `audit` is 20 commits on top of `demo-ready`, not pushed. Merge it, and when?
+
+## Not verified
+
+- **The real database.** Supabase isn't set up yet, so short tour links and saved maps were only checked with the
+  pretend database in the tests.
+- **Vercel.** Limits per running copy, the 4.5 MB answer limit and timing were not checked there.
+- **Firefox and Safari.** Every browser check ran in Chrome.
+- **The real folder dialog.** The browser checks hand the files to the page directly.
+- **Going offline** and then opening `/folder`.
+- **The roads' height** (finding 15) was checked by script, not looked at.
+- **The real AI after the fixes.** The AI paths were checked with a pretend AI in the tests and a made-up key in
+  Chrome, to save the free requests.
