@@ -122,6 +122,11 @@ export class Resolver {
       // "." or ".." can be the top folder itself. One more ".." is outside the repo, where we can't follow.
       return joinPath(dirOf(from), `${clean}/x`) === "x" ? local(["index"]) : null;
     }
+    // Deno imports by web address ("https://deno.land/std/path/mod.ts") or registry ("npm:chalk@5", "jsr:@std/path").
+    const site = /^https?:\/\/([^/?#]+)/i.exec(clean);
+    if (site) return { kind: "external", name: site[1] };
+    const registry = /^(?:npm|jsr):(.+)$/.exec(clean);
+    if (registry) return { kind: "external", name: packageName(registry[1]).replace(/(?<=.)@.*$/, "") };
     const aliased = local(this.tsAliases(clean, from));
     const onlyTypes = aliased?.kind === "file" && TYPES_ONLY.test(aliased.to); // then the package itself may have the code
     if (aliased && !onlyTypes) return aliased;

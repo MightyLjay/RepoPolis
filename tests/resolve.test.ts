@@ -314,3 +314,10 @@ test("JS: an import that climbs out of the repo leads nowhere, not to the top fo
   assert.deepEqual(await roadsFrom("src/a.js", project), []);
   assert.deepEqual(await roadsFrom("src/b.js", project), ["index.js"], "this one really is the top folder");
 });
+
+test("Deno: a package imported by web address or registry is called by its name, not \"https:\"", async () => {
+  const map = await mapOf({
+    "main.ts": `import { join } from "https://deno.land/std@0.200.0/path/mod.ts";\nimport chalk from "npm:chalk@5";\nimport { parse } from "jsr:@std/yaml@1/parse";\nimport fs from "node:fs";`,
+  });
+  assert.deepEqual(map.files.find((f) => f.path === "main.ts")!.external, ["@std/yaml", "chalk", "deno.land", "node:fs"]);
+});
