@@ -32,6 +32,8 @@ export class Resolver {
   private config: ProjectConfig;
   private sources: SourceFile[];
   private namespaces?: Map<string, string>;
+  /** Every start of one of our namespaces: "Acme" and "Acme.Shop" for "Acme.Shop.Data". */
+  private namespaceStarts?: Set<string>;
 
   constructor(sources: SourceFile[]) {
     this.sources = sources;
@@ -347,8 +349,9 @@ export class Resolver {
     // `using static Shop.Prices` names a class, so the namespace is the part before it.
     const folder = known.get(spec) ?? known.get(parent);
     if (folder !== undefined) return { kind: "folder", to: folder };
-    const isOurs = [...known.keys()].some((name) => name.startsWith(`${spec}.`));
-    return isOurs ? null : { kind: "external", name: spec.split(".")[0] };
+    // Worked out once: asking every namespace for every using froze the server on a crafted repo.
+    this.namespaceStarts ??= new Set([...known.keys()].flatMap((name) => name.split(".").slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join("."))));
+    return this.namespaceStarts.has(spec) ? null : { kind: "external", name: spec.split(".")[0] };
   }
 
   private php(spec: string, from: string): Resolution {

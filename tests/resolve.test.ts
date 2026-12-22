@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildRepoMap } from "../lib/analyze.ts";
 import { nodeParser } from "../lib/parser-node.ts";
+import { Resolver } from "../lib/resolve.ts";
 import { mapOf, roadsFrom } from "./helpers.ts";
 
 test("Python: 'import flask' finds the package, not a test file with the same name", async () => {
@@ -268,4 +269,17 @@ test("SCSS and Less: every import is exact, also @use with settings and lists, a
     ["site/theme.less", false], ["styles/_config.scss", false], ["styles/_list.scss", false], ["styles/_variables.scss", false], ["styles/_mixins.scss", false],
   ]);
   assert.ok(map.files.every((f) => f.parsedBy === "tree-sitter"));
+});
+
+test("C#: thousands of namespaces don't make each using slower", () => {
+  // Every using that isn't found used to be compared with every namespace: a crafted repo froze the server for minutes.
+  const content = Array.from({ length: 20_000 }, (_, i) => `namespace Acme.Part${i} {}`).join("\n");
+  const resolver = new Resolver([{ path: "src/a.cs", content, bytes: content.length }]);
+  const started = performance.now();
+  for (let i = 0; i < 5000; i++) resolver.resolve("c_sharp", `Other${i}`, "src/b.cs");
+  const ms = performance.now() - started;
+  assert.ok(ms < 1000, `5000 usings took ${Math.round(ms)} ms`);
+  assert.deepEqual(resolver.resolve("c_sharp", "Acme.Part7", "src/b.cs"), { kind: "folder", to: "src" });
+  assert.equal(resolver.resolve("c_sharp", "Acme", "src/b.cs"), null, "the start of our own namespaces is ours, with no file of its own");
+  assert.deepEqual(resolver.resolve("c_sharp", "Acm", "src/b.cs"), { kind: "external", name: "Acm" });
 });
