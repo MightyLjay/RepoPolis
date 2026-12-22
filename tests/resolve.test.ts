@@ -304,3 +304,13 @@ test("Go: a module ending in /v4 is still called by its own name", async () => {
   };
   assert.deepEqual(await roadsFrom("middleware/logger.go", project), ["~context.go", "~echo.go"]);
 });
+
+test("JS: an import that climbs out of the repo leads nowhere, not to the top folder's index", async () => {
+  const project = {
+    "index.js": "export const top = 1",
+    "src/a.js": "import x from '../../outside.js'\nimport y from '../../../shared'",
+    "src/b.js": "import { top } from '..'",
+  };
+  assert.deepEqual(await roadsFrom("src/a.js", project), []);
+  assert.deepEqual(await roadsFrom("src/b.js", project), ["index.js"], "this one really is the top folder");
+});

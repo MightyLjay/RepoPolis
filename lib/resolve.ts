@@ -118,7 +118,9 @@ export class Resolver {
 
     if (clean.startsWith(".")) {
       const base = joinPath(dirOf(from), clean);
-      return base ? local([base]) : local(["index"]); // "." or ".." can be the top folder itself
+      if (base) return local([base]);
+      // "." or ".." can be the top folder itself. One more ".." is outside the repo, where we can't follow.
+      return joinPath(dirOf(from), `${clean}/x`) === "x" ? local(["index"]) : null;
     }
     const aliased = local(this.tsAliases(clean, from));
     const onlyTypes = aliased?.kind === "file" && TYPES_ONLY.test(aliased.to); // then the package itself may have the code
