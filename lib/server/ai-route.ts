@@ -74,6 +74,9 @@ export async function runTask<Input, Context, Result>(request: Request, task: Ta
       const id = `${VERSION}-${createHash("sha256").update(JSON.stringify(input.data)).digest("hex").slice(0, 24)}`;
       let sure = true;
       const result = await cached(keyOf(task.name, repo.data, id), async () => {
+        // Counted once the AI is really asked, below. A visitor with nothing left doesn't get files read from GitHub.
+        const over = limited(request, "ai", AI_LIMITS, false);
+        if (over) throw new TooMany(over);
         const map = await getMap({ owner, name, ref: commit }, () => charge(request, "maps", MAPS));
         sure = !map.repo.unsure;
         const context = await task.gather(map, input.data, (path) => readRepoFile(map, path));

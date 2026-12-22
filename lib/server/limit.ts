@@ -30,8 +30,11 @@ export function charge(request: Request, kind: string, limits: Limits): void {
   if (wait) throw new TooMany(wait);
 }
 
-/** Counts this request. Returns what to tell the visitor when it's one too many, and then the request isn't counted. */
-export function limited(request: Request, kind: string, { minute, day = Infinity, dayForAll = Infinity }: Limits): string | undefined {
+/**
+ * Counts this request. Returns what to tell the visitor when it's one too many, and then the request isn't counted.
+ * With `count` false it only looks, for work that may turn out to cost nothing.
+ */
+export function limited(request: Request, kind: string, { minute, day = Infinity, dayForAll = Infinity }: Limits, count = true): string | undefined {
   // Vercel puts the visitor's address first. Without that header everyone shares one count.
   const visitor = request.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
   const now = Date.now();
@@ -41,6 +44,7 @@ export function limited(request: Request, kind: string, { minute, day = Infinity
   if (mine.filter((at) => now - at < MINUTE).length >= minute) return "That's a lot in a short time. Wait a minute, then try again.";
   if (mine.length >= day) return "That's a lot for one day. Come back tomorrow for more.";
   if (everyones.length >= dayForAll) return "This free site has reached its limit for today. Come back tomorrow for more.";
+  if (!count) return undefined;
 
   const remember = (key: string, times: number[]) => {
     visits.delete(key); // so the visitor who was here last is at the end

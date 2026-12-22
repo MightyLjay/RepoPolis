@@ -5,7 +5,7 @@ import { after, before, beforeEach, test } from "node:test";
 import { POST as analyze } from "../app/api/analyze/route.ts";
 import { limited } from "../lib/server/limit.ts";
 import { getMap, mapKey } from "../lib/server/maps.ts";
-import { save } from "../lib/server/cache.ts";
+import { remember, save } from "../lib/server/cache.ts";
 import { archive } from "./helpers.ts";
 
 const MAIN = "1".repeat(40), DEV = "2".repeat(40), FORK = "f".repeat(40);
@@ -98,6 +98,13 @@ test("made-up commit numbers can't push the maps out of memory", async () => {
   assert.ok(memory.has(mapKey(repo(), MAIN)), "the map that was asked for first is still there");
 });
 
+test("files read for the AI can't push the maps out of memory either", async () => {
+  await getMap(repo("main"));
+  for (let i = 0; i < 400; i++) remember(`file:corner/shop@${MAIN}:page${i}.js`, "text", 1);
+  const memory = (globalThis as { repoPolisCache?: { values: Map<string, unknown> } }).repoPolisCache!.values;
+  assert.ok(memory.has(mapKey(repo(), MAIN)));
+});
+
 test("never downloads a private repo, even when the server has a key that could", async () => {
   for (const ref of ["", "main", MAIN]) await assert.rejects(getMap(repo(ref, "private-shop")), /Couldn't find corner\/private-shop/);
   assert.deepEqual(downloads, []);
@@ -187,6 +194,12 @@ test("the AI routes say what's wrong when it isn't the AI, and only count what r
     const statuses = [];
     for (let i = 0; i < 31; i++) statuses.push((await ask("nope.js", i.toString(16).padStart(40, "a"))).status);
     assert.deepEqual([statuses.filter((s) => s === 422).length, statuses.at(-1)], [29, 429], "the first map counted too");
+
+    // A visitor with no AI answers left isn't sent on to read files from GitHub (the fake internet would refuse).
+    const spent = new Request("http://x", { headers: { "x-forwarded-for": "7.7.7.9" } });
+    for (let i = 0; i < 15; i++) limited(spent, "ai", { minute: 15 });
+    const late = await explain(new Request("http://x/api/explain", { method: "POST", headers: { "x-forwarded-for": "7.7.7.9" }, body: JSON.stringify({ repo: { owner: "corner", name: "shop", commit: MAIN }, input: { path: "shop.js" } }) }));
+    assert.equal(late.status, 429);
   } finally {
     delete process.env.GOOGLE_GENERATIVE_AI_API_KEY;
   }
