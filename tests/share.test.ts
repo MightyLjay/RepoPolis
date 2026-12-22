@@ -49,6 +49,16 @@ test("broken, foreign and oversized links don't open", async () => {
   assert.equal((await openSharedTour(map, "", `#tour=${other}`))?.answer, null);
 });
 
+test("a tour inside a link can't borrow the number of another saved answer", async () => {
+  const map = await shopMap();
+  // Made by hand, as someone could: our own links never hold a number.
+  const json = JSON.stringify({ format: 1, ...answerBySearch(map, "signing in"), id: `1-${"a".repeat(24)}` });
+  const bytes = await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer();
+  const opened = await openSharedTour(map, "", `#tour=${Buffer.from(bytes).toString("base64url")}`);
+  assert.ok(opened?.answer);
+  assert.equal(opened.answer.id, undefined, "Copy tour link would lead to the other answer");
+});
+
 // --- A tour our server saved, with a pretend Supabase and a pretend Gemini ---
 
 const rows = new Map<string, string>();

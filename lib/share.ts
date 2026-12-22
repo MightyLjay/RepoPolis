@@ -35,6 +35,8 @@ export async function openSharedTour(map: RepoMap, id: string, hash: string): Pr
     const paths = new Set(map.files.map((f) => f.path));
     const answer = checkAnswer(raw, (path) => paths.has(path));
     if (!answer) return broken;
+    // Our links never put a number in the tour itself. One that does would make "Copy tour link" lead to another answer.
+    if (!id) delete answer.id;
     // Nobody can change a saved answer. A tour inside a link can be edited by whoever sends it.
     return { answer, note: id ? "" : "Someone shared this tour with you. Its text is part of the link, so RepoPolis can't promise that it wasn't changed." };
   } catch {
