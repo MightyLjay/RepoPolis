@@ -78,7 +78,7 @@ The page:
 
 Saved up while you were away. Nothing waits on them, but some features only come alive after the first three.
 
-1. **AI key:** can you make a free Gemini key at https://aistudio.google.com/apikey and put it in `.env.local`? Everything was tested with a pretend Gemini, never the real one, so the prompts still need a check with real answers.
+1. ~~**AI key:**~~ Answered: a free key from https://aistudio.google.com/apikey is in `.env.local`. With the real Gemini, Flash took 23 to 42 seconds per question, so the default is now Flash-Lite, at about 5 to 13 seconds.
 2. **Supabase:** can you make a free project, run `supabase/schema.sql` in it, and put its two settings in `.env.local`? It keeps results for good and makes tour links short. The code is tested with a pretend Supabase only.
 3. **Vercel:** can you connect the GitHub repo to a free Vercel project? I can't make accounts or handle your keys. All three are explained in [docs/deploy.md](docs/deploy.md).
 4. ~~**Name:**~~ Answered: RepoPolis, the same as the GitHub repo. "Polis" is Greek for city.
@@ -148,7 +148,7 @@ Walked through by a script in Chrome, the way a visitor would use it. The last t
 - [x] A picked folder asks before anything goes to Google. Checked: nothing is sent before the OK, and `.env` files, passwords and keys aren't sent after it either
 - [x] File names the AI makes up are dropped, and the diagram can't contain scripts or links
 - [x] Results are remembered per commit, and each visitor can only ask so often
-- [ ] Try it with a real Gemini key (question 1)
+- [x] Tried with a real Gemini key on Barangay: folder names, "How does a help request reach the staff dashboard?" (5 stops in order, with a diagram) and Explain. It said staff see a request "instantly", but the dashboard checks every 30 seconds, so the prompt now only allows "instant" when the code pushes updates
 
 ## Finished: phase 2, the 3D city
 
