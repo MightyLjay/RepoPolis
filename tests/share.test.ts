@@ -128,7 +128,8 @@ test("a saved answer gets a short link, and is never asked twice", async () => {
   assert.equal(link, `https://atlas.example/corner/shop?ref=${COMMIT}&tour=${first.id}`);
   const opened = await openSharedTour(map, first.id, "");
   assert.equal(opened?.answer?.text, "The front desk checks your name.");
-  assert.equal(opened?.note, "");
+  // The question is whatever a visitor typed, and it can steer the answer. The link says so, as a long one does.
+  assert.match(opened!.note, /question is in their own words/);
 });
 
 test("an old service_role key also goes in the Authorization header, a new secret key never does", () => {

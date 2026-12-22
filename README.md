@@ -105,7 +105,7 @@ Sharing:
 | File | Job |
 |---|---|
 | `lib/share.ts` | Makes and opens tour links. A saved answer gets a short link. Otherwise the tour is packed into the link itself |
-| `app/api/tour/route.ts` | Returns a saved answer. It can't save anything, so nobody can publish their own text as ours |
+| `app/api/tour/route.ts` | Returns a saved answer. It can't save anything, so nobody can publish their own answer as ours. The question is the asker's own words, and the page says so |
 | `lib/badge.ts`, `app/badge` | The README badge, `/badge/owner/repo.svg` |
 | `lib/city/postcard.ts`, `app/picture` | The picture of a city, `/picture/owner/repo`. It's drawn without a graphics card, because servers don't have one |
 

@@ -1,5 +1,5 @@
 // GET /api/tour?owner=…&name=…&commit=…&id=…  →  an answer this server made and saved before.
-// Only reads. Nobody can save their own text here, so a saved tour is always one of ours.
+// Only reads, so nobody can save their own answer here. The question in it is still a visitor's own words.
 import { NextResponse } from "next/server";
 import { repoShape, savedAnswer } from "../../../lib/server/ai-route.ts";
 import { limited } from "../../../lib/server/limit.ts";

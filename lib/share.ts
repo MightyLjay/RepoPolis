@@ -37,8 +37,12 @@ export async function openSharedTour(map: RepoMap, id: string, hash: string): Pr
     if (!answer) return broken;
     // Our links never put a number in the tour itself. One that does would make "Copy tour link" lead to another answer.
     if (!id) delete answer.id;
-    // Nobody can change a saved answer. A tour inside a link can be edited by whoever sends it.
-    return { answer, note: id ? "" : "Someone shared this tour with you. Its text is part of the link, so RepoPolis can't promise that it wasn't changed." };
+    // Nobody can change a saved answer, but its question is whatever a visitor typed, and that can steer the AI.
+    // A tour inside a link can be edited by whoever sends it.
+    const note = id
+      ? "Someone asked this and shared the answer. The question is in their own words, and the AI wrote the answer from the code."
+      : "Someone shared this tour with you. Its text is part of the link, so RepoPolis can't promise that it wasn't changed.";
+    return { answer, note };
   } catch {
     return broken;
   }
