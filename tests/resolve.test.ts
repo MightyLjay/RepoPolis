@@ -294,3 +294,13 @@ test("Swift: a Package.swift made to be slow is read in a moment", async () => {
   const real = readProjectConfig([{ path: "Package.swift", content: `let package = Package(name: "Shop", targets: [\n.target(name: "Cart", dependencies: [.target(name: "Money"), "Tax"], path: "Code/Cart"),\n.target(name: "Money"),\n.testTarget(name: "CartTests")])`, bytes: 0 }]);
   assert.deepEqual([...real.swiftModules], [["Cart", "Code/Cart"], ["Money", "Sources/Money"], ["CartTests", "Tests/CartTests"]]);
 });
+
+test("Go: a module ending in /v4 is still called by its own name", async () => {
+  const project = {
+    "go.mod": "module github.com/acme/echo/v4\n",
+    "echo.go": "package echo\nfunc NewServer() {}\n",
+    "context.go": "package echo\ntype Context struct{}\n",
+    "middleware/logger.go": 'package middleware\nimport "github.com/acme/echo/v4"\nfunc Logger(c echo.Context) { echo.NewServer() }\n',
+  };
+  assert.deepEqual(await roadsFrom("middleware/logger.go", project), ["~context.go", "~echo.go"]);
+});

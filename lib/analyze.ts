@@ -147,7 +147,7 @@ function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, spare: 
     else {
       const exact = r.name && [r.to, ...(r.also ?? [])].map((dir) => names.find(language, dir, r.name!)).find(Boolean);
       if (exact) addRoad(exact, "file", false, false);
-      else folders.push({ dir: r.to, alias: aliases?.get(spec) ?? spec.split("/").pop()!, also: r.also });
+      else folders.push({ dir: r.to, alias: aliases?.get(spec) ?? shortName(language, spec), also: r.also });
     }
   }
 
@@ -249,4 +249,9 @@ function assignDistricts(files: RepoFile[]): District[] {
 
 function sortCounts(counts: Record<string, number>): Record<string, number> {
   return Object.fromEntries(Object.entries(counts).sort((a, b) => b[1] - a[1]));
+}
+
+/** What code calls an imported folder: its last part. In Go, ".../echo/v4" is still called echo. */
+function shortName(language: string, spec: string): string {
+  return (language === "go" ? spec.replace(/\/v\d+$/, "") : spec).split("/").pop()!;
 }
