@@ -27,6 +27,20 @@ export interface Answer {
 
 export const ANSWER_ID = /^\d{1,4}-[0-9a-f]{24}$/;
 
+/** The open stop of a tour, together with the answer it belongs to. */
+export interface TourStop {
+  answer: Answer;
+  index: number;
+}
+
+/**
+ * Which stop of this answer is open. Null when none is, or when the number was kept from another answer:
+ * a new question during a tour must not open at a stop the new answer doesn't have.
+ */
+export function stopOf(answer: Answer | null, at: TourStop | null): number | null {
+  return answer && at?.answer === answer && at.index >= 0 && at.index < answer.stops.length ? at.index : null;
+}
+
 export const LIMITS = { question: 300, text: 1500, title: 60, caption: 420, stops: 8, boxes: 10, arrows: 14, label: 60 };
 
 /**

@@ -28,6 +28,7 @@ import { Permission } from "./permission.tsx";
 import { ShareTour, ShareWindow } from "./share.tsx";
 import { TourBar } from "./tour-bar.tsx";
 import { openInAddress, useAddress, type Open } from "./use-address.ts";
+import { stopOf, type TourStop } from "../lib/tour.ts";
 import { useGuide } from "./use-guide.ts";
 import { useMedia } from "./use-media.ts";
 import { isUnread } from "../lib/files.ts";
@@ -88,10 +89,12 @@ export function Explorer({ map, source, shared = null }: Props) {
   const [nightChoice, setNightChoice] = useState<boolean | null>(null);
   const [view, setView] = useState<"city" | "list">("city");
   const [code, setCode] = useState<{ path: string; from?: number; to?: number } | null>(null);
-  /** Which stop of the tour we're at. null means looking at all of them. */
-  const [stop, setStop] = useState<number | null>(null);
   const guide = useGuide(map, source);
   const answer = guide.answer;
+  /** Which stop of the tour we're at. null means looking at all of them. It belongs to one answer only. */
+  const [stopAt, setStopAt] = useState<TourStop | null>(null);
+  const stop = stopOf(answer, stopAt);
+  const setStop = useCallback((index: number | null) => setStopAt(index === null || !answer ? null : { answer, index }), [answer]);
   const lit = useMemo(() => answer?.stops.map((s) => s.path) ?? [], [answer]);
   const labels = useMemo(() => Object.fromEntries(Object.entries(guide.names?.districts ?? {}).map(([path, d]) => [path, d.name])), [guide.names]);
   const camera = useRef<CameraHandle>(null);
@@ -257,7 +260,7 @@ export function Explorer({ map, source, shared = null }: Props) {
     setPlace(null);
     setStop(index);
     fly((c) => c.visitBuilding(building));
-  }, [answer, plan, fly]);
+  }, [answer, plan, fly, setStop]);
   const finishTour = () => {
     setStop(null);
     fly((c) => c.showBuildings([...litSet]));
@@ -285,7 +288,7 @@ export function Explorer({ map, source, shared = null }: Props) {
     ? place.kind === "building" ? `file:${plan.buildings[place.index].file.path}` : `folder:${inside ?? plan.districts[place.index].district.path}`
     : touring ? "tour" : open ? "answer" : "";
   const last = useRef({ answer, note: "", stop: 0 });
-  if (answer) last.current = { answer, note: guide.note, stop: stop ?? last.current.stop };
+  if (answer) last.current = { answer, note: guide.note, stop: stop ?? (last.current.answer === answer ? last.current.stop : 0) };
   useAddress(openNow, (wanted) => {
     if (wanted.includes(":")) return visit(findOpen(plan, wanted));
     setPlace(null);

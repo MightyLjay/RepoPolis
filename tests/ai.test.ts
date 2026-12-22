@@ -8,7 +8,7 @@ import { contextForFile, contextForNames, contextForQuestion } from "../lib/ai/c
 import { answerBySearch, highlightsTour } from "../lib/local-answer.ts";
 import { relevantFiles } from "../lib/relevant.ts";
 import { hideSecrets, isSecretFile } from "../lib/secrets.ts";
-import { checkAnswer, diagramOf, toMermaid } from "../lib/tour.ts";
+import { checkAnswer, diagramOf, stopOf, toMermaid, type Answer } from "../lib/tour.ts";
 import { mapOf } from "./helpers.ts";
 
 const SHOP: Record<string, string> = {
@@ -102,6 +102,19 @@ test("answers can only point to files on the map, and are cut to size", () => {
   assert.deepEqual(answer.diagram!.boxes[1], { id: "b", label: "Go" });
   assert.equal(answer.diagram!.arrows.length, 1);
   for (const junk of [null, 5, "text", [], {}, { stops: [{}] }]) assert.equal(checkAnswer(junk, () => true), null);
+});
+
+test("a new answer never opens at a stop kept from the tour before it", () => {
+  const stop = (path: string) => ({ path, title: path, caption: "" });
+  const three: Answer = { question: "q", text: "t", stops: [stop("a.ts"), stop("b.ts"), stop("c.ts")], diagram: null, by: "ai" };
+  const none: Answer = { ...three, stops: [] };
+  const one: Answer = { ...three, stops: [stop("a.ts")] };
+  assert.equal(stopOf(three, { answer: three, index: 2 }), 2);
+  assert.equal(stopOf(none, { answer: three, index: 2 }), null, "the tour bar would read a stop that isn't there");
+  assert.equal(stopOf(one, { answer: three, index: 0 }), null, "another answer, even where the number would fit");
+  assert.equal(stopOf(three, { answer: three, index: 3 }), null);
+  assert.equal(stopOf(null, { answer: three, index: 0 }), null);
+  assert.equal(stopOf(three, null), null);
 });
 
 test("a label can't add anything to the diagram's code", () => {
