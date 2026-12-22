@@ -68,6 +68,36 @@ function askedWords(question: string): string[] {
 /** True for questions about the whole project, such as "How does this work?" */
 export const isGeneral = (question: string) => askedWords(question).length === 0;
 
+interface WordIndex {
+  files: RepoFile[];
+  known: { file: RepoFile; name: Set<string>; folders: Set<string>; inside: Map<string, number> }[];
+  /** How many files each word is in. */
+  common: Map<string, number>;
+}
+const indexes = new WeakMap<RepoMap, WordIndex>();
+
+/**
+ * The words in every file's name, folders and functions. Made once per map: the search box tries 11 example
+ * questions when a city opens, and making it for each one froze the page for seconds on a big project.
+ */
+export function wordIndex(map: RepoMap): WordIndex {
+  const made = indexes.get(map);
+  if (made) return made;
+  const files = map.files.filter((f) => !isUnread(f) && !isSecretFile(f.path));
+  const known = files.map((file) => {
+    const parts = file.path.split("/");
+    const inside = new Map<string, number>();
+    for (const s of file.symbols ?? []) for (const w of wordsIn(s.name)) inside.set(w, (inside.get(w) ?? 0) + 1);
+    return { file, name: new Set(wordsIn(parts.pop()!.replace(/\.[^.]+$/, ""))), folders: new Set(parts.flatMap(wordsIn)), inside };
+  });
+  // A word that's everywhere says little: "flask" in the flask project, for example.
+  const common = new Map<string, number>();
+  for (const k of known) for (const w of new Set([...k.name, ...k.folders, ...k.inside.keys()])) common.set(w, (common.get(w) ?? 0) + 1);
+  const index = { files, known, common };
+  indexes.set(map, index);
+  return index;
+}
+
 export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[] {
   const asked = askedWords(question);
   if (!asked.length) return [];
@@ -78,17 +108,7 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
     return { word, same };
   });
 
-  const files = map.files.filter((f) => !isUnread(f) && !isSecretFile(f.path));
-  const known = files.map((file) => {
-    const parts = file.path.split("/");
-    const inside = new Map<string, number>();
-    for (const s of file.symbols ?? []) for (const w of wordsIn(s.name)) inside.set(w, (inside.get(w) ?? 0) + 1);
-    return { file, name: new Set(wordsIn(parts.pop()!.replace(/\.[^.]+$/, ""))), folders: new Set(parts.flatMap(wordsIn)), inside };
-  });
-
-  // A word that's everywhere says little: "flask" in the flask project, for example.
-  const common = new Map<string, number>();
-  for (const k of known) for (const w of new Set([...k.name, ...k.folders, ...k.inside.keys()])) common.set(w, (common.get(w) ?? 0) + 1);
+  const { files, known, common } = wordIndex(map);
   const rarity = (w: string) => Math.log(1 + files.length / (1 + (common.get(w) ?? 0)));
 
   const aboutTests = asked.some((w) => ["test", "tests", "testing", "example", "examples", "docs", "documentation"].includes(w));

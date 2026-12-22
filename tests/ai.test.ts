@@ -6,7 +6,7 @@ import { POST as explain } from "../app/api/explain/route.ts";
 import { POST as names } from "../app/api/names/route.ts";
 import { contextForFile, contextForNames, contextForQuestion } from "../lib/ai/context.ts";
 import { answerBySearch, highlightsTour } from "../lib/local-answer.ts";
-import { relevantFiles } from "../lib/relevant.ts";
+import { relevantFiles, wordIndex } from "../lib/relevant.ts";
 import { hideSecrets, isSecretFile } from "../lib/secrets.ts";
 import { checkAnswer, diagramOf, stopOf, toMermaid, type Answer } from "../lib/tour.ts";
 import { mapOf } from "./helpers.ts";
@@ -83,6 +83,13 @@ test("an answer without AI only states facts, and goes from the start to what it
 });
 
 // --- Checking answers from outside ---
+
+test("the words of a project are gathered once, not again for every question", async () => {
+  // The search box tries 11 example questions when a city opens: on a big project that froze the page for seconds.
+  const map = await mapOf(SHOP);
+  assert.equal(wordIndex(map), wordIndex(map));
+  assert.deepEqual(relevantFiles(map, "How does paying work?").map((m) => m.file.path)[0], "src/checkout/pay.ts");
+});
 
 test("files with the same name can be told apart", async () => {
   const map = await mapOf({ "web/login.ts": `import { a } from "../api/login";\nexport function login() {}`, "api/login.ts": "export const a = 1;", "api/login-form.ts": "export function form() {}" });
