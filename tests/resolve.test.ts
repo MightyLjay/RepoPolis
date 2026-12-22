@@ -272,13 +272,13 @@ test("SCSS and Less: every import is exact, also @use with settings and lists, a
 });
 
 test("C#: thousands of namespaces don't make each using slower", () => {
-  // Every using that isn't found used to be compared with every namespace: a crafted repo froze the server for minutes.
+  // Every using that isn't found used to be compared with every namespace: 1.5 s here, longer the bigger the repo.
   const content = Array.from({ length: 20_000 }, (_, i) => `namespace Acme.Part${i} {}`).join("\n");
   const resolver = new Resolver([{ path: "src/a.cs", content, bytes: content.length }]);
   const started = performance.now();
   for (let i = 0; i < 5000; i++) resolver.resolve("c_sharp", `Other${i}`, "src/b.cs");
   const ms = performance.now() - started;
-  assert.ok(ms < 1000, `5000 usings took ${Math.round(ms)} ms`);
+  assert.ok(ms < 300, `5000 usings took ${Math.round(ms)} ms`);
   assert.deepEqual(resolver.resolve("c_sharp", "Acme.Part7", "src/b.cs"), { kind: "folder", to: "src" });
   assert.equal(resolver.resolve("c_sharp", "Acme", "src/b.cs"), null, "the start of our own namespaces is ours, with no file of its own");
   assert.deepEqual(resolver.resolve("c_sharp", "Acm", "src/b.cs"), { kind: "external", name: "Acm" });
@@ -290,7 +290,7 @@ test("Swift: a Package.swift made to be slow is read in a moment", async () => {
   const started = performance.now();
   readProjectConfig([{ path: "Package.swift", content, bytes: content.length }]);
   const ms = performance.now() - started;
-  assert.ok(ms < 300, `took ${Math.round(ms)} ms`);
+  assert.ok(ms < 150, `took ${Math.round(ms)} ms`); // 0.57 s before
   const real = readProjectConfig([{ path: "Package.swift", content: `let package = Package(name: "Shop", targets: [\n.target(name: "Cart", dependencies: [.target(name: "Money"), "Tax"], path: "Code/Cart"),\n.target(name: "Money"),\n.testTarget(name: "CartTests")])`, bytes: 0 }]);
   assert.deepEqual([...real.swiftModules], [["Cart", "Code/Cart"], ["Money", "Sources/Money"], ["CartTests", "Tests/CartTests"]]);
 

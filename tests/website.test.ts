@@ -117,7 +117,7 @@ test("text made to be slow is searched for addresses and imports in a moment, an
     style: ms(() => attributeUrls("div", "style", "url(".repeat(250_000))),
     script: ms(() => jsImports("import ".repeat(150_000))),
   };
-  assert.ok(Object.values(times).every((t) => t < 400), JSON.stringify(times));
+  assert.ok(Object.values(times).every((t) => t < 150), JSON.stringify(times)); // 1.1 to 2.1 s before
 
   assert.deepEqual(tagUrls(`<a class="x" href="page.html" title="<?= $t ?>">Go</a> <img\n src="logo.png">`).map((u) => u.url), ["page.html", "logo.png"]);
   assert.deepEqual(attributeUrls("div", "style", "background: url('a.png'), url(b.png)").map((u) => u.url), ["a.png", "b.png"]);

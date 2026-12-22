@@ -98,5 +98,5 @@ test("PHP: use lines are taken out in one pass, also in a file made to be slow",
   const started = performance.now();
   codeOnly("php", "use x\n".repeat(166_666));
   const ms = performance.now() - started;
-  assert.ok(ms < 500, `a 1 MB file took ${Math.round(ms)} ms`);
+  assert.ok(ms < 150, `a 1 MB file took ${Math.round(ms)} ms`); // 1.1 s before
 });
