@@ -147,7 +147,7 @@ function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, spare: 
     else {
       const exact = r.name && [r.to, ...(r.also ?? [])].map((dir) => names.find(language, dir, r.name!)).find(Boolean);
       if (exact) addRoad(exact, "file", false, false);
-      else folders.push({ dir: r.to, alias: aliases?.get(spec) ?? shortName(language, spec), also: r.also });
+      else folders.push({ dir: r.to, alias: aliases?.get(spec) ?? shortName(language, spec, r.to), also: r.also });
     }
   }
 
@@ -251,7 +251,12 @@ function sortCounts(counts: Record<string, number>): Record<string, number> {
   return Object.fromEntries(Object.entries(counts).sort((a, b) => b[1] - a[1]));
 }
 
-/** What code calls an imported folder: its last part. In Go, ".../echo/v4" is still called echo. */
-function shortName(language: string, spec: string): string {
-  return (language === "go" ? spec.replace(/\/v\d+$/, "") : spec).split("/").pop()!;
+/**
+ * What code calls an imported folder: its last part. In Go, ".../echo/v4" is still called echo, because v4 is
+ * only the module's version. A folder that really is called v1, like api/v1, is the v1 package.
+ */
+function shortName(language: string, spec: string, dir: string): string {
+  const last = spec.split("/").pop()!;
+  const version = language === "go" && /^v\d+$/.test(last) && dir.split("/").pop() !== last;
+  return version ? spec.split("/").at(-2) ?? last : last;
 }

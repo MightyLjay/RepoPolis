@@ -303,6 +303,15 @@ test("Go: a module ending in /v4 is still called by its own name", async () => {
     "middleware/logger.go": 'package middleware\nimport "github.com/acme/echo/v4"\nfunc Logger(c echo.Context) { echo.NewServer() }\n',
   };
   assert.deepEqual(await roadsFrom("middleware/logger.go", project), ["~context.go", "~echo.go"]);
+
+  // A folder that really is called v1 is the v1 package, as in Kubernetes' api/core/v1.
+  const api = {
+    "go.mod": "module github.com/acme/op\n",
+    "api/v1/types.go": "package v1\ntype Foo struct{}\n",
+    "api/v1/other.go": "package v1\ntype Bar struct{}\n",
+    "main.go": 'package main\nimport "github.com/acme/op/api/v1"\nvar f v1.Foo\n',
+  };
+  assert.deepEqual(await roadsFrom("main.go", api), ["~api/v1/types.go"]);
 });
 
 test("JS: an import that climbs out of the repo leads nowhere, not to the top folder's index", async () => {
