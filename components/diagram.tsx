@@ -26,9 +26,12 @@ export function DiagramView({ diagram, night, onGo }: Props) {
       mermaid.initialize({
         startOnLoad: false,
         securityLevel: "strict", // text stays text: no scripts, no links, no HTML
+        // Plain SVG text. Mermaid 12 only reads this setting here, not under flowchart, and its HTML
+        // labels were measured narrower than they draw, which cut the ends off ("Saved and queuec").
+        htmlLabels: false,
         theme: "base",
         themeVariables: { primaryColor: paper, primaryTextColor: ink, primaryBorderColor: line, lineColor: line, edgeLabelBackground: night ? "#12273a" : "#ffffff", fontFamily: "inherit", fontSize: "15px" },
-        flowchart: { htmlLabels: false, curve: "basis", nodeSpacing: 28, rankSpacing: 38, padding: 10 },
+        flowchart: { curve: "basis", nodeSpacing: 28, rankSpacing: 38, padding: 10 },
       });
       const { svg } = await mermaid.render(id, toMermaid(diagram));
       if (!current || !holder.current) return;
