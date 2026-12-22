@@ -54,17 +54,20 @@ export async function nameDistricts(model: LanguageModel, context: NamesContext)
   const list = context.districts.map((d) => `- ${d.path} (${d.files} files, ${d.languages.join(", ")}): ${d.samples.join(", ")}`).join("\n");
   const raw = await ask(model, namesShape, `Give every folder of this project a plain-English name.\n\n${project(context.project, `Readme:\n${context.readme || "(none)"}\n\nFolders, with a few of their files:\n${list}`)}`, 45);
   const known = new Set(context.districts.map((d) => d.path));
-  const named = new Set(raw.districts.map((d) => d.path));
-  // A district the AI didn't name keeps its own, like "Town hall" for the top folder. Two signs with one name
-  // would send people to the wrong place, so a name that's taken stays with the first one.
-  const taken = new Set(context.districts.filter((d) => !named.has(d.path)).map((d) => plainFolderName(d.path).toLowerCase()));
-  const districts: Names["districts"] = {};
-  for (const d of raw.districts) {
-    const name = clip(d.name, 32);
-    if (!known.has(d.path) || !name || districts[d.path] || taken.has(name.toLowerCase())) continue;
-    taken.add(name.toLowerCase());
-    districts[d.path] = { name, about: clip(d.about, 200) };
+  // A district without a name from the AI keeps its own, like "Town hall" for the top folder. Two signs with one
+  // name would send people to the wrong place, so a taken name stays with the first one. A refused name leaves its
+  // district with its own plain name, which can be taken too, so this goes round until nothing changes.
+  let offered = raw.districts
+    .map((d) => ({ path: d.path, name: clip(d.name, 32), about: clip(d.about, 200) }))
+    .filter((d, i, all) => known.has(d.path) && d.name && all.findIndex((o) => o.path === d.path) === i);
+  for (;;) {
+    const kept = new Set(offered.map((d) => d.path));
+    const taken = new Set(context.districts.filter((d) => !kept.has(d.path)).map((d) => plainFolderName(d.path).toLowerCase()));
+    const fine = offered.filter((d) => !taken.has(d.name.toLowerCase()) && taken.add(d.name.toLowerCase()));
+    if (fine.length === offered.length) break;
+    offered = fine;
   }
+  const districts: Names["districts"] = Object.fromEntries(offered.map(({ path, name, about }) => [path, { name, about }]));
   return { project: clip(raw.project, 220), districts };
 }
 

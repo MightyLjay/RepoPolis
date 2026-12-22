@@ -7,6 +7,7 @@ import { POST as names } from "../app/api/names/route.ts";
 import { contextForFile, contextForNames, contextForQuestion } from "../lib/ai/context.ts";
 import { answerBySearch, highlightsTour } from "../lib/local-answer.ts";
 import { relevantFiles, wordIndex } from "../lib/relevant.ts";
+import { plainFolderName } from "../lib/city/signs.ts";
 import { hideSecrets, isSecretFile } from "../lib/secrets.ts";
 import { checkAnswer, diagramOf, stopOf, toMermaid, type Answer } from "../lib/tour.ts";
 import { mapOf } from "./helpers.ts";
@@ -216,6 +217,12 @@ test("two districts never get the same name, also not the top folder's", async (
   assert.equal(new Set(names_).size, names_.length, JSON.stringify(result.districts));
   assert.ok(!names_.includes("town hall"), "the top folder is always called Town hall");
   assert.equal(result.districts.src?.name, "Front desk", "the first one keeps its name");
+
+  // A name that's refused leaves its district with its own plain name, which can be taken too.
+  reply = { json: { project: "A shop", districts: [{ path: "src", name: "Tests", about: "" }, { path: "tests", name: "Tests", about: "" }] } };
+  const second = await (await post(names, { context: await contextForNames(map, read), input: {} })).json();
+  const shown = map.districts.map((d) => (second.districts[d.path]?.name ?? plainFolderName(d.path)).toLowerCase());
+  assert.equal(new Set(shown).size, shown.length, JSON.stringify(shown));
 });
 
 test("wrong requests and AI problems give clear answers", async () => {
