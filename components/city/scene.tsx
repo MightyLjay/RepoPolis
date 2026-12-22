@@ -306,6 +306,9 @@ function usePointer(plan: CityPlan, far: { current: number }, height: HeightNow,
   const handlers = useRef({ onHover, onPick });
   handlers.current = { onHover, onPick };
   const waiting = useRef<PointerEvent | null>(null);
+  // Kept outside the effect below, which starts again whenever the page redraws. A hover that arrived
+  // between pressing and letting go redrew it, and the click was forgotten.
+  const pressed = useRef<{ x: number; y: number } | null>(null);
   const tools = useMemo(() => ({ caster: new Raycaster(), at: new Vector2() }), []);
 
   const find = (e: PointerEvent | MouseEvent): Pick => {
@@ -317,13 +320,13 @@ function usePointer(plan: CityPlan, far: { current: number }, height: HeightNow,
 
   useEffect(() => {
     const canvas = gl.domElement;
-    let pressed: { x: number; y: number } | null = null;
-    const down = (e: PointerEvent) => { pressed = { x: e.clientX, y: e.clientY }; };
+    const down = (e: PointerEvent) => { pressed.current = { x: e.clientX, y: e.clientY }; };
     const move = (e: PointerEvent) => { if (e.pointerType !== "touch" && !e.buttons) waiting.current = e; };
     const up = (e: PointerEvent) => {
       // A drag moves the map. Only a press that stays put is a click.
-      if (pressed && e.button === 0 && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) < 6) handlers.current.onPick?.(find(e));
-      pressed = null;
+      const at = pressed.current;
+      if (at && e.button === 0 && Math.hypot(e.clientX - at.x, e.clientY - at.y) < 6) handlers.current.onPick?.(find(e));
+      pressed.current = null;
     };
     const leave = () => { waiting.current = null; handlers.current.onHover?.(null, 0, 0); }; // also while zooming: the city moves away under the mouse
     canvas.addEventListener("pointerdown", down);
