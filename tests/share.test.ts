@@ -7,7 +7,7 @@ import { badge } from "../lib/badge.ts";
 import { planCity } from "../lib/city/layout.ts";
 import { drawCity } from "../lib/city/postcard.ts";
 import { answerBySearch } from "../lib/local-answer.ts";
-import { save } from "../lib/server/cache.ts";
+import { save, supabaseHeaders } from "../lib/server/cache.ts";
 import { mapKey } from "../lib/server/maps.ts";
 import { badgeMarkdown, openSharedTour, pack, tourLink, unpack } from "../lib/share.ts";
 import type { Answer } from "../lib/tour.ts";
@@ -64,7 +64,8 @@ before(async () => {
     let body = "";
     req.on("data", (d) => (body += d)).on("end", () => {
       const url = new URL(req.url!, "http://x");
-      if (url.pathname !== "/rest/v1/results" || req.headers.apikey !== "pretend" || req.headers.authorization !== "Bearer pretend") return res.writeHead(401).end("{}");
+      // Like the real Supabase: a new secret key in the Authorization header is read as a JWT, and refused.
+      if (url.pathname !== "/rest/v1/results" || req.headers.apikey !== "sb_secret_pretend" || req.headers.authorization) return res.writeHead(401).end("{}");
       if (req.method === "POST") {
         const row = JSON.parse(body);
         rows.set(row.key, row.data);
@@ -82,7 +83,7 @@ before(async () => {
     });
   });
   process.env.SUPABASE_URL = `http://127.0.0.1:${await portOf(database)}`;
-  process.env.SUPABASE_SERVICE_ROLE_KEY = "pretend";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "sb_secret_pretend";
   process.env.GOOGLE_GENERATIVE_AI_BASE_URL = `http://127.0.0.1:${await portOf(gemini)}/v1beta`;
   process.env.GOOGLE_GENERATIVE_AI_API_KEY = "pretend";
   // Nothing in these tests should reach GitHub.
@@ -118,6 +119,11 @@ test("a saved answer gets a short link, and is never asked twice", async () => {
   const opened = await openSharedTour(map, first.id, "");
   assert.equal(opened?.answer?.text, "The front desk checks your name.");
   assert.equal(opened?.note, "");
+});
+
+test("an old service_role key also goes in the Authorization header, a new secret key never does", () => {
+  assert.deepEqual(supabaseHeaders("eyJhbGciOiJIUzI1NiJ9.e30.sig"), { apikey: "eyJhbGciOiJIUzI1NiJ9.e30.sig", Authorization: "Bearer eyJhbGciOiJIUzI1NiJ9.e30.sig" });
+  assert.deepEqual(supabaseHeaders("sb_secret_abc"), { apikey: "sb_secret_abc" });
 });
 
 test("a saved tour that's gone falls back to a long link, and odd numbers are refused", async () => {

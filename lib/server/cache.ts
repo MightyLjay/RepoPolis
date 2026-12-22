@@ -70,6 +70,12 @@ export function remember(key: string, value: unknown, hours: number): void {
 /** True when results are kept for good, which short tour links need. */
 export const hasStore = () => !!(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
 
+/**
+ * New secret keys (sb_secret_...) go in `apikey` only: Supabase reads a Bearer token as a signed login
+ * token (a JWT) and refuses them there. Old service_role keys are JWTs and go in both.
+ */
+export const supabaseHeaders = (key: string): Record<string, string> => (key.startsWith("eyJ") ? { apikey: key, Authorization: `Bearer ${key}` } : { apikey: key });
+
 const REST = 60 * 1000;
 let restUntil = 0;
 
@@ -82,7 +88,7 @@ async function table(query: string, init: RequestInit = {}): Promise<unknown[] |
   try {
     const res = await fetch(`${process.env.SUPABASE_URL!.replace(/\/$/, "")}/rest/v1/results${query}`, {
       ...init,
-      headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...init.headers },
+      headers: { ...supabaseHeaders(key), "Content-Type": "application/json", ...init.headers },
       signal: AbortSignal.timeout(5000),
       cache: "no-store",
     });

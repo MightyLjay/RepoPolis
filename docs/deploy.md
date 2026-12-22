@@ -22,7 +22,7 @@ The key stays on the server. Visitors can't see it, and each one can ask at most
 
 1. Make a project at https://supabase.com.
 2. Open the **SQL Editor**, paste [`supabase/schema.sql`](../supabase/schema.sql) and run it.
-3. Open **Project Settings > API** and copy the project's address and its secret (service role) key.
+3. Copy the project's address from the **Connect** button at the top, and a secret key (it starts with `sb_secret_`) from **Project Settings > API Keys**. An old `service_role` key works too, but Supabase stops those in early 2027.
 4. Add them in Vercel as `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`, then redeploy.
 
 The secret key can read and change everything in that project, so it belongs in Vercel's settings and `.env.local` only, never in the code. Supabase pauses free projects that nobody uses for a week. The site keeps working when that happens, and tour links made while it's paused are simply longer. Maps older than 30 days are removed by themselves, because they take the most room and can always be made again.
