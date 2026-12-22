@@ -192,6 +192,24 @@ test("the AI routes say what's wrong when it isn't the AI, and only count what r
   }
 });
 
+test("a shared link gets a picture of the city, and a plain sign when there's no city", async () => {
+  const { GET: picture } = await import("../app/picture/[owner]/[repo]/route.tsx");
+  const get = (owner: string, name: string, query = "") => picture(new Request(`http://x/picture/${owner}/${name}${query}`, { headers: { "x-forwarded-for": "8.8.8.8" } }), { params: Promise.resolve({ owner, repo: name }) });
+
+  const city = await get("corner", "shop");
+  assert.equal(city.status, 200);
+  assert.equal(city.headers.get("content-type"), "image/png");
+  assert.match(city.headers.get("cache-control")!, /max-age=3600/);
+  assert.ok((await city.arrayBuffer()).byteLength > 1000);
+
+  const missing = await get("corner", "private-thing");
+  assert.equal(missing.status, 200, "a sign without a city, so chat apps still show something");
+  assert.match(missing.headers.get("cache-control")!, /max-age=60\b/, "and it isn't remembered for long");
+
+  assert.equal((await get("../etc", "x")).status, 404);
+  assert.equal((await get("corner", "shop", "?ref=main")).status, 404, "only a whole commit number");
+});
+
 test("a strange request gets a clear answer", async () => {
   const send = async (body: string) => {
     const res = await analyze(new Request("http://x/api/analyze", { method: "POST", body }));
