@@ -25,7 +25,8 @@ export function TourBar({ stops, current, onStop, onFinish, onOpenFile }: Props)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest("input, dialog") || e.altKey || e.ctrlKey || e.metaKey) return;
+      // Also not when something on the page used the key already, like the bars of a district.
+      if (e.defaultPrevented || (e.target as HTMLElement).closest("input, dialog") || e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.key === "ArrowRight" && !last) onStop(current + 1);
       if (e.key === "ArrowLeft" && current > 0) onStop(current - 1);
     };
