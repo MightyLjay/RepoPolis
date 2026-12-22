@@ -129,15 +129,27 @@ function tomlName(content: string, section: string): string | undefined {
 /** The modules in a Package.swift: .target(name: "Shop", path: "Code/Shop"). Without a path it's Sources/Shop. */
 function swiftTargets(content: string): Map<string, string> {
   const targets = new Map<string, string>();
+  let read = 0;
   for (const m of content.matchAll(/\.(executableTarget|target|testTarget|macro)\(\s*name:\s*"([^"]+)"/g)) {
+    // One inside the target before it says what that target needs, and never has a path. Skipping it also keeps
+    // a file made of thousands of unclosed ".target(" from being read thousands of times over.
+    if (m.index < read) continue;
     // Read up to the closing bracket, leaving out brackets inside it: a dependency can have a path too.
-    let own = "";
-    for (let i = m.index + m[1].length + 2, depth = 1; i < content.length && i < m.index + 5000 && depth > 0; i++) {
-      if (content[i] === "(") depth++;
-      else if (content[i] === ")") depth--;
-      else if (depth === 1) own += content[i];
+    const own: string[] = [];
+    let i = m.index + m[1].length + 2, from = i, depth = 1;
+    for (; i < content.length && i < m.index + 5000 && depth > 0; i++) {
+      if (content[i] === "(") {
+        if (depth === 1) own.push(content.slice(from, i));
+        depth++;
+      } else if (content[i] === ")") {
+        depth--;
+        if (depth === 0) own.push(content.slice(from, i));
+        if (depth === 1) from = i + 1;
+      }
     }
-    const path = /\bpath:\s*"([^"]+)"/.exec(own)?.[1];
+    if (depth === 1) own.push(content.slice(from, i)); // stopped at the end of the file, or after 5000 letters
+    read = i;
+    const path = /\bpath:\s*"([^"]+)"/.exec(own.join(""))?.[1];
     // .target(name: "Shop") also appears where another target says it needs Shop. That one never has a path.
     if (path || !targets.has(m[2])) targets.set(m[2], path ?? `${m[1] === "testTarget" ? "Tests" : "Sources"}/${m[2]}`);
   }
