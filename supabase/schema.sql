@@ -7,3 +7,8 @@ create table if not exists results (
 
 -- Nobody can read or write it from a browser. Only our server can, because it uses the secret key.
 alter table results enable row level security;
+
+-- Newer projects may not let the API reach a new table by itself. Our server's secret key acts as
+-- service_role, which needs these four; the browser keys (anon and authenticated) get nothing.
+grant select, insert, update, delete on table results to service_role;
+revoke all on table results from anon, authenticated;
