@@ -16,7 +16,7 @@ import { getMap, readRepoFile } from "./maps.ts";
 const MAX_BODY = 400_000;
 const AI_LIMITS = { minute: 15, day: 150, dayForAll: 1000 };
 // Raise this when the prompts change, so old answers aren't used.
-const VERSION = 1;
+const VERSION = 2;
 
 export const repoShape = z.object({
   owner: z.string().regex(/^[\w-]{1,60}$/),

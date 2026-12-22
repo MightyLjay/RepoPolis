@@ -109,7 +109,7 @@ test("a saved answer gets a short link, and is never asked twice", async () => {
   assert.ok(await save(mapKey({ owner: "corner", name: "shop", ref: "" }, COMMIT), map));
 
   const first = await (await askAbout(repo, "How does signing in work?")).json();
-  assert.match(first.id, /^1-[0-9a-f]{24}$/, JSON.stringify(first));
+  assert.match(first.id, /^\d+-[0-9a-f]{24}$/, JSON.stringify(first));
   await askAbout(repo, "  How does   signing in work? ");
   assert.equal(asked, 1, "the same question must not cost a second AI request");
 
