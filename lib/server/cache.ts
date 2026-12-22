@@ -6,6 +6,9 @@ import { TooMany } from "./limit.ts";
 
 const MOST = 300;
 const MOST_MAPS = 24; // a map can be a few megabytes
+// Where a branch is now. Small, but anyone can ask about made-up short commit numbers, 300 a minute.
+// Without a limit of their own they'd push every map and answer out of memory.
+const MOST_TIPS = 100;
 const HOUR = 60 * 60 * 1000;
 
 interface Memory {
@@ -62,8 +65,10 @@ export function remember(key: string, value: unknown, hours: number): void {
   memory.values.delete(key);
   memory.values.set(key, { value, until: Date.now() + hours * HOUR });
   // A Map keeps its order, so the first ones haven't been used for the longest time.
-  const maps = [...memory.values.keys()].filter((k) => k.startsWith("map:") || k.startsWith("branch:"));
-  for (const old of maps.slice(0, Math.max(0, maps.length - MOST_MAPS))) memory.values.delete(old);
+  for (const [kinds, most] of [[["map:", "branch:"], MOST_MAPS], [["tip:"], MOST_TIPS]] as const) {
+    const keys = [...memory.values.keys()].filter((k) => kinds.some((kind) => k.startsWith(kind)));
+    for (const old of keys.slice(0, Math.max(0, keys.length - most))) memory.values.delete(old);
+  }
   while (memory.values.size > MOST) memory.values.delete(memory.values.keys().next().value!);
 }
 

@@ -32,6 +32,7 @@ before(() => {
       return new Response(`0050${MAIN} HEAD symref-target:refs/heads/main\n003d${MAIN} refs/heads/main\n003d${DEV} refs/heads/Dev\n0000`);
     }
     if (url.hostname === "codeload.github.com") {
+      if (commit.startsWith("dead")) return new Response("Not Found", { status: 404 });
       downloads.push(commit);
       return new Response(new Uint8Array(archive({ "index.js": "import './shop.js'", "shop.js": `// ${commit}` }, commit)));
     }
@@ -87,6 +88,14 @@ test("maps of short commit numbers count toward the few maps kept in memory", as
   for (let i = 0; i < 30; i++) await getMap(repo(`abcde${String(i).padStart(2, "0")}`));
   const kept = [...(globalThis as { repoPolisCache?: { values: Map<string, unknown> } }).repoPolisCache!.values.keys()];
   assert.ok(kept.filter((key) => /^(map|branch):/.test(key)).length <= 24, `${kept.length} kept`);
+});
+
+test("made-up commit numbers can't push the maps out of memory", async () => {
+  await getMap(repo("main"));
+  // Anything from 7 to 39 letters and digits could be a short commit number, so the answer is remembered.
+  for (let i = 0; i < 400; i++) await getMap(repo(`dead${i.toString(16).padStart(4, "0")}`)).catch(() => {});
+  const memory = (globalThis as { repoPolisCache?: { values: Map<string, unknown> } }).repoPolisCache!.values;
+  assert.ok(memory.has(mapKey(repo(), MAIN)), "the map that was asked for first is still there");
 });
 
 test("never downloads a private repo, even when the server has a key that could", async () => {
