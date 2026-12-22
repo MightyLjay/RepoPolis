@@ -9,6 +9,13 @@ import type { RepoFile, RepoMap } from "../types.ts";
 /** Returns the text of a file, or fails when it can't be read. */
 export type ReadFile = (path: string) => Promise<string>;
 
+/** Why the AI isn't asked about a file. The message is for the visitor. */
+export class NotSent extends Error {
+  constructor(message: string, readonly status = 422) {
+    super(message);
+  }
+}
+
 // The free tier allows a limited number of words per minute, so every part has a ceiling.
 const MAX = { files: 220, names: 8, uses: 6, excerpts: 6, excerpt: 6000, explain: 24000, readme: 2500, districts: 80, samples: 10 };
 
@@ -64,8 +71,8 @@ export async function contextForQuestion(map: RepoMap, question: string, read: R
 
 export async function contextForFile(map: RepoMap, path: string, read: ReadFile): Promise<ExplainContext> {
   const file = map.files.find((f) => f.path === path);
-  if (!file || isUnread(file)) throw new Error("There's no code in this file to explain.");
-  if (isSecretFile(path)) throw new Error("This kind of file often holds passwords or keys, so it's never sent to the AI.");
+  if (!file || isUnread(file)) throw new NotSent("There's no code in this file to explain.");
+  if (isSecretFile(path)) throw new NotSent("This kind of file often holds passwords or keys, so it's never sent to the AI.");
   const text = await read(path);
   return {
     project: projectName(map),

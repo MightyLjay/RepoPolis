@@ -164,6 +164,25 @@ test("only new maps count for the limit, so a class behind one address can open 
   assert.deepEqual([refused.status, other.status], [429, 200], "someone else's limit isn't yours");
 });
 
+test("the AI routes say what's wrong when it isn't the AI, and only count what reaches it", async () => {
+  process.env.GOOGLE_GENERATIVE_AI_API_KEY = "pretend"; // nothing here may reach it: the fake internet refuses
+  try {
+    const { POST: explain } = await import("../app/api/explain/route.ts");
+    const ask = (path: string, commit = MAIN) => explain(new Request("http://x/api/explain", { method: "POST", headers: { "x-forwarded-for": "7.7.7.7" }, body: JSON.stringify({ repo: { owner: "corner", name: "shop", commit }, input: { path } }) }));
+    const answers = [];
+    for (let i = 0; i < 20; i++) answers.push(await ask("nope.js"));
+    assert.deepEqual([...new Set(answers.map((r) => r.status))], [422], "never \"too many\": the AI was never asked");
+    assert.match((await answers[0].json()).error, /no code in this file/);
+
+    // Making a map costs the same whichever page asks for it.
+    const statuses = [];
+    for (let i = 0; i < 31; i++) statuses.push((await ask("nope.js", i.toString(16).padStart(40, "a"))).status);
+    assert.deepEqual([statuses.filter((s) => s === 422).length, statuses.at(-1)], [29, 429], "the first map counted too");
+  } finally {
+    delete process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+  }
+});
+
 test("a strange request gets a clear answer", async () => {
   const send = async (body: string) => {
     const res = await analyze(new Request("http://x/api/analyze", { method: "POST", body }));

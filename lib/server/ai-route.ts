@@ -4,13 +4,13 @@ import type { LanguageModel } from "ai";
 import { APICallError, RetryError } from "ai";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import type { ReadFile } from "../ai/context.ts";
+import { NotSent, type ReadFile } from "../ai/context.ts";
 import { aiModel } from "../ai/model.ts";
 import { NotFound } from "../branches.ts";
 import type { RepoMap } from "../types.ts";
 import { ANSWER_ID, type Answer } from "../tour.ts";
 import { cached, hasStore, load } from "./cache.ts";
-import { charge, limited, LOOKUPS, TooMany } from "./limit.ts";
+import { charge, limited, LOOKUPS, MAPS, TooMany } from "./limit.ts";
 import { getMap, readRepoFile } from "./maps.ts";
 
 const MAX_BODY = 400_000;
@@ -74,10 +74,11 @@ export async function runTask<Input, Context, Result>(request: Request, task: Ta
       const id = `${VERSION}-${createHash("sha256").update(JSON.stringify(input.data)).digest("hex").slice(0, 24)}`;
       let sure = true;
       const result = await cached(keyOf(task.name, repo.data, id), async () => {
-        charge(request, "ai", AI_LIMITS); // only here, so opening a saved answer is free
-        const map = await getMap({ owner, name, ref: commit });
+        const map = await getMap({ owner, name, ref: commit }, () => charge(request, "maps", MAPS));
         sure = !map.repo.unsure;
-        return task.run(model, await task.gather(map, input.data, (path) => readRepoFile(map, path)), input.data);
+        const context = await task.gather(map, input.data, (path) => readRepoFile(map, path));
+        charge(request, "ai", AI_LIMITS); // only here, so opening a saved answer, or one that can't be asked, is free
+        return task.run(model, context, input.data);
         // A commit can come from anyone's copy of the repo. What it made the AI say isn't kept under the repo's name.
       }, { store: () => sure });
       // With the id, the page can make a short link to this answer.
@@ -92,6 +93,7 @@ export async function runTask<Input, Context, Result>(request: Request, task: Ta
     const cause = RetryError.isInstance(err) ? err.lastError : err;
     if (cause instanceof TooMany) return fail(429, cause.message, "busy");
     if (cause instanceof NotFound) return fail(404, cause.message);
+    if (cause instanceof NotSent) return fail(cause.status, cause.message);
     if (APICallError.isInstance(cause)) {
       console.warn(`The AI answered ${cause.statusCode} to "${task.name}"`);
       if (cause.statusCode === 429) return fail(429, "The free AI limit is used up for the moment. Try again in a minute.", "busy");

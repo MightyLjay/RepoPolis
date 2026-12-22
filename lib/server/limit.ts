@@ -18,6 +18,9 @@ interface Limits {
  */
 export const LOOKUPS: Limits = { minute: 300, day: 6000 };
 
+/** Making a new map, whichever page asks for it. */
+export const MAPS: Limits = { minute: 30, day: 600 };
+
 /** Thrown when a visitor asks for too much. The message is for that visitor. */
 export class TooMany extends Error {}
 

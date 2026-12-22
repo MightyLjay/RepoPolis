@@ -1,4 +1,5 @@
 // Gets the map of a GitHub repo, from memory or Supabase when we made it before.
+import { NotSent } from "../ai/context.ts";
 import { findTip } from "../branches.ts";
 import { mapGitHubRepo } from "../map-github.ts";
 import type { RepoRef } from "../github-url.ts";
@@ -73,10 +74,10 @@ async function inTurn<T>(work: () => Promise<T>): Promise<T> {
 
 /** Reads one file of a public repo from GitHub. Only for paths that are on the map. */
 export async function readRepoFile(map: RepoMap, path: string): Promise<string> {
-  if (!map.files.some((f) => f.path === path)) throw new Error("This file isn't on the map.");
+  if (!map.files.some((f) => f.path === path)) throw new NotSent("This file isn't on the map.");
   return cached(`file:${map.repo.owner}/${map.repo.name}@${map.repo.commit}:${path}`, async () => {
     const res = await fetch(rawFileUrl(map.repo, path), { signal: AbortSignal.timeout(10_000) });
-    if (!res.ok) throw new Error("GitHub didn't send this file. Try again in a moment.");
+    if (!res.ok) throw new NotSent("GitHub didn't send this file. Try again in a moment.", 502);
     return (await res.text()).slice(0, 200_000);
   }, { hours: 1, store: false });
 }
