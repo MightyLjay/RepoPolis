@@ -124,6 +124,7 @@ test("every ending in the list of binary files can match", () => {
   for (const ending of BINARY_EXTENSIONS) {
     // Only the part after the last dot is looked up, so "min.js" could never match.
     assert.ok(!ending.includes("."), `${ending} has a dot`);
+    assert.ok(skipsFile(`lib/data.${ending}`, 10) && skipsFile(`lib/DATA.${ending.toUpperCase()}`, 10), `a .${ending} file is read`);
   }
   // These endings have a rule of their own, which runs first.
   for (const ending of ["min.js", "min.css", "map"]) assert.ok(!BINARY_EXTENSIONS.includes(ending), `${ending} is listed twice`);
