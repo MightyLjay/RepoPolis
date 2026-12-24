@@ -114,7 +114,7 @@ Line numbers of fixed findings are from `demo-ready`, before the fix. Open ones 
 | 8 | Opening a big project's city held the page while the search box tried 11 example questions, each gathering every word again. Signal-iOS: 1.2 s | `lib/local-answer.ts:106`, `lib/relevant.ts:80-90` | Fixed, dd04194 (0.3 s) |
 | 9 | Go modules ending in `/v4` (Echo, Fiber, chi) were called "v4", so their files lost their roads | `lib/analyze.ts:150` | Fixed, 24d14c4 and 7c820de (a folder really called `v1` keeps that name) |
 | 10 | Go and Java folder imports check every name in the folder. About 5 s on a made-up project the size of Kubernetes | `lib/names.ts:94-101` | Open. Needs an index of names per folder, a bigger change. Measured on a made-up project only |
-| 11 | Maps wait in one line, three at a time, with no limit on how many wait and no way to drop one whose visitor gave up | `lib/server/maps.ts:63` | Open. See question 6 |
+| 11 | Maps wait in one line, three at a time, with no limit on how many wait and no way to drop one whose visitor gave up | `lib/server/maps.ts:63` | Fixed, 249b308, 249a17c and 46ac92e (phase 2). At most 10 wait; the next visitor gets 503, "busy, try again in a minute", and isn't charged a map. A map leaves the line once everyone waiting for it has left; until then it keeps its place. A production build showed the request's signal ends about 1 s after the visitor leaves |
 
 ### Low
 
@@ -128,8 +128,8 @@ Line numbers of fixed findings are from `demo-ready`, before the fix. Open ones 
 | 17 | Deno imports showed up as a package called "https:", and `npm:`/`jsr:` kept their prefix | `lib/resolve.ts:132` | Fixed, 71e308b. A web address is now named by its site (`deno.land`, `esm.sh`), so all packages from one site count as one |
 | 18 | Dead code: a sign check against a value that never changed, an unused import | `components/city/scene.tsx:12,60`, `components/city/signs.tsx:51,63` | Fixed, 9d4288a |
 | 19 | The share picture had no test | `app/picture/[owner]/[repo]/route.tsx` | Test added, 2638e5b |
-| 20 | `/api/analyze` answers 422 for every failure and passes the error's own text to the visitor | `app/api/analyze/route.ts:34` | Open |
-| 21 | `/api/analyze` zips the whole map again for every visit, also when it was in memory | `app/api/analyze/route.ts:32` | Open |
+| 20 | `/api/analyze` answers 422 for every failure and passes the error's own text to the visitor | `app/api/analyze/route.ts:34` | Fixed, 9a58914 (phase 2). 400 bad link, 404 not found, 422 empty or too big, 429 too many, 502 GitHub failed, 503 GitHub limiting, 504 too slow; anything else 500 with a general message, details in the server's log. The AI routes use the same check |
+| 21 | `/api/analyze` zips the whole map again for every visit, also when it was in memory | `app/api/analyze/route.ts:32` | Fixed, 7a40303 and d3e7cc1 (phase 2). The zip is kept with the map in memory, for at most 4 names per map. A repeat visit to a made-up 3.4 MB map: 34 ms before, 0.3 ms after |
 | 22 | Moving the mouse over the city redraws the legend's road counts on every hover | `components/legend.tsx:34-36`, `components/explorer.tsx:221` | Open |
 | 23 | The first tour of a project with no code (only images) says "0 stops that tell you the most" | `lib/local-answer.ts:93` | Open |
 | 24 | A file in the address that isn't on the map is dropped without a word | `components/explorer.tsx:86` | Open. See question 7 |
@@ -142,10 +142,10 @@ Line numbers of fixed findings are from `demo-ready`, before the fix. Open ones 
 | 31 | The folder reader in the page shows a general message instead of the real reason | `lib/folder-worker.ts:32` | Open |
 | 32 | The command line version stops at the first file it can't read | `lib/local.ts:25` | Open |
 | 33 | C and C++ includes written with backslashes aren't followed | `lib/resolve.ts:83` | Open |
-| 34 | A GitHub repo with nothing readable gives an empty city with no message | `lib/github.ts:86` | Open |
+| 34 | A GitHub repo with nothing readable gives an empty city with no message | `lib/github.ts:86` | Fixed, 84c2f3a (phase 2). 422, "There's nothing to map in owner/repo …". Pictures alone still make a city |
 | 35 | A new answer with no stops leaves the camera at the old answer's last stop | `components/explorer.tsx` | Open, looks only |
 | 36 | `min.js` and `map` in the list of binary file endings can never match | `lib/files.ts:64` | Fixed, 93cc0e7 and 0ae7869 (phase 1). A test that failed first checks that every ending in the list can match; another shows minified files and source maps are still left out |
-| 37 | An answer that wasn't saved still gets a number when it comes from memory | `lib/server/ai-route.ts:85` | Open, harmless |
+| 37 | An answer that wasn't saved still gets a number when it comes from memory | `lib/server/ai-route.ts:85` | Fixed, 6d5f9ec (phase 2). The cache remembers whether each result was saved. Also covers an answer the database didn't take |
 
 ### Checked and fine
 
@@ -183,15 +183,15 @@ references in this file, now corrected. Its random comparisons of the old and ne
    other sites from showing RepoPolis inside theirs. Do you want other sites to be able to embed it?
 2. **Rate limits.** They're counted in each server's memory and trust the `x-forwarded-for` header. On Vercel every
    running copy counts on its own. A shared count (a Supabase table) would make them exact. Worth it?
-3. **AI per visitor.** 15 AI answers a minute per visitor is about the whole free Gemini limit per minute. Lower it
-   to 5?
+3. ~~**AI per visitor.**~~ Answered: lowered from 15 to 5 a minute in phase 2 (c2c8ccc). See
+   [docs/reports/phase-2-server.md](docs/reports/phase-2-server.md).
 4. **Database size.** Anyone can make and save maps of any public repo, and Supabase's free plan has 500 MB. Keep
    only maps under a size, or clear old ones?
 5. ~~**Linter.**~~ Answered yes. ESLint with Next.js's settings and `npm run lint` came in phase 1 (a4f1387), with
    a GitHub workflow that runs every check (dc75ec3). See
    [docs/reports/phase-1-safety-net.md](docs/reports/phase-1-safety-net.md).
-6. **Map line.** Cap the maps waiting to be made (for example 10) and tell the visitor "busy, try again in a
-   minute"?
+6. ~~**Map line.**~~ Answered yes: at most 10 maps wait, and the next visitor is told "busy, try again in a
+   minute" (finding 11, phase 2, 249b308).
 7. **A file that isn't on the map** in a link: show "That file isn't in this city" instead of opening nothing?
 8. **Old Safari:** show "update your browser", or keep it as it is?
 9. **This branch.** `audit` holds every commit in `git log demo-ready..audit`, none pushed. Merge it, and when?
