@@ -382,6 +382,9 @@ test("at most 10 maps wait their turn, and the next visitor is told to come back
   const waiting = Array.from({ length: 13 }, (_, i) => openMap(`slow${i}`, `10.0.1.${i}`));
   await until(() => turns().busy === 3 && turns().waiting.length === 10);
 
+  // This visitor has one new map left this minute.
+  const late = new Request("http://x", { headers: { "x-forwarded-for": "10.0.1.99" } });
+  for (let i = 0; i < MAPS.minute - 1; i++) limited(late, "maps", MAPS);
   const refused = await openMap("slow-late", "10.0.1.99");
   assert.equal(refused.status, 503);
   assert.match((await refused.json()).error, /busy making other maps\. Try again in a minute/);
@@ -390,6 +393,7 @@ test("at most 10 maps wait their turn, and the next visitor is told to come back
   open();
   assert.deepEqual([...new Set((await Promise.all(waiting)).map((res) => res.status))], [200], "everyone in the line gets their map");
   assert.deepEqual([turns().busy, turns().waiting.length], [0, 0]);
+  assert.equal((await openMap("after-the-rush", "10.0.1.99")).status, 200, "being told to come back didn't use up a map");
 });
 
 test("a map whose visitor left before its turn is never made, but someone else waiting for it still gets it", { timeout: 10_000 }, async () => {

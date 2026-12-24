@@ -31,6 +31,8 @@ export const officialKey = (repo: RepoRef, commit: string) => `official:${nameOf
 export async function getMap(repo: RepoRef, beforeMaking: () => void = () => {}, leaving?: AbortSignal): Promise<RepoMap> {
   // `gone` ends when everyone waiting for this map has left.
   const makeMap = async (from: RepoRef, about: Partial<RepoMap["repo"]>, gone: AbortSignal): Promise<RepoMap> => {
+    // In this order, with nothing to wait for in between: a visitor who is told to come back hasn't used up a map.
+    refuseWhenFull();
     beforeMaking();
     const { map } = await inTurn(() => mapGitHubRepo(from), gone);
     return { ...map, repo: { ...map.repo, ...about } };
@@ -69,10 +71,14 @@ const MOST_WAITING = 10;
 const shared = globalThis as { repoPolisTurns?: { busy: number; waiting: (() => void)[] } };
 const turns = (shared.repoPolisTurns ??= { busy: 0, waiting: [] });
 
+function refuseWhenFull(): void {
+  if (turns.busy >= AT_ONCE && turns.waiting.length >= MOST_WAITING) throw new Problem("RepoPolis is busy making other maps. Try again in a minute.", 503);
+}
+
 async function inTurn<T>(work: () => Promise<T>, leaving?: AbortSignal): Promise<T> {
   if (leaving?.aborted) throw new LeftEarly();
+  refuseWhenFull();
   if (turns.busy < AT_ONCE) turns.busy++;
-  else if (turns.waiting.length >= MOST_WAITING) throw new Problem("RepoPolis is busy making other maps. Try again in a minute.", 503);
   else {
     await new Promise<void>((go, stop) => {
       const turn = () => {
