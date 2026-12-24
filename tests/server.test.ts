@@ -6,7 +6,8 @@ import { gunzipSync } from "node:zlib";
 import { POST as analyze } from "../app/api/analyze/route.ts";
 import { limited, MAPS } from "../lib/server/limit.ts";
 import { getMap, mapKey, zippedMap } from "../lib/server/maps.ts";
-import { remember, save } from "../lib/server/cache.ts";
+import { cached, remember, save } from "../lib/server/cache.ts";
+import { Problem } from "../lib/problem.ts";
 import { archive } from "./helpers.ts";
 
 const MAIN = "1".repeat(40), DEV = "2".repeat(40), FORK = "f".repeat(40);
@@ -443,4 +444,14 @@ test("a map keeps its place in the line while anyone still waits for it", { time
   const statuses = (await Promise.all([...others, second])).map((res) => res.status);
   assert.deepEqual([...new Set(statuses)], [200]);
   assert.equal(slowOnes.filter((name) => name === "slow-shared").length, 1, "made once");
+});
+
+test("work its first visitor may not start is started for the next, whichever copy of the code said no", async () => {
+  // Next.js can give each route its own copy of our files. Another copy's "too many" isn't this copy's TooMany class.
+  const refused = cached("test:shared", async () => {
+    throw new Problem("That's a lot in a short time. Wait a minute, then try again.", 429);
+  });
+  const mine = cached("test:shared", async () => "made for me");
+  await assert.rejects(refused, /a lot in a short time/);
+  assert.equal(await mine, "made for me", "another visitor's limit isn't mine");
 });

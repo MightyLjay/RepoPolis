@@ -2,8 +2,7 @@
 // Always in memory. Also in Supabase when it's set up, so results survive a restart and are shared
 // between servers.
 import { gunzipSync, gzipSync } from "node:zlib";
-import { Problem } from "../problem.ts";
-import { TooMany } from "./limit.ts";
+import { isProblem, Problem } from "../problem.ts";
 
 const MOST = 300;
 const MOST_MAPS = 24; // a map can be a few megabytes
@@ -80,8 +79,9 @@ export async function cachedAndSaved<T>(key: string, make: Make<T>, options: Opt
     running.join(leaving);
     return untilLeft(running.work as Promise<{ value: T; saved: boolean }>, leaving).catch((err) => {
       if (leaving?.aborted) throw err; // this visitor left
-      // The one who started it had reached their limit, or everyone before this visitor left.
-      if (err instanceof TooMany || (err as Error)?.name === "LeftEarly") return cachedAndSaved(key, make, options);
+      // The one who started it had reached their limit (429, from limit.ts), or everyone before this visitor left.
+      // Not checked with instanceof: the error can come from another route's copy of these files.
+      if ((isProblem(err) && err.status === 429) || (err as Error)?.name === "LeftEarly") return cachedAndSaved(key, make, options);
       throw err;
     });
   }
