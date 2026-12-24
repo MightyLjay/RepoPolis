@@ -144,7 +144,7 @@ Line numbers of fixed findings are from `demo-ready`, before the fix. Open ones 
 | 33 | C and C++ includes written with backslashes aren't followed | `lib/resolve.ts:83` | Open |
 | 34 | A GitHub repo with nothing readable gives an empty city with no message | `lib/github.ts:86` | Open |
 | 35 | A new answer with no stops leaves the camera at the old answer's last stop | `components/explorer.tsx` | Open, looks only |
-| 36 | `min.js` and `map` in the list of binary file endings can never match | `lib/files.ts:64` | Open |
+| 36 | `min.js` and `map` in the list of binary file endings can never match | `lib/files.ts:64` | Fixed, 93cc0e7 and 0ae7869 (phase 1). A test that failed first checks that every ending in the list can match; another shows minified files and source maps are still left out |
 | 37 | An answer that wasn't saved still gets a number when it comes from memory | `lib/server/ai-route.ts:85` | Open, harmless |
 
 ### Checked and fine
@@ -187,7 +187,9 @@ references in this file, now corrected. Its random comparisons of the old and ne
    to 5?
 4. **Database size.** Anyone can make and save maps of any public repo, and Supabase's free plan has 500 MB. Keep
    only maps under a size, or clear old ones?
-5. **Linter.** There is none. Add ESLint with Next.js's settings?
+5. ~~**Linter.**~~ Answered yes. ESLint with Next.js's settings and `npm run lint` came in phase 1 (a4f1387), with
+   a GitHub workflow that runs every check (dc75ec3). See
+   [docs/reports/phase-1-safety-net.md](docs/reports/phase-1-safety-net.md).
 6. **Map line.** Cap the maps waiting to be made (for example 10) and tell the visitor "busy, try again in a
    minute"?
 7. **A file that isn't on the map** in a link: show "That file isn't in this city" instead of opening nothing?
