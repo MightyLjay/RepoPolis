@@ -19,12 +19,13 @@ Explore any codebase as a 3D city. Paste a GitHub link, or pick any code folder 
 
 ## Run it
 
-You need Node.js 20.16 or newer (22 or 24 is best). The code reader uses `process.getBuiltinModule`, which older versions don't have.
+You need Node.js 20.19 or newer, and on 22 at least 22.13 (24 is best). The code reader uses `process.getBuiltinModule`, which arrived in 20.16, and ESLint needs the versions above.
 
 ```bash
 npm install
 npm run selftest        # maps a small sample repo in 9 languages and checks every road
 npm test                # unit tests
+npm run lint            # checks the code with ESLint, using Next.js's settings
 npm run dev             # open http://localhost:3000, then paste a GitHub link or pick a folder
 ```
 
