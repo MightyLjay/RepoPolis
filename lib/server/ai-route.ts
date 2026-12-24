@@ -74,17 +74,18 @@ export async function runTask<Input, Context, Result>(request: Request, task: Ta
       const { owner, name, commit } = repo.data;
       const id = `${VERSION}-${createHash("sha256").update(JSON.stringify(input.data)).digest("hex").slice(0, 24)}`;
       let sure = true;
-      const { value: result, saved } = await cachedAndSaved(keyOf(task.name, repo.data, id), async () => {
+      const { value: result, saved } = await cachedAndSaved(keyOf(task.name, repo.data, id), async (gone) => {
         // Counted once the AI is really asked, below. A visitor with nothing left doesn't get files read from GitHub.
         const over = limited(request, "ai", AI_LIMITS, false);
         if (over) throw new TooMany(over);
-        const map = await getMap({ owner, name, ref: commit }, () => charge(request, "maps", MAPS), request.signal);
+        // The map is dropped from the line only when everyone waiting for this answer has left.
+        const map = await getMap({ owner, name, ref: commit }, () => charge(request, "maps", MAPS), gone);
         sure = !map.repo.unsure;
         const context = await task.gather(map, input.data, (path) => readRepoFile(map, path));
         charge(request, "ai", AI_LIMITS); // only here, so opening a saved answer, or one that can't be asked, is free
         return task.run(model, context, input.data);
         // A commit can come from anyone's copy of the repo. What it made the AI say isn't kept under the repo's name.
-      }, { store: () => sure });
+      }, { store: () => sure, leaving: request.signal });
       // With the id, the page can make a short link to this answer. Only one that was saved can be opened that way.
       return NextResponse.json(saved ? { ...result, id } : result);
     }

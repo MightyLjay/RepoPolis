@@ -414,3 +414,29 @@ test("a map whose visitor left before its turn is never made, but someone else w
   assert.deepEqual(slowOnes.sort(), ["slow-shared", "slow0", "slow1", "slow2"], "the map nobody waits for anymore is never downloaded");
   assert.deepEqual([turns().busy, turns().waiting.length], [0, 0]);
 });
+
+test("a map keeps its place in the line while anyone still waits for it", { timeout: 10_000 }, async () => {
+  let open!: () => void;
+  gate = new Promise((go) => (open = go));
+  const others = Array.from({ length: 12 }, (_, i) => openMap(`slow${i}`, `10.0.3.${i}`));
+  await until(() => turns().busy === 3 && turns().waiting.length === 9);
+
+  const leaving = new AbortController();
+  const first = openMap("slow-shared", "10.0.3.20", leaving.signal); // 10th in the line
+  await until(() => turns().waiting.length === 10);
+  const second = openMap("slow-shared", "10.0.3.21"); // the same map, so it waits for the same work
+  await new Promise((go) => setTimeout(go, 50));
+
+  leaving.abort();
+  // Straight away: a place given up even for a moment can be taken by someone new.
+  assert.equal(turns().waiting.length, 10, "still in its place, for the second visitor");
+  await first;
+  await new Promise((go) => setTimeout(go, 50));
+  assert.equal(turns().waiting.length, 10);
+  assert.equal((await openMap("slow-new", "10.0.3.22")).status, 503, "so the line is still full");
+
+  open();
+  const statuses = (await Promise.all([...others, second])).map((res) => res.status);
+  assert.deepEqual([...new Set(statuses)], [200]);
+  assert.equal(slowOnes.filter((name) => name === "slow-shared").length, 1, "made once");
+});

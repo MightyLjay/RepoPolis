@@ -29,17 +29,18 @@ export const officialKey = (repo: RepoRef, commit: string) => `official:${nameOf
  * `leaving` is the visitor's request: when they leave while the map waits its turn, it isn't made for them.
  */
 export async function getMap(repo: RepoRef, beforeMaking: () => void = () => {}, leaving?: AbortSignal): Promise<RepoMap> {
-  const makeMap = async (from: RepoRef, about: Partial<RepoMap["repo"]>): Promise<RepoMap> => {
+  // `gone` ends when everyone waiting for this map has left.
+  const makeMap = async (from: RepoRef, about: Partial<RepoMap["repo"]>, gone: AbortSignal): Promise<RepoMap> => {
     beforeMaking();
-    const { map } = await inTurn(() => mapGitHubRepo(from), leaving);
+    const { map } = await inTurn(() => mapGitHubRepo(from), gone);
     return { ...map, repo: { ...map.repo, ...about } };
   };
 
   if (isCommit(repo.ref)) {
-    return cached(mapKey(repo, repo.ref), async () => {
+    return cached(mapKey(repo, repo.ref), async (gone) => {
       const official = (await findTip(repo))?.official || !!(await load(officialKey(repo, repo.ref)));
-      return makeMap(repo, { unsure: !official });
-    }, { hours: 1, store: worthKeeping });
+      return makeMap(repo, { unsure: !official }, gone);
+    }, { hours: 1, store: worthKeeping, leaving });
   }
 
   // A branch moves on, so ask where it is. The answer is remembered just long enough for one visit.
@@ -48,15 +49,15 @@ export async function getMap(repo: RepoRef, beforeMaking: () => void = () => {},
     const unsure = /^[0-9a-f]{7,39}$/.test(repo.ref.split("/")[0]); // it can be a short commit number
     // Keyed by what was found, without the folder after it, so "abc1234/src" and "abc1234/docs" share one download.
     const ref = tip?.ref ?? repo.ref;
-    return cached(`branch:${nameOf(repo)}@${ref}`, () => makeMap({ ...repo, ref }, { unsure }), { hours: 10 * MINUTES, store: false });
+    return cached(`branch:${nameOf(repo)}@${ref}`, (gone) => makeMap({ ...repo, ref }, { unsure }, gone), { hours: 10 * MINUTES, store: false, leaving });
   }
   const { commit, ref } = tip;
   if (ref === commit) return getMap({ ...repo, ref }, beforeMaking, leaving); // a link to a file or folder at one commit
-  const map = await cached(mapKey(repo, commit), async () => {
-    const made = await makeMap({ ...repo, ref: commit }, { ref });
+  const map = await cached(mapKey(repo, commit), async (gone) => {
+    const made = await makeMap({ ...repo, ref: commit }, { ref }, gone);
     await save(officialKey(repo, commit), true);
     return made;
-  }, { hours: 1, store: worthKeeping });
+  }, { hours: 1, store: worthKeeping, leaving });
   // The same commit can be on several branches, or came from a link to that commit.
   return { ...map, repo: { ...map.repo, ref, unsure: undefined } };
 }

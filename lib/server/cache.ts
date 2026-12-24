@@ -17,7 +17,14 @@ const HOUR = 60 * 60 * 1000;
 interface Memory {
   /** `saved` is true when the value is in Supabase too. */
   values: Map<string, { value: unknown; until: number; saved?: boolean }>;
-  busy: Map<string, Promise<{ value: unknown; saved: boolean }>>;
+  busy: Map<string, Shared>;
+}
+
+/** Work that several visitors can wait for at once. */
+interface Shared {
+  work: Promise<{ value: unknown; saved: boolean }>;
+  /** Counts one more visitor waiting for it. */
+  join: (leaving?: AbortSignal) => void;
 }
 // Next.js gives each API route its own copy of this file. globalThis is the one place they share.
 const shared = globalThis as { repoPolisCache?: Memory };
@@ -28,9 +35,14 @@ interface Options<T> {
   hours?: number;
   /** Whether to keep it in Supabase too. Can depend on how the result turned out. */
   store?: boolean | ((value: T) => boolean);
+  /** The visitor's request. Without one, the work never stops for anyone leaving. */
+  leaving?: AbortSignal;
 }
 
-/** Thrown by shared work whose visitor left before it began. Anyone else waiting for the same work starts it again. */
+/** `gone` ends when everyone waiting for the work has left. */
+type Make<T> = (gone: AbortSignal) => Promise<T>;
+
+/** Thrown by shared work when everyone waiting for it left before it began, or to a visitor who left. */
 export class LeftEarly extends Problem {
   // Checked by name, because another route can have its own copy of this file.
   override readonly name = "LeftEarly";
@@ -39,45 +51,71 @@ export class LeftEarly extends Problem {
   }
 }
 
+/** Ends with LeftEarly when the visitor leaves, so their request stops waiting even when the work goes on for others. */
+function untilLeft<T>(work: Promise<T>, leaving?: AbortSignal): Promise<T> {
+  if (!leaving) return work;
+  const left = new Promise<never>((_, stop) => {
+    if (leaving.aborted) stop(new LeftEarly());
+    else leaving.addEventListener("abort", () => stop(new LeftEarly()), { once: true });
+  });
+  return Promise.race([work, left]);
+}
+
 /** Returns the remembered result for this key, or makes it. Two requests at once share the work. */
-export async function cached<T>(key: string, make: () => Promise<T>, options: Options<T> = {}): Promise<T> {
+export async function cached<T>(key: string, make: Make<T>, options: Options<T> = {}): Promise<T> {
   return (await cachedAndSaved(key, make, options)).value;
 }
 
 /** The same, and whether the result is in Supabase too, where it outlasts this server. */
-export async function cachedAndSaved<T>(key: string, make: () => Promise<T>, options: Options<T> = {}): Promise<{ value: T; saved: boolean }> {
-  const { hours = 24, store = true } = options;
+export async function cachedAndSaved<T>(key: string, make: Make<T>, options: Options<T> = {}): Promise<{ value: T; saved: boolean }> {
+  const { hours = 24, store = true, leaving } = options;
   const hit = memory.values.get(key);
   if (hit && hit.until > Date.now()) {
     memory.values.delete(key); // and back in at the end, so what's used often isn't thrown out first
     memory.values.set(key, hit);
     return { value: hit.value as T, saved: !!hit.saved };
   }
-  const running = memory.busy.get(key) as Promise<{ value: T; saved: boolean }> | undefined;
+  const running = memory.busy.get(key);
   if (running) {
-    return running.catch((err) => {
-      // The one who started it had reached their limit, or left. That says nothing about this visitor.
+    running.join(leaving);
+    return untilLeft(running.work as Promise<{ value: T; saved: boolean }>, leaving).catch((err) => {
+      if (leaving?.aborted) throw err; // this visitor left
+      // The one who started it had reached their limit, or everyone before this visitor left.
       if (err instanceof TooMany || (err as Error)?.name === "LeftEarly") return cachedAndSaved(key, make, options);
       throw err;
     });
   }
 
-  const work = (async () => {
-    let value = store ? ((await load(key)) as T | undefined) : undefined;
-    let saved = value !== undefined;
-    if (value === undefined) {
-      value = await make();
-      if (typeof store === "function" ? store(value) : store) saved = await save(key, value);
-    }
-    remember(key, value, hours, saved);
-    return { value, saved };
-  })();
-  memory.busy.set(key, work);
-  try {
-    return await work;
-  } finally {
-    memory.busy.delete(key);
-  }
+  // The work goes on while anyone waits for it, so whoever is left keeps its place in the line of maps.
+  const allGone = new AbortController();
+  let waiting = 0;
+  const join = (signal?: AbortSignal) => {
+    if (!signal) return void (waiting = Infinity);
+    waiting++;
+    const leave = () => --waiting === 0 && allGone.abort();
+    if (signal.aborted) leave();
+    else signal.addEventListener("abort", leave, { once: true });
+  };
+  join(leaving);
+
+  const shared: Shared = {
+    join,
+    work: (async () => {
+      let value = store ? ((await load(key)) as T | undefined) : undefined;
+      let saved = value !== undefined;
+      if (value === undefined) {
+        value = await make(allGone.signal);
+        if (typeof store === "function" ? store(value) : store) saved = await save(key, value);
+      }
+      remember(key, value, hours, saved);
+      return { value, saved };
+    })().finally(() => {
+      // Gone as soon as the work ends, and before anyone waiting for it hears, so a retry starts it afresh.
+      if (memory.busy.get(key) === shared) memory.busy.delete(key);
+    }),
+  };
+  memory.busy.set(key, shared);
+  return untilLeft(shared.work as Promise<{ value: T; saved: boolean }>, leaving);
 }
 
 export function remember(key: string, value: unknown, hours: number, saved = false): void {
