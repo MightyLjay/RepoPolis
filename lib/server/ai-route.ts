@@ -14,7 +14,8 @@ import { charge, limited, LOOKUPS, MAPS, TooMany } from "./limit.ts";
 import { getMap, readRepoFile } from "./maps.ts";
 
 const MAX_BODY = 400_000;
-const AI_LIMITS = { minute: 15, day: 150, dayForAll: 1000 };
+// Gemini's free plan allows about 15 requests a minute for the whole site, so one visitor gets a third of that.
+const AI_LIMITS = { minute: 5, day: 150, dayForAll: 1000 };
 // Raise this when the prompts change, so old answers aren't used.
 const VERSION = 2;
 

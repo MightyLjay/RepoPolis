@@ -16,7 +16,7 @@ After that, every push to `main` updates the site.
 2. In Vercel, open **Settings > Environment Variables** and add `GOOGLE_GENERATIVE_AI_API_KEY`.
 3. Redeploy, because Vercel only reads new settings when it builds.
 
-The key stays on the server. Visitors can't see it, and each one can ask at most 15 things a minute and 150 a day. Opening an answer that's already saved doesn't count, so a whole class can look at the same city. When the free limit runs out, the site says so and answers from the map.
+The key stays on the server. Visitors can't see it, and each one can ask at most 5 things a minute and 150 a day. Opening an answer that's already saved doesn't count, so a whole class can look at the same city. When the free limit runs out, the site says so and answers from the map.
 
 ## 3. Supabase: remember results
 

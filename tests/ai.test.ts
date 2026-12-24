@@ -232,12 +232,22 @@ test("wrong requests and AI problems give clear answers", async () => {
   assert.equal((await post(ask, { context: { project: 5 }, input: { question: "hello there" } })).status, 400);
   assert.equal((await post(ask, { repo: { owner: "../x", name: "y", commit: "main" }, input: { question: "hello there" } })).status, 400);
   assert.equal((await post(ask, "x".repeat(500_000))).status, 413);
+  // A visitor of their own: the tests before this one used up the default visitor's AI answers for this minute.
   reply = { status: 400 };
-  assert.equal((await post(ask, { context, input: { question: "hello there" } })).status, 502);
+  assert.equal((await post(ask, { context, input: { question: "hello there" } }, "3.3.3.3")).status, 502);
   reply = { json: "nonsense" };
-  assert.equal((await post(ask, { context, input: { question: "hello there" } })).status, 502);
+  assert.equal((await post(ask, { context, input: { question: "hello there" } }, "3.3.3.3")).status, 502);
   for (let i = 0; i < 15; i++) await post(ask, { context, input: { question: "hello there" } }, "9.9.9.9");
   assert.equal((await post(ask, { context, input: { question: "hello there" } }, "9.9.9.9")).status, 429);
+});
+
+test("one visitor gets 5 AI answers a minute, so the free limit is shared", async () => {
+  reply = { json: { text: "It sells bread.", stops: [], diagram: { boxes: [], arrows: [] } } };
+  const context = { project: "p", files: [], excerpts: [] };
+  const statuses = [];
+  for (let i = 0; i < 6; i++) statuses.push((await post(ask, { context, input: { question: `question ${i}` } }, "5.5.5.5")).status);
+  assert.deepEqual(statuses, [200, 200, 200, 200, 200, 429]);
+  assert.equal((await post(ask, { context, input: { question: "and another" } }, "5.5.5.6")).status, 200, "others still can");
 });
 
 test("without a key the routes say so", async () => {
