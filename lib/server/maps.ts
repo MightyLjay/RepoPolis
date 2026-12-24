@@ -109,8 +109,10 @@ const gzipped = promisify(gzip);
 // The copies of one map that getMap makes for each branch name all share its list of files. So the zips are kept
 // with that list, and go when the map leaves memory.
 const zips = new WeakMap<RepoMap["files"], Map<string, Promise<Uint8Array<ArrayBuffer>>>>();
+// Nearly every map is opened by one or two names. A repo can have hundreds at one commit, so only the last few are kept.
+const MOST_NAMES = 4;
 
-/** The map as a .gz for the page. Zipped once for every name it's opened by, not on every visit. */
+/** The map as a .gz for the page. Zipped once for each name it's opened by, not on every visit. */
 export function zippedMap(map: RepoMap): Promise<Uint8Array<ArrayBuffer>> {
   const byName = zips.get(map.files) ?? new Map<string, Promise<Uint8Array<ArrayBuffer>>>();
   zips.set(map.files, byName);
@@ -119,8 +121,10 @@ export function zippedMap(map: RepoMap): Promise<Uint8Array<ArrayBuffer>> {
   if (!zip) {
     zip = gzipped(JSON.stringify(map)).then((bytes) => new Uint8Array(bytes));
     zip.catch(() => byName.delete(name));
-    byName.set(name, zip);
   }
+  byName.delete(name); // and back in at the end, so the name used longest ago goes first
+  byName.set(name, zip);
+  if (byName.size > MOST_NAMES) byName.delete(byName.keys().next().value!);
   return zip;
 }
 

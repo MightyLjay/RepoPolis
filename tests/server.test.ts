@@ -455,3 +455,13 @@ test("work its first visitor may not start is started for the next, whichever co
   await assert.rejects(refused, /a lot in a short time/);
   assert.equal(await mine, "made for me", "another visitor's limit isn't mine");
 });
+
+test("one map keeps only a few zips, however many names it's opened by", async () => {
+  // A repo's owner can push hundreds of branches at one commit, and open the city by each of them.
+  const map = await getMap(repo());
+  const byName = (ref: string) => zippedMap({ ...map, repo: { ...map.repo, ref } });
+  const oldest = await byName("v0");
+  for (let i = 1; i <= 10; i++) await byName(`v${i}`);
+  assert.equal(await byName("v10"), await byName("v10"), "the newest is kept");
+  assert.notEqual(await byName("v0"), oldest, "the oldest was let go, so it's zipped again");
+});
