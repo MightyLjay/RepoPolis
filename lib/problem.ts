@@ -3,7 +3,10 @@
 const MARK = Symbol.for("repopolis.problem");
 
 export class Problem extends Error {
-  readonly [MARK] = true;
+  /** On the class, not on each error, so it doesn't show up in the server's log. */
+  get [MARK](): true {
+    return true;
+  }
   /** `message` is written for the visitor. `status` is what a server route answers with. */
   constructor(message: string, readonly status: number) {
     super(message);

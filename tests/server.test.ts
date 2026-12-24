@@ -465,3 +465,11 @@ test("one map keeps only a few zips, however many names it's opened by", async (
   assert.equal(await byName("v10"), await byName("v10"), "the newest is kept");
   assert.notEqual(await byName("v0"), oldest, "the oldest was let go, so it's zipped again");
 });
+
+test("a problem is still told apart from other errors, without an extra line in the server's log", async () => {
+  const { inspect } = await import("node:util");
+  const { isProblem } = await import("../lib/problem.ts");
+  const problem = new Problem("Couldn't find corner/shop.", 404);
+  assert.ok(isProblem(problem) && !isProblem(new Error("x")) && !isProblem(null));
+  assert.ok(!inspect(problem).includes("repopolis.problem"), inspect(problem));
+});
