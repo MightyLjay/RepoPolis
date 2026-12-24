@@ -61,11 +61,13 @@ export function mediaKind(path: string): string | undefined {
   return MEDIA_EXT.get(path.slice(path.lastIndexOf(".") + 1).toLowerCase());
 }
 
-const BINARY_EXT = new Set([
+/** Endings of files that are never text. Only the part after the last dot is looked up. */
+export const BINARY_EXTENSIONS: readonly string[] = [
   "tiff", "svgz", "avi", "pdf", "zip", "gz", "tgz", "rar", "7z", "jar", "war", "class",
   "so", "dll", "dylib", "exe", "bin", "wasm", "pyc",
-  "lockb", "sqlite", "db", "map", "min.js",
-]);
+  "lockb", "sqlite", "db", // .min.js, .min.css and .map have a rule of their own in skipsFile
+];
+const BINARY_EXT = new Set(BINARY_EXTENSIONS);
 
 /** True for files we don't read: images and other media, and the ones that are only here because a page links to them. */
 export const isUnread = (file: { path: string; unread?: boolean }) => !!file.unread || mediaKind(file.path) !== undefined;

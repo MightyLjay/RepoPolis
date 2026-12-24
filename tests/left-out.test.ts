@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildRepoMap } from "../lib/analyze.ts";
-import { isOnlyABuild, LIMITS } from "../lib/files.ts";
+import { BINARY_EXTENSIONS, isOnlyABuild, LIMITS, skipsFile } from "../lib/files.ts";
 import { chooseFiles } from "../lib/folders.ts";
 import { readFileList, readHandle } from "../lib/folder.ts";
 import { nodeParser } from "../lib/parser-node.ts";
@@ -109,4 +109,22 @@ test("one file or folder that can't be opened doesn't stop the rest", async () =
   assert.deepEqual(picked.files.map((f) => f.path), ["a.js", "src/b.js"]);
   assert.equal(picked.skipped, 1);
   await assert.rejects(() => readHandle({ name: "gone", values: () => { throw new Error("no"); } } as unknown as FileSystemDirectoryHandle), /couldn't open that folder/);
+});
+
+test("minified files, source maps and binaries are left out, and files that only look like them are read", () => {
+  for (const path of ["vendor/jquery.min.js", "vendor/JQUERY.MIN.JS", "css/site.min.css", "dist/app.js.map", "dist/app.css.map", "lib/parser.wasm", "app.pyc", "data.sqlite"]) {
+    assert.ok(skipsFile(path, 10), `${path} should be left out`);
+  }
+  for (const path of ["src/min.js", "src/admin.js", "src/map.ts", "src/maps/index.js", "src/sitemap.xml"]) {
+    assert.ok(!skipsFile(path, 10), `${path} should be read`);
+  }
+});
+
+test("every ending in the list of binary files can match", () => {
+  for (const ending of BINARY_EXTENSIONS) {
+    // Only the part after the last dot is looked up, so "min.js" could never match.
+    assert.ok(!ending.includes("."), `${ending} has a dot`);
+  }
+  // These endings have a rule of their own, which runs first.
+  for (const ending of ["min.js", "min.css", "map"]) assert.ok(!BINARY_EXTENSIONS.includes(ending), `${ending} is listed twice`);
 });
