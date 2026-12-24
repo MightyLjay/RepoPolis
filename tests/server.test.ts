@@ -316,3 +316,42 @@ test("each kind of failure gets its own status, and the visitor a plain message"
   }
   assert.ok(logged.some((part) => String(part instanceof Error ? part.message : part).includes("secret detail")), "the log has the details");
 });
+
+test("only an answer that was really saved gets a number for a short link", async () => {
+  // A pretend Gemini, on the pretend internet.
+  const realFetch_ = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    if (new URL(String(input)).hostname !== "gemini.example") return realFetch_(input, init);
+    const text = JSON.stringify({ text: "The shop sells things.", stops: [{ path: "shop.js", title: "The shop", caption: "It sells." }], diagram: { boxes: [], arrows: [] } });
+    return Response.json({ candidates: [{ content: { role: "model", parts: [{ text }] }, finishReason: "STOP" }], usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1, totalTokenCount: 2 } });
+  };
+  process.env.GOOGLE_GENERATIVE_AI_API_KEY = "pretend";
+  process.env.GOOGLE_GENERATIVE_AI_BASE_URL = "https://gemini.example/v1beta";
+  // Later than any pause after a database failure in the tests before this one.
+  const real = Date.now;
+  Date.now = () => real() + 1000 * 3600_000;
+  try {
+    const { POST: ask } = await import("../app/api/ask/route.ts");
+    const question = async (commit: string, text = "How does the shop work?") => {
+      const res = await ask(new Request("http://x/api/ask", { method: "POST", headers: { "x-forwarded-for": "6.6.6.1" }, body: JSON.stringify({ repo: { owner: "corner", name: "shop", commit }, input: { question: text } }) }));
+      const answer = await res.json();
+      assert.equal(res.status, 200, JSON.stringify(answer));
+      return answer.id;
+    };
+    assert.ok(await question(MAIN), "saved, so it has a number");
+
+    // From someone's copy of the repo, so never saved. Also not when it comes from memory the second time.
+    assert.equal(await question(FORK), undefined);
+    assert.equal(await question(FORK), undefined, "from memory");
+
+    // The database didn't take it.
+    database = (method, key, body) => (method === "POST" ? new Response("full", { status: 500 }) : working(method, key, body));
+    assert.equal(await question(MAIN, "Where are the prices?"), undefined);
+    assert.equal(await question(MAIN, "Where are the prices?"), undefined, "from memory");
+  } finally {
+    Date.now = real;
+    globalThis.fetch = realFetch_;
+    delete process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+    delete process.env.GOOGLE_GENERATIVE_AI_BASE_URL;
+  }
+});

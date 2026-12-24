@@ -9,7 +9,7 @@ import { aiModel } from "../ai/model.ts";
 import { isProblem } from "../problem.ts";
 import type { RepoMap } from "../types.ts";
 import { ANSWER_ID, type Answer } from "../tour.ts";
-import { cached, hasStore, load } from "./cache.ts";
+import { cachedAndSaved, load } from "./cache.ts";
 import { charge, limited, LOOKUPS, MAPS, TooMany } from "./limit.ts";
 import { getMap, readRepoFile } from "./maps.ts";
 
@@ -73,7 +73,7 @@ export async function runTask<Input, Context, Result>(request: Request, task: Ta
       const { owner, name, commit } = repo.data;
       const id = `${VERSION}-${createHash("sha256").update(JSON.stringify(input.data)).digest("hex").slice(0, 24)}`;
       let sure = true;
-      const result = await cached(keyOf(task.name, repo.data, id), async () => {
+      const { value: result, saved } = await cachedAndSaved(keyOf(task.name, repo.data, id), async () => {
         // Counted once the AI is really asked, below. A visitor with nothing left doesn't get files read from GitHub.
         const over = limited(request, "ai", AI_LIMITS, false);
         if (over) throw new TooMany(over);
@@ -84,8 +84,8 @@ export async function runTask<Input, Context, Result>(request: Request, task: Ta
         return task.run(model, context, input.data);
         // A commit can come from anyone's copy of the repo. What it made the AI say isn't kept under the repo's name.
       }, { store: () => sure });
-      // With the id, the page can make a short link to this answer.
-      return NextResponse.json(hasStore() && sure ? { ...result, id } : result);
+      // With the id, the page can make a short link to this answer. Only one that was saved can be opened that way.
+      return NextResponse.json(saved ? { ...result, id } : result);
     }
     const context = task.context.safeParse(body.context);
     if (!context.success) return fail(400, "The parts of the folder didn't arrive properly.");

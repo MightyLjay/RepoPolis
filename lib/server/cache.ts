@@ -14,8 +14,9 @@ const MOST_FILES = 100;
 const HOUR = 60 * 60 * 1000;
 
 interface Memory {
-  values: Map<string, { value: unknown; until: number }>;
-  busy: Map<string, Promise<unknown>>;
+  /** `saved` is true when the value is in Supabase too. */
+  values: Map<string, { value: unknown; until: number; saved?: boolean }>;
+  busy: Map<string, Promise<{ value: unknown; saved: boolean }>>;
 }
 // Next.js gives each API route its own copy of this file. globalThis is the one place they share.
 const shared = globalThis as { repoPolisCache?: Memory };
@@ -30,30 +31,36 @@ interface Options<T> {
 
 /** Returns the remembered result for this key, or makes it. Two requests at once share the work. */
 export async function cached<T>(key: string, make: () => Promise<T>, options: Options<T> = {}): Promise<T> {
+  return (await cachedAndSaved(key, make, options)).value;
+}
+
+/** The same, and whether the result is in Supabase too, where it outlasts this server. */
+export async function cachedAndSaved<T>(key: string, make: () => Promise<T>, options: Options<T> = {}): Promise<{ value: T; saved: boolean }> {
   const { hours = 24, store = true } = options;
   const hit = memory.values.get(key);
   if (hit && hit.until > Date.now()) {
     memory.values.delete(key); // and back in at the end, so what's used often isn't thrown out first
     memory.values.set(key, hit);
-    return hit.value as T;
+    return { value: hit.value as T, saved: !!hit.saved };
   }
-  const running = memory.busy.get(key);
+  const running = memory.busy.get(key) as Promise<{ value: T; saved: boolean }> | undefined;
   if (running) {
-    return (running as Promise<T>).catch((err) => {
+    return running.catch((err) => {
       // The one who started it had reached their limit. That says nothing about this visitor.
-      if (err instanceof TooMany) return cached(key, make, options);
+      if (err instanceof TooMany) return cachedAndSaved(key, make, options);
       throw err;
     });
   }
 
   const work = (async () => {
     let value = store ? ((await load(key)) as T | undefined) : undefined;
+    let saved = value !== undefined;
     if (value === undefined) {
       value = await make();
-      if (typeof store === "function" ? store(value) : store) await save(key, value);
+      if (typeof store === "function" ? store(value) : store) saved = await save(key, value);
     }
-    remember(key, value, hours);
-    return value;
+    remember(key, value, hours, saved);
+    return { value, saved };
   })();
   memory.busy.set(key, work);
   try {
@@ -63,9 +70,9 @@ export async function cached<T>(key: string, make: () => Promise<T>, options: Op
   }
 }
 
-export function remember(key: string, value: unknown, hours: number): void {
+export function remember(key: string, value: unknown, hours: number, saved = false): void {
   memory.values.delete(key);
-  memory.values.set(key, { value, until: Date.now() + hours * HOUR });
+  memory.values.set(key, { value, until: Date.now() + hours * HOUR, saved });
   // A Map keeps its order, so the first ones haven't been used for the longest time.
   for (const [kinds, most] of [[["map:", "branch:"], MOST_MAPS], [["tip:"], MOST_TIPS], [["file:"], MOST_FILES]] as const) {
     const keys = [...memory.values.keys()].filter((k) => kinds.some((kind) => k.startsWith(kind)));
