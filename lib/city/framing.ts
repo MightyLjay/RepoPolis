@@ -95,6 +95,6 @@ export function buildingShot(plan: CityPlan, index: number, now: number, screen:
       if (cost < best.cost) best = { target, distance, turn, tilt, cost };
     }
   }
-  const { cost: _, ...shot } = best;
-  return shot;
+  const { target, distance, turn, tilt } = best;
+  return { target, distance, turn, tilt };
 }

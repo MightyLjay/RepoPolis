@@ -247,7 +247,7 @@ export function Explorer({ map, source, shared = null }: Props) {
     if (!answer) return;
     setPlace(null);
     fly((c) => c.showBuildings(answer.stops.map((s) => plan.byPath.get(s.path)).filter((i) => i !== undefined)));
-  }, [answer, plan, fly]);
+  }, [answer, plan, fly, setStop]);
 
   // A question can be asked with a file open. Close it, so the panel can say that the answer is coming.
   useEffect(() => {
@@ -327,7 +327,7 @@ export function Explorer({ map, source, shared = null }: Props) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [code, place, above, goUp, stop, guide]);
+  }, [code, place, above, goUp, stop, guide, setStop]);
 
   const title = map.repo.owner ? `${map.repo.owner}/${map.repo.name}` : map.repo.name;
   const hovered = hover?.pick.kind === "building" ? hover.pick.index : null;

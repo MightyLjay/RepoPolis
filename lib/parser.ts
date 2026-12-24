@@ -200,7 +200,7 @@ function prepare(language: string, content: string): { code: string; top?: Block
   // so a commented-out import doesn't become a road.
   if (language === "scss" || language === "less") {
     const calls = /^([ \t]*)([.#][\w-]+(?:[.#][\w-]+)*[ \t]*(?:\([^;{}\n]{0,500}\))?[ \t]*(?:!important)?[ \t]*;)/gm;
-    return { code: useAsImport(content.replace(calls, (_, indent: string, call: string) => indent + blank(call))) };
+    return { code: treatUseAsImport(content.replace(calls, (_, indent: string, call: string) => indent + blank(call))) };
   }
   // An Astro file starts with TypeScript between two "---" lines. The rest reads like HTML.
   const top = language === "astro" && /^(\s*)---\r?\n([\s\S]*?)\r?\n---/.exec(content);
@@ -213,7 +213,7 @@ function prepare(language: string, content: string): { code: string; top?: Block
  * `@use "config" as cfg with ($a: 1);` becomes `@import "config"` followed by spaces, ending with the same ";".
  * The settings after the name can take many lines, and every line stays where it was.
  */
-function useAsImport(code: string): string {
+function treatUseAsImport(code: string): string {
   const parts: string[] = [];
   let done = 0;
   for (const found of code.matchAll(/@(?:use|forward)([ \t]+)("[^"\n]*"|'[^'\n]*')/g)) {

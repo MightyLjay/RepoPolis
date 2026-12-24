@@ -229,9 +229,9 @@ export class Resolver {
   private go(spec: string, from: string): Resolution {
     const parts = spec.split("/");
     // go.mod says which import paths belong to this repo. The longest match wins in multi-module repos.
-    const module = [...this.config.goModules.keys()].filter((m) => spec === m || spec.startsWith(`${m}/`)).sort((a, b) => b.length - a.length)[0];
-    if (module !== undefined) {
-      const dir = joinPath(this.config.goModules.get(module)!, spec.slice(module.length));
+    const goModule = [...this.config.goModules.keys()].filter((m) => spec === m || spec.startsWith(`${m}/`)).sort((a, b) => b.length - a.length)[0];
+    if (goModule !== undefined) {
+      const dir = joinPath(this.config.goModules.get(goModule)!, spec.slice(goModule.length));
       return dir === "" || this.dirs.has(dir) ? { kind: "folder", to: dir } : null;
     }
     if (parts.length === 1 || !parts[0].includes(".")) return { kind: "external", name: spec }; // standard library

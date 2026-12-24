@@ -86,6 +86,9 @@ export function FilePanel({ map, file, source, focus, explanation, floor, onFloo
       </p>
       {explanation}
       {media === "image" && source.kind === "github" && map.repo.owner && (
+        // Straight from GitHub, as it is in the repo. next/image would send every picture through the host's
+        // image service, which has a small free allowance.
+        // eslint-disable-next-line @next/next/no-img-element
         <img className="preview" src={rawFileUrl(map.repo, file.path)} alt={`Preview of ${nameOfFile(file.path)}`} loading="lazy" />
       )}
       <div className="panel-actions">

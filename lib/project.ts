@@ -52,8 +52,8 @@ export function readProjectConfig(files: SourceFile[]): ProjectConfig {
       const ts = readTsConfig(path, byPath);
       if (ts) config.tsConfigs.push(ts);
     } else if (name === "go.mod") {
-      const module = /^[ \t]*module[ \t]+"?([^\s"]+)/m.exec(content)?.[1];
-      if (module) config.goModules.set(module, dir);
+      const goModule = /^[ \t]*module[ \t]+"?([^\s"]+)/m.exec(content)?.[1];
+      if (goModule) config.goModules.set(goModule, dir);
     } else if (name === "Cargo.toml") {
       const crate = tomlName(content, "lib") ?? tomlName(content, "package"); // a library may have a name of its own
       if (crate) config.crates.set(crate.replaceAll("-", "_"), dir); // code writes my-crate as my_crate
@@ -61,7 +61,7 @@ export function readProjectConfig(files: SourceFile[]): ProjectConfig {
       const pkg = /^name:\s*["']?([\w]+)/m.exec(content)?.[1];
       if (pkg) config.dartPackages.set(pkg, [...(config.dartPackages.get(pkg) ?? []), dir]);
     } else if (name === "Package.swift") {
-      for (const [module, folder] of swiftTargets(content)) config.swiftModules.set(module, joinPath(dir, folder));
+      for (const [swiftModule, folder] of swiftTargets(content)) config.swiftModules.set(swiftModule, joinPath(dir, folder));
     } else if (name === "composer.json") {
       const json = parseJson(content);
       for (const key of ["autoload", "autoload-dev"]) {
