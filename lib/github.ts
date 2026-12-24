@@ -84,5 +84,8 @@ export async function fetchGitHubRepo(repo: RepoRef, token = process.env.GITHUB_
     want: (path, size) => (wanted.has(path) ? size : 0),
     found: (path, size, data) => wanted.delete(path) && entries.push({ path, size, data: Buffer.from(data) }),
   });
-  return { ...repo, ref: ref || "default branch", commit, files: toSourceFiles(entries).files, ...rest };
+  const { files } = toSourceFiles(entries);
+  // Only lockfiles, binary files or files too big to read. An empty city wouldn't say why.
+  if (!files.length) throw new Problem(`There's nothing to map in ${repo.owner}/${repo.name}. It has no code, web pages or pictures that RepoPolis can read.`, 422);
+  return { ...repo, ref: ref || "default branch", commit, files, ...rest };
 }

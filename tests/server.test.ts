@@ -42,6 +42,9 @@ before(() => {
       if (repo === "offline") throw new TypeError("fetch failed");
       if (repo === "crash") throw new Error("secret detail from inside the server");
       downloads.push(commit);
+      // Nothing that can be read: a lockfile, a binary file, and a PDF that is only listed by name.
+      if (repo === "blank") return new Response(new Uint8Array(archive({ "package-lock.json": "{}", "data.bin": Buffer.alloc(100), "guide.pdf": "%PDF" }, commit)));
+      if (repo === "pictures") return new Response(new Uint8Array(archive({ "logo.png": "png", "photos/beach.jpg": "jpg" }, commit)));
       return new Response(new Uint8Array(archive({ "index.js": "import './shop.js'", "shop.js": `// ${commit}` }, commit)));
     }
     throw new Error(`Unexpected request to ${url}`);
@@ -241,6 +244,16 @@ test("a shared link gets a picture of the city, and a plain sign when there's no
 
   assert.equal((await get("../etc", "x")).status, 404);
   assert.equal((await get("corner", "shop", "?ref=main")).status, 404, "only a whole commit number");
+});
+
+test("a repo with nothing to read says so, instead of opening an empty city", async () => {
+  const open = (url: string) => analyze(new Request("http://x/api/analyze", { method: "POST", headers: { "x-forwarded-for": "4.4.4.5" }, body: JSON.stringify({ url }) }));
+  const blank = await open("corner/blank");
+  assert.equal(blank.status, 422);
+  assert.match((await blank.json()).error, /^There's nothing to map in corner\/blank\. /);
+  const pictures = await open("corner/pictures");
+  assert.equal(pictures.status, 200, "pictures alone still make a small city");
+  assert.equal((await pictures.json()).stats.files, 2);
 });
 
 test("a map is zipped once, however often and by whichever link it's opened", async () => {
