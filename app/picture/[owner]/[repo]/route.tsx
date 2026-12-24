@@ -20,7 +20,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ owne
 
   // A repo that doesn't exist or is too big still gets a sign, only without a city. So does a visitor who made
   // too many new maps: a new one costs the same here as on the main page.
-  const map = await getMap({ owner, name: repo, ref }, () => charge(request, "maps", MAPS)).catch(() => null);
+  const map = await getMap({ owner, name: repo, ref }, () => charge(request, "maps", MAPS), request.signal).catch(() => null);
   const city = map && `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}"><g transform="translate(70 14)">${drawCity(planCity(map), WIDTH - 90, HEIGHT - 40)}</g></svg>`;
 
   return new ImageResponse(<Card title={`${owner}/${repo}`} map={map} city={city} />, {

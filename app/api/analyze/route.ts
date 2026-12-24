@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const map = await getMap(parseGitHubUrl(url), () => charge(request, "maps", MAPS));
+    const map = await getMap(parseGitHubUrl(url), () => charge(request, "maps", MAPS), request.signal);
     // Vercel refuses answers over 4.5 MB, and Django's map is 5.8 MB. Zipped, it's a tenth of that.
     // Next.js removes the header that lets a browser unzip by itself, so our page asks for a zip and unpacks it.
     if (request.headers.get("accept") !== "application/gzip") return NextResponse.json(map);

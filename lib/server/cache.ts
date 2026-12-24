@@ -2,6 +2,7 @@
 // Always in memory. Also in Supabase when it's set up, so results survive a restart and are shared
 // between servers.
 import { gunzipSync, gzipSync } from "node:zlib";
+import { Problem } from "../problem.ts";
 import { TooMany } from "./limit.ts";
 
 const MOST = 300;
@@ -29,6 +30,15 @@ interface Options<T> {
   store?: boolean | ((value: T) => boolean);
 }
 
+/** Thrown by shared work whose visitor left before it began. Anyone else waiting for the same work starts it again. */
+export class LeftEarly extends Problem {
+  // Checked by name, because another route can have its own copy of this file.
+  override readonly name = "LeftEarly";
+  constructor() {
+    super("The visitor left before this was ready.", 499); // nobody is there to read it
+  }
+}
+
 /** Returns the remembered result for this key, or makes it. Two requests at once share the work. */
 export async function cached<T>(key: string, make: () => Promise<T>, options: Options<T> = {}): Promise<T> {
   return (await cachedAndSaved(key, make, options)).value;
@@ -46,8 +56,8 @@ export async function cachedAndSaved<T>(key: string, make: () => Promise<T>, opt
   const running = memory.busy.get(key) as Promise<{ value: T; saved: boolean }> | undefined;
   if (running) {
     return running.catch((err) => {
-      // The one who started it had reached their limit. That says nothing about this visitor.
-      if (err instanceof TooMany) return cachedAndSaved(key, make, options);
+      // The one who started it had reached their limit, or left. That says nothing about this visitor.
+      if (err instanceof TooMany || (err as Error)?.name === "LeftEarly") return cachedAndSaved(key, make, options);
       throw err;
     });
   }

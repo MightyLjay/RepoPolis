@@ -5,9 +5,10 @@ import { NotSent } from "../ai/context.ts";
 import { findTip } from "../branches.ts";
 import { mapGitHubRepo } from "../map-github.ts";
 import type { RepoRef } from "../github-url.ts";
+import { Problem } from "../problem.ts";
 import { rawFileUrl } from "../source.ts";
 import type { RepoMap } from "../types.ts";
-import { cached, load, save } from "./cache.ts";
+import { cached, LeftEarly, load, save } from "./cache.ts";
 
 // Raise this when the map data changes shape or gets better, so old saved maps aren't used.
 const VERSION = 6;
@@ -23,11 +24,14 @@ export const mapKey = (repo: RepoRef, commit: string) => `map:${VERSION}:${nameO
 /** Saved for every commit that we once found on a branch or tag. */
 export const officialKey = (repo: RepoRef, commit: string) => `official:${nameOf(repo)}@${commit}`;
 
-/** `beforeMaking` runs when there's no saved map. It can refuse by throwing an error. */
-export async function getMap(repo: RepoRef, beforeMaking: () => void = () => {}): Promise<RepoMap> {
+/**
+ * `beforeMaking` runs when there's no saved map. It can refuse by throwing an error.
+ * `leaving` is the visitor's request: when they leave while the map waits its turn, it isn't made for them.
+ */
+export async function getMap(repo: RepoRef, beforeMaking: () => void = () => {}, leaving?: AbortSignal): Promise<RepoMap> {
   const makeMap = async (from: RepoRef, about: Partial<RepoMap["repo"]>): Promise<RepoMap> => {
     beforeMaking();
-    const { map } = await inTurn(() => mapGitHubRepo(from));
+    const { map } = await inTurn(() => mapGitHubRepo(from), leaving);
     return { ...map, repo: { ...map.repo, ...about } };
   };
 
@@ -47,7 +51,7 @@ export async function getMap(repo: RepoRef, beforeMaking: () => void = () => {})
     return cached(`branch:${nameOf(repo)}@${ref}`, () => makeMap({ ...repo, ref }, { unsure }), { hours: 10 * MINUTES, store: false });
   }
   const { commit, ref } = tip;
-  if (ref === commit) return getMap({ ...repo, ref }, beforeMaking); // a link to a file or folder at one commit
+  if (ref === commit) return getMap({ ...repo, ref }, beforeMaking, leaving); // a link to a file or folder at one commit
   const map = await cached(mapKey(repo, commit), async () => {
     const made = await makeMap({ ...repo, ref: commit }, { ref });
     await save(officialKey(repo, commit), true);
@@ -57,14 +61,34 @@ export async function getMap(repo: RepoRef, beforeMaking: () => void = () => {})
   return { ...map, repo: { ...map.repo, ref, unsure: undefined } };
 }
 
-// Every project takes memory while it's being read, so a busy server does a few at a time. The others wait.
+// Every project takes memory while it's being read, so a busy server does a few at a time. The others wait,
+// but not too many: each one waiting is a visitor looking at a loading screen.
 const AT_ONCE = 3;
+const MOST_WAITING = 10;
 const shared = globalThis as { repoPolisTurns?: { busy: number; waiting: (() => void)[] } };
 const turns = (shared.repoPolisTurns ??= { busy: 0, waiting: [] });
 
-async function inTurn<T>(work: () => Promise<T>): Promise<T> {
-  if (turns.busy >= AT_ONCE) await new Promise<void>((go) => turns.waiting.push(go));
-  else turns.busy++;
+async function inTurn<T>(work: () => Promise<T>, leaving?: AbortSignal): Promise<T> {
+  if (leaving?.aborted) throw new LeftEarly();
+  if (turns.busy < AT_ONCE) turns.busy++;
+  else if (turns.waiting.length >= MOST_WAITING) throw new Problem("RepoPolis is busy making other maps. Try again in a minute.", 503);
+  else {
+    await new Promise<void>((go, stop) => {
+      const turn = () => {
+        leaving?.removeEventListener("abort", leave);
+        go();
+      };
+      // Out of the line straight away, so the visitors behind move up.
+      const leave = () => {
+        const place = turns.waiting.indexOf(turn);
+        if (place < 0) return; // its turn has come already
+        turns.waiting.splice(place, 1);
+        stop(new LeftEarly());
+      };
+      turns.waiting.push(turn);
+      leaving?.addEventListener("abort", leave, { once: true });
+    });
+  }
   try {
     return await work();
   } finally {

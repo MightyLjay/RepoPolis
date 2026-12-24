@@ -12,6 +12,9 @@ import { archive } from "./helpers.ts";
 const MAIN = "1".repeat(40), DEV = "2".repeat(40), FORK = "f".repeat(40);
 const rows = new Map<string, string>();
 let downloads: string[] = [];
+/** Downloads of repos called "slow…" wait until this is done, so the line of maps can be seen. */
+let gate = Promise.resolve();
+let slowOnes: string[] = [];
 let database: (method: string, key: string, body: string) => Response;
 const working: typeof database = (method, key, body) => {
   if (method !== "POST") return Response.json(rows.has(key) ? [{ data: rows.get(key) }] : []);
@@ -41,6 +44,10 @@ before(() => {
       if (repo === "garbled") return new Response("this isn't an archive");
       if (repo === "offline") throw new TypeError("fetch failed");
       if (repo === "crash") throw new Error("secret detail from inside the server");
+      if (repo.startsWith("slow")) {
+        slowOnes.push(repo);
+        await gate;
+      }
       downloads.push(commit);
       // Nothing that can be read: a lockfile, a binary file, and a PDF that is only listed by name.
       if (repo === "blank") return new Response(new Uint8Array(archive({ "package-lock.json": "{}", "data.bin": Buffer.alloc(100), "guide.pdf": "%PDF" }, commit)));
@@ -61,6 +68,7 @@ beforeEach(() => {
   restart();
   rows.clear();
   downloads = [];
+  slowOnes = [];
   database = working;
 });
 
@@ -354,4 +362,55 @@ test("only an answer that was really saved gets a number for a short link", asyn
     delete process.env.GOOGLE_GENERATIVE_AI_API_KEY;
     delete process.env.GOOGLE_GENERATIVE_AI_BASE_URL;
   }
+});
+
+// --- The line of maps waiting to be made ---
+
+const turns = () => (globalThis as { repoPolisTurns?: { busy: number; waiting: unknown[] } }).repoPolisTurns!;
+const until = async (ready: () => boolean) => {
+  for (let i = 0; !ready(); i++) {
+    if (i > 1000) throw new Error("timed out");
+    await new Promise((go) => setTimeout(go, 2));
+  }
+};
+const openMap = (name: string, visitor: string, signal?: AbortSignal) =>
+  analyze(new Request("http://x/api/analyze", { method: "POST", headers: { "x-forwarded-for": visitor }, body: JSON.stringify({ url: `corner/${name}` }), signal }));
+
+test("at most 10 maps wait their turn, and the next visitor is told to come back", { timeout: 10_000 }, async () => {
+  let open!: () => void;
+  gate = new Promise((go) => (open = go));
+  const waiting = Array.from({ length: 13 }, (_, i) => openMap(`slow${i}`, `10.0.1.${i}`));
+  await until(() => turns().busy === 3 && turns().waiting.length === 10);
+
+  const refused = await openMap("slow-late", "10.0.1.99");
+  assert.equal(refused.status, 503);
+  assert.match((await refused.json()).error, /busy making other maps\. Try again in a minute/);
+  assert.ok(!slowOnes.includes("slow-late"), "never downloaded");
+
+  open();
+  assert.deepEqual([...new Set((await Promise.all(waiting)).map((res) => res.status))], [200], "everyone in the line gets their map");
+  assert.deepEqual([turns().busy, turns().waiting.length], [0, 0]);
+});
+
+test("a map whose visitor left before its turn is never made, but someone else waiting for it still gets it", { timeout: 10_000 }, async () => {
+  let open!: () => void;
+  gate = new Promise((go) => (open = go));
+  const busy = [0, 1, 2].map((i) => openMap(`slow${i}`, `10.0.2.${i}`));
+  await until(() => turns().busy === 3);
+
+  const leaving = new AbortController(), leavingToo = new AbortController();
+  const left = openMap("slow-left", "10.0.2.10", leaving.signal);
+  const sharedLeft = openMap("slow-shared", "10.0.2.11", leavingToo.signal);
+  await until(() => turns().waiting.length === 2);
+  const stays = openMap("slow-shared", "10.0.2.12"); // the same map, so it waits for the work above
+  leaving.abort();
+  leavingToo.abort();
+  await until(() => turns().waiting.length === 1); // out of the line straight away, not when its turn comes
+  await Promise.all([left, sharedLeft]);
+
+  open();
+  const statuses = (await Promise.all([...busy, stays])).map((res) => res.status);
+  assert.deepEqual(statuses, [200, 200, 200, 200]);
+  assert.deepEqual(slowOnes.sort(), ["slow-shared", "slow0", "slow1", "slow2"], "the map nobody waits for anymore is never downloaded");
+  assert.deepEqual([turns().busy, turns().waiting.length], [0, 0]);
 });

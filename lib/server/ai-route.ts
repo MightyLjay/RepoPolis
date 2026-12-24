@@ -78,7 +78,7 @@ export async function runTask<Input, Context, Result>(request: Request, task: Ta
         // Counted once the AI is really asked, below. A visitor with nothing left doesn't get files read from GitHub.
         const over = limited(request, "ai", AI_LIMITS, false);
         if (over) throw new TooMany(over);
-        const map = await getMap({ owner, name, ref: commit }, () => charge(request, "maps", MAPS));
+        const map = await getMap({ owner, name, ref: commit }, () => charge(request, "maps", MAPS), request.signal);
         sure = !map.repo.unsure;
         const context = await task.gather(map, input.data, (path) => readRepoFile(map, path));
         charge(request, "ai", AI_LIMITS); // only here, so opening a saved answer, or one that can't be asked, is free
