@@ -2,9 +2,10 @@
 // anyone who asks for too much. GitHub and the database are pretended, so nothing here uses the internet.
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
+import { gunzipSync } from "node:zlib";
 import { POST as analyze } from "../app/api/analyze/route.ts";
 import { limited, MAPS } from "../lib/server/limit.ts";
-import { getMap, mapKey } from "../lib/server/maps.ts";
+import { getMap, mapKey, zippedMap } from "../lib/server/maps.ts";
 import { remember, save } from "../lib/server/cache.ts";
 import { archive } from "./helpers.ts";
 
@@ -240,6 +241,27 @@ test("a shared link gets a picture of the city, and a plain sign when there's no
 
   assert.equal((await get("../etc", "x")).status, 404);
   assert.equal((await get("corner", "shop", "?ref=main")).status, 404, "only a whole commit number");
+});
+
+test("a map is zipped once, however often and by whichever link it's opened", async () => {
+  const open = async (url: string) => {
+    const res = await analyze(new Request("http://x/api/analyze", { method: "POST", headers: { accept: "application/gzip", "x-forwarded-for": "3.3.3.3" }, body: JSON.stringify({ url }) }));
+    assert.equal(res.headers.get("content-type"), "application/gzip");
+    return Buffer.from(await res.arrayBuffer());
+  };
+  const sent = await open("corner/shop");
+  const first = await getMap(repo());
+  assert.deepEqual(JSON.parse(gunzipSync(sent).toString()), JSON.parse(JSON.stringify(first)), "the page gets the whole map");
+
+  const zip = await zippedMap(first);
+  assert.deepEqual(Buffer.from(zip), sent, "the route sends the zip that is kept");
+  for (const ref of ["main", "main/src/index.js", ""]) assert.equal(await zippedMap(await getMap(repo(ref))), zip, `kept, not zipped again (${ref || "no branch"})`);
+  assert.deepEqual(await open("https://github.com/corner/shop/tree/main"), sent);
+
+  // Another branch, or the same commit by another name, is told apart.
+  const dev = await zippedMap(await getMap(repo("Dev")));
+  assert.notEqual(dev, zip);
+  assert.equal(JSON.parse(gunzipSync(dev).toString()).repo.ref, "Dev");
 });
 
 test("a strange request gets a clear answer", async () => {

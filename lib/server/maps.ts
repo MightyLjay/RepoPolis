@@ -1,4 +1,6 @@
 // Gets the map of a GitHub repo, from memory or Supabase when we made it before.
+import { promisify } from "node:util";
+import { gzip } from "node:zlib";
 import { NotSent } from "../ai/context.ts";
 import { findTip } from "../branches.ts";
 import { mapGitHubRepo } from "../map-github.ts";
@@ -70,6 +72,25 @@ async function inTurn<T>(work: () => Promise<T>): Promise<T> {
     if (next) next(); // hands over its place
     else turns.busy--;
   }
+}
+
+const gzipped = promisify(gzip);
+// The copies of one map that getMap makes for each branch name all share its list of files. So the zips are kept
+// with that list, and go when the map leaves memory.
+const zips = new WeakMap<RepoMap["files"], Map<string, Promise<Uint8Array<ArrayBuffer>>>>();
+
+/** The map as a .gz for the page. Zipped once for every name it's opened by, not on every visit. */
+export function zippedMap(map: RepoMap): Promise<Uint8Array<ArrayBuffer>> {
+  const byName = zips.get(map.files) ?? new Map<string, Promise<Uint8Array<ArrayBuffer>>>();
+  zips.set(map.files, byName);
+  const name = JSON.stringify(map.repo);
+  let zip = byName.get(name);
+  if (!zip) {
+    zip = gzipped(JSON.stringify(map)).then((bytes) => new Uint8Array(bytes));
+    zip.catch(() => byName.delete(name));
+    byName.set(name, zip);
+  }
+  return zip;
 }
 
 /** Reads one file of a public repo from GitHub. Only for paths that are on the map. */
