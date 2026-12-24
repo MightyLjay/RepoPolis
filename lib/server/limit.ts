@@ -1,5 +1,7 @@
 // Stops one visitor from using up the free limits for everyone. Counted per server and in memory:
 // simple, free, and enough for a site this size.
+import { Problem } from "../problem.ts";
+
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
 const shared = globalThis as { repoPolisVisits?: Map<string, number[]> };
@@ -22,7 +24,11 @@ export const LOOKUPS: Limits = { minute: 300, day: 6000 };
 export const MAPS: Limits = { minute: 30, day: 600 };
 
 /** Thrown when a visitor asks for too much. The message is for that visitor. */
-export class TooMany extends Error {}
+export class TooMany extends Problem {
+  constructor(message: string) {
+    super(message, 429);
+  }
+}
 
 /** Counts something that costs us, right before it's done: making a map, or asking the AI. */
 export function charge(request: Request, kind: string, limits: Limits): void {

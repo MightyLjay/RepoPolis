@@ -3,6 +3,7 @@ import { readTarGz } from "./tar.ts";
 import { FIRST_BYTES, LIMITS, looksBinary, mediaKind, skipsFile, toSourceFiles, type LeftOut, type RawFile } from "./files.ts";
 import { chooseFiles, type Found } from "./folders.ts";
 import { possibleRefs, type RepoRef } from "./github-url.ts";
+import { Problem } from "./problem.ts";
 import type { SourceFile } from "./types.ts";
 
 export { parseGitHubUrl, possibleRefs, type RepoRef } from "./github-url.ts";
@@ -37,7 +38,7 @@ async function readUpTo(res: Response, most: number): Promise<Buffer> {
   // Leaving this loop early also stops the download.
   for await (const part of res.body as unknown as AsyncIterable<Uint8Array>) {
     size += part.length;
-    if (size > most) throw new Error("This repo is too big for RepoPolis right now.");
+    if (size > most) throw new Problem("This repo is too big for RepoPolis right now.", 422);
     parts.push(part);
   }
   return Buffer.concat(parts);
@@ -52,13 +53,13 @@ async function downloadRepo(repo: RepoRef, token?: string): Promise<{ ref: strin
       res = await download(repo, ref, signal, token);
       if (res.status !== 404) break;
     }
-    if (res.status === 404) throw new Error(`Couldn't find ${repo.owner}/${repo.name}. Check the link, and that the repo is public.`);
-    if (res.status === 403 || res.status === 429) throw new Error("GitHub is limiting downloads right now. Wait a few minutes, then try again.");
-    if (!res.ok) throw new Error(`GitHub answered ${res.status} ${res.statusText}.`);
+    if (res.status === 404) throw new Problem(`Couldn't find ${repo.owner}/${repo.name}. Check the link, and that the repo is public.`, 404);
+    if (res.status === 403 || res.status === 429) throw new Problem("GitHub is limiting downloads right now. Wait a few minutes, then try again.", 503);
+    if (!res.ok) throw new Problem(`GitHub had a problem sending ${repo.owner}/${repo.name} (${res.status}). Try again in a moment.`, 502);
     return { ref, gz: await readUpTo(res, LIMITS.maxArchiveBytes) };
   } catch (err) {
-    if (signal.aborted) throw new Error("Downloading this repo from GitHub took too long. Try again in a moment.");
-    if (err instanceof TypeError) throw new Error("GitHub couldn't be reached. Try again in a moment."); // what fetch throws without a connection
+    if (signal.aborted) throw new Problem("Downloading this repo from GitHub took too long. Try again in a moment.", 504);
+    if (err instanceof TypeError) throw new Problem("GitHub couldn't be reached. Try again in a moment.", 502); // what fetch throws without a connection
     throw err;
   }
 }

@@ -4,9 +4,9 @@ import type { LanguageModel } from "ai";
 import { APICallError, RetryError } from "ai";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { NotSent, type ReadFile } from "../ai/context.ts";
+import type { ReadFile } from "../ai/context.ts";
 import { aiModel } from "../ai/model.ts";
-import { NotFound } from "../branches.ts";
+import { isProblem } from "../problem.ts";
 import type { RepoMap } from "../types.ts";
 import { ANSWER_ID, type Answer } from "../tour.ts";
 import { cached, hasStore, load } from "./cache.ts";
@@ -95,8 +95,8 @@ export async function runTask<Input, Context, Result>(request: Request, task: Ta
   } catch (err) {
     const cause = RetryError.isInstance(err) ? err.lastError : err;
     if (cause instanceof TooMany) return fail(429, cause.message, "busy");
-    if (cause instanceof NotFound) return fail(404, cause.message);
-    if (cause instanceof NotSent) return fail(cause.status, cause.message);
+    // Not the AI's fault: a file it may not see, or a map GitHub didn't let us make.
+    if (isProblem(cause)) return fail(cause.status, cause.message);
     if (APICallError.isInstance(cause)) {
       console.warn(`The AI answered ${cause.statusCode} to "${task.name}"`);
       if (cause.statusCode === 429) return fail(429, "The free AI limit is used up for the moment. Try again in a minute.", "busy");

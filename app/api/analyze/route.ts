@@ -3,8 +3,9 @@ import { promisify } from "node:util";
 import { gzip } from "node:zlib";
 import { NextResponse } from "next/server";
 import { parseGitHubUrl } from "../../../lib/github.ts";
+import { isProblem } from "../../../lib/problem.ts";
 import { getMap } from "../../../lib/server/maps.ts";
-import { charge, limited, LOOKUPS, MAPS, TooMany } from "../../../lib/server/limit.ts";
+import { charge, limited, LOOKUPS, MAPS } from "../../../lib/server/limit.ts";
 
 const gzipped = promisify(gzip);
 
@@ -31,6 +32,8 @@ export async function POST(request: Request) {
     if (request.headers.get("accept") !== "application/gzip") return NextResponse.json(map);
     return new Response(new Uint8Array(await gzipped(JSON.stringify(map))), { headers: { "Content-Type": "application/gzip" } });
   } catch (err) {
-    return NextResponse.json({ error: (err as Error).message }, { status: err instanceof TooMany ? 429 : 422 });
+    if (isProblem(err)) return NextResponse.json({ error: err.message }, { status: err.status });
+    console.error("A map couldn't be made:", err);
+    return NextResponse.json({ error: "Something went wrong while making this map. Please try again in a moment." }, { status: 500 });
   }
 }

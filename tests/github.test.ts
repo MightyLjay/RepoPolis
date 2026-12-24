@@ -67,8 +67,9 @@ test("reads an archive in small pieces, and only the files we ask for", async ()
 test("stops an archive that unpacks into far more than it should", async () => {
   const nothing = { want: () => 0, found: () => {} };
   const bomb = archive({ "a.txt": Buffer.alloc(5_000_000) });
-  await assert.rejects(() => readTarGz(bomb, nothing, 1_000_000), /too big/);
-  await assert.rejects(() => readTarGz(Buffer.from("not an archive"), nothing), /damaged/);
+  // The status is what the server answers: too big is the repo's fault, a damaged download GitHub's.
+  await assert.rejects(() => readTarGz(bomb, nothing, 1_000_000), { message: /too big/, status: 422 });
+  await assert.rejects(() => readTarGz(Buffer.from("not an archive"), nothing), { message: /damaged/, status: 502 });
 });
 
 /** Pretends to be GitHub, with one branch, one tag with a message, and a main branch. */

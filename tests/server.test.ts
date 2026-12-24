@@ -29,10 +29,17 @@ before(() => {
     const [, , repo, , commit] = url.pathname.split("/");
     if (url.hostname === "github.com") {
       if (repo.startsWith("private")) return new Response("Repository not found.", { status: 401 });
+      if (repo === "empty.git") return new Response("0000"); // an empty repo has no branches
       return new Response(`0050${MAIN} HEAD symref-target:refs/heads/main\n003d${MAIN} refs/heads/main\n003d${DEV} refs/heads/Dev\n0000`);
     }
     if (url.hostname === "codeload.github.com") {
       if (commit.startsWith("dead")) return new Response("Not Found", { status: 404 });
+      // Every way a download can go wrong, by the repo's name.
+      if (repo === "limited") return new Response("Too many requests", { status: 429 });
+      if (repo === "broken") return new Response("Oops", { status: 500, statusText: "Internal detail" });
+      if (repo === "garbled") return new Response("this isn't an archive");
+      if (repo === "offline") throw new TypeError("fetch failed");
+      if (repo === "crash") throw new Error("secret detail from inside the server");
       downloads.push(commit);
       return new Response(new Uint8Array(archive({ "index.js": "import './shop.js'", "shop.js": `// ${commit}` }, commit)));
     }
@@ -195,6 +202,11 @@ test("the AI routes say what's wrong when it isn't the AI, and only count what r
     for (let i = 0; i < 31; i++) statuses.push((await ask("nope.js", i.toString(16).padStart(40, "a"))).status);
     assert.deepEqual([statuses.filter((s) => s === 422).length, statuses.at(-1)], [29, 429], "the first map counted too");
 
+    // A map that can't be made says why, here too.
+    const limited_ = await explain(new Request("http://x/api/explain", { method: "POST", headers: { "x-forwarded-for": "7.7.7.8" }, body: JSON.stringify({ repo: { owner: "corner", name: "limited", commit: MAIN }, input: { path: "shop.js" } }) }));
+    assert.equal(limited_.status, 503);
+    assert.match((await limited_.json()).error, /GitHub is limiting downloads/);
+
     // A visitor with no AI answers left isn't sent on to read files from GitHub (the fake internet would refuse).
     const spent = new Request("http://x", { headers: { "x-forwarded-for": "7.7.7.9" } });
     for (let i = 0; i < 15; i++) limited(spent, "ai", { minute: 15 });
@@ -238,6 +250,34 @@ test("a strange request gets a clear answer", async () => {
   assert.match(await send("{"), /^400 Send JSON/);
   assert.match(await send("null"), /^400/);
   assert.match(await send('{"url":7}'), /^400 Paste a GitHub/);
-  assert.match(await send(JSON.stringify({ url: `a${"/".repeat(1_000_000)}b` })), /^422 That doesn't look like/);
+  assert.match(await send(JSON.stringify({ url: `a${"/".repeat(1_000_000)}b` })), /^400 That doesn't look like/);
   assert.match(await send('{"url":"corner/shop"}'), /^200 a map/);
+});
+
+test("each kind of failure gets its own status, and the visitor a plain message", async () => {
+  const send = async (url: string) => {
+    const res = await analyze(new Request("http://x/api/analyze", { method: "POST", headers: { "x-forwarded-for": "4.4.4.4" }, body: JSON.stringify({ url }) }));
+    return `${res.status} ${(await res.json()).error}`;
+  };
+  assert.match(await send("not a link"), /^400 That doesn't look like a GitHub repo link/);
+  assert.match(await send("corner/private-shop"), /^404 Couldn't find corner\/private-shop/);
+  assert.match(await send("https://github.com/corner/shop/tree/nope"), /^404 corner\/shop has no branch or tag called "nope"/);
+  assert.match(await send("corner/empty"), /^422 corner\/empty is empty/);
+  assert.match(await send("corner/limited"), /^503 GitHub is limiting downloads/);
+  assert.match(await send("corner/broken"), /^502 GitHub had a problem sending corner\/broken/);
+  assert.match(await send("corner/garbled"), /^502 The download from GitHub was damaged/);
+  assert.match(await send("corner/offline"), /^502 GitHub couldn't be reached/);
+
+  // A surprise: the details go to the server's log, never to the visitor.
+  const logged: unknown[] = [];
+  const realError = console.error;
+  console.error = (...parts: unknown[]) => logged.push(...parts);
+  try {
+    const crash = await send("corner/crash");
+    assert.match(crash, /^500 Something went wrong while making this map/);
+    assert.ok(!crash.includes("secret"), crash);
+  } finally {
+    console.error = realError;
+  }
+  assert.ok(logged.some((part) => String(part instanceof Error ? part.message : part).includes("secret detail")), "the log has the details");
 });

@@ -2,6 +2,7 @@
 // with no extra npm packages. Handles the ustar, pax and GNU long-name headers GitHub uses.
 import { createGunzip } from "node:zlib";
 import { LIMITS } from "./files.ts";
+import { Problem } from "./problem.ts";
 
 export interface TarVisitor {
   /** How many bytes of this file are needed: all, only the start, or 0. */
@@ -30,10 +31,10 @@ class Unpacker {
   }
 
   private async next(): Promise<boolean> {
-    const { done, value } = await this.parts.next().catch(() => { throw new Error(DAMAGED); });
+    const { done, value } = await this.parts.next().catch(() => { throw new Problem(DAMAGED, 502); });
     if (done) return false;
     this.total += value.length;
-    if (this.total > this.most) throw new Error(TOO_BIG);
+    if (this.total > this.most) throw new Problem(TOO_BIG, 422);
     this.part = value;
     this.at = 0;
     return true;
@@ -77,7 +78,7 @@ function readString(buf: Buffer, start: number, length: number): string {
 function readOctal(buf: Buffer, start: number, length: number): number {
   const text = readString(buf, start, length).trim();
   const value = text ? parseInt(text, 8) : 0;
-  if (!(value >= 0)) throw new Error(DAMAGED);
+  if (!(value >= 0)) throw new Problem(DAMAGED, 502);
   return value;
 }
 
@@ -116,7 +117,7 @@ export async function readTarGz(gz: Buffer, { want, found }: TarVisitor, maxByte
       const padded = Math.ceil(size / BLOCK) * BLOCK;
 
       if (type === "g" || type === "x" || type === "L") {
-        if (size > 1_000_000) throw new Error(DAMAGED); // these only hold names
+        if (size > 1_000_000) throw new Problem(DAMAGED, 502); // these only hold names
         const data = Buffer.from((await archive.take(padded)).subarray(0, size));
         if (type === "g") commit = parsePax(data).comment?.trim() ?? commit;
         else nextPath = type === "x" ? (parsePax(data).path ?? nextPath) : readString(data, 0, data.length);

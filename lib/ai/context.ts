@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { isSupporting, relevantFiles, wordsIn } from "../relevant.ts";
 import { isUnread } from "../files.ts";
+import { Problem } from "../problem.ts";
 import { hideSecrets, isSecretFile } from "../secrets.ts";
 import type { RepoFile, RepoMap } from "../types.ts";
 
@@ -10,9 +11,9 @@ import type { RepoFile, RepoMap } from "../types.ts";
 export type ReadFile = (path: string) => Promise<string>;
 
 /** Why the AI isn't asked about a file. The message is for the visitor. */
-export class NotSent extends Error {
-  constructor(message: string, readonly status = 422) {
-    super(message);
+export class NotSent extends Problem {
+  constructor(message: string, status = 422) {
+    super(message, status);
   }
 }
 

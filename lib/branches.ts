@@ -2,6 +2,7 @@
 // downloads anything. The answer comes in a fraction of a second, so when we mapped that commit before,
 // there's nothing to download. It has no hourly limit, unlike GitHub's normal API.
 import { possibleRefs, type RepoRef } from "./github-url.ts";
+import { Problem } from "./problem.ts";
 
 export interface Tip {
   /** Undefined when the link's branch looks like the start of a commit number, which only a download can check. */
@@ -47,7 +48,7 @@ export async function findTip(repo: RepoRef, ask: typeof fetch = fetch): Promise
     if (ref === "HEAD") main = /symref-target:refs\/heads\/(\S+)/.exec(extra)?.[1] ?? "default branch";
   }
   const head = commits.get("HEAD");
-  if (!head && text.startsWith("0000")) throw new NotFound(`${repo.owner}/${repo.name} is empty. There's no code in it yet.`);
+  if (!head && text.startsWith("0000")) throw new Problem(`${repo.owner}/${repo.name} is empty. There's no code in it yet.`, 422);
   if (!head) return undefined;
   if (!repo.ref) return { commit: head, ref: main, official: true };
 
@@ -62,4 +63,8 @@ export async function findTip(repo: RepoRef, ask: typeof fetch = fetch): Promise
   throw new NotFound(`${repo.owner}/${repo.name} has no branch or tag called "${first}".`);
 }
 
-export class NotFound extends Error {}
+export class NotFound extends Problem {
+  constructor(message: string) {
+    super(message, 404);
+  }
+}
