@@ -286,6 +286,17 @@ test("SCSS and Less: every import is exact, also @use with settings and lists, a
   assert.ok(map.files.every((f) => f.parsedBy === "tree-sitter"));
 });
 
+test("Sass: .sass files, .sass partials and index files are found the way Sass finds them", async () => {
+  const roads = await roadsFrom("styles/main.scss", {
+    "styles/main.scss": `@use "vars";\n@use "buttons";\n@use "theme";\n@import "grid";`,
+    "styles/vars.sass": "",
+    "styles/_buttons.sass": "",
+    "styles/theme/index.scss": "",
+    "styles/grid/_index.sass": "",
+  });
+  assert.deepEqual(roads, ["styles/_buttons.sass", "styles/grid/_index.sass", "styles/theme/index.scss", "styles/vars.sass"]);
+});
+
 test("C#: thousands of namespaces don't make each using slower", () => {
   // Every using that isn't found used to be compared with every namespace: 1.5 s here, longer the bigger the repo.
   const content = Array.from({ length: 20_000 }, (_, i) => `namespace Acme.Part${i} {}`).join("\n");
