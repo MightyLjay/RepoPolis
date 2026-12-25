@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildRepoMap } from "../lib/analyze.ts";
 import { BINARY_EXTENSIONS, isOnlyABuild, LIMITS, skipsFile } from "../lib/files.ts";
-import { chooseFiles } from "../lib/folders.ts";
+import { chooseFiles, walk, type Folder } from "../lib/folders.ts";
 import { readFileList, readHandle } from "../lib/folder.ts";
 import { nodeParser } from "../lib/parser-node.ts";
 import { planCity } from "../lib/city/layout.ts";
@@ -108,6 +108,30 @@ test("a picked folder with more files than we open keeps what says the most, lik
   // The sample files that weren't opened, and the opened ones that didn't fit on the map.
   const left = samples.length + 7 - LIMITS.maxFiles;
   assert.deepEqual([picked.tooMany, picked.skipped], [left, left]);
+});
+
+test("in a picked folder with too many files, images don't crowd out the code", async () => {
+  const file = (name: string) => ({ kind: "file", name, getFile: async () => new File(["x"], name) });
+  const folder = (name: string, entries: unknown[]) => ({ kind: "directory", name, async *values() { yield* entries; } });
+  const many = (count: number, each: number, ext: string) =>
+    Array.from({ length: count }, (_, d) => folder(`d${d}`, Array.from({ length: each }, (_, i) => file(`f${i}.${ext}`))));
+  // 25,000 pictures in 1,250 folders, listed before 6,000 code files in 200 folders.
+  const root = folder("app", [folder("assets", many(1250, 20, "png")), folder("src", many(200, 30, "ts"))]);
+  const picked = await readHandle(root as unknown as FileSystemDirectoryHandle);
+  const media = picked.files.filter((f) => f.path.endsWith(".png")).length;
+  // As on a repo's map: the most code files there's room for, and pictures up to their own limit.
+  assert.deepEqual([picked.files.length - media, media], [LIMITS.maxFiles, LIMITS.maxMediaFiles]);
+});
+
+test("a picked file that can't be opened gives its place to the next one", async () => {
+  const opened: Folder<{ size: number }> = {
+    list: async () => [
+      { name: "locked.ts", open: () => Promise.reject(new Error("locked")) },
+      ...Array.from({ length: LIMITS.maxFound }, (_, i) => ({ name: `f${i}.ts`, open: async () => ({ size: 1 }) })),
+    ],
+  };
+  const { found, unopened, tooMany } = await walk(opened);
+  assert.deepEqual([found.length, unopened, tooMany], [LIMITS.maxFound, 1, 0]);
 });
 
 test("a path through hundreds of folders is left out", () => {

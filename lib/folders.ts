@@ -156,27 +156,44 @@ interface Waiting<F> {
 /** The order a repo's files are kept in, when their sizes aren't known yet: a few from every folder at a time. */
 const mostTellingFirst = <F>(a: Waiting<F>, b: Waiting<F>) => a.group - b.group || a.place - b.place || a.order - b.order;
 
+/** Files of one kind waiting to be opened, best first, with some to spare in case one can't be opened. */
+class Pool<F> {
+  private files: Waiting<F>[] = [];
+  /** How many came in, kept or not. */
+  added = 0;
+
+  add(file: Waiting<F>) {
+    this.added++;
+    this.files.push(file);
+    // A folder of a million files mustn't keep a million waiting in memory.
+    if (this.files.length >= 2 * LIMITS.maxFound) this.files = this.best().slice(0, 1.5 * LIMITS.maxFound);
+  }
+
+  best(): Waiting<F>[] {
+    return this.files.sort(mostTellingFirst);
+  }
+}
+
 /**
  * Finds the files in a folder, without going into the ones made by tools. In a folder like "vendor", which can
  * hold 20,000 files, it opens only the kinds a page can link to.
  *
- * Asking the browser for each file takes time, so at most LIMITS.maxFound are opened. When there are more, the
- * ones that say the most are opened, in the order a repo keeps them (mostTelling), not the first ones listed.
+ * Asking the browser for each file takes time, so at most LIMITS.maxFound are opened. When there are more, they're
+ * shared out the way a repo's map is (mostTelling), not given to the first ones listed: files a page may link to
+ * keep their names as before (up to LIMITS.maxLeftOut), pictures and other media get up to their own limit, and
+ * code gets the rest, the files that say the most first. Media get what's left after that.
  */
 export async function walk<F extends { size: number }>(root: Folder<F>): Promise<{ found: (Found & { file: F })[]; unopened: number; tooMany: number }> {
-  let waiting: Waiting<F>[] = [];
+  const code = new Pool<F>();
+  const media = new Pool<F>();
+  /** Files we only remember by name, in case a page links to them. */
+  const byName: Waiting<F>[] = [];
   let listed = 0;
   let unopened = 0;
-  let linkable = 0;
-  // Keeps the best LIMITS.maxFound so far, so a folder of a million files doesn't keep a million in memory.
-  const keepBest = () => {
-    waiting.sort(mostTellingFirst);
-    waiting = waiting.slice(0, LIMITS.maxFound);
-  };
 
   const visit = async (entries: Awaited<ReturnType<Folder<F>["list"]>>, at: string, rule: FolderRule): Promise<void> => {
     const beside = new Set(entries.map((e) => e.name));
-    let place = 0;
+    const places = { code: 0, media: 0 };
     for (const { name, folder, open } of entries) {
       const path = at ? `${at}/${name}` : name;
       if (folder) {
@@ -187,24 +204,39 @@ export async function walk<F extends { size: number }>(root: Folder<F>): Promise
         if (own !== "never") await visit(entriesInside, path, stricter(rule, own));
         continue;
       }
-      if (rule === "names" && (!canBeLinked(path) || ++linkable > LIMITS.maxLeftOut)) unopened++;
-      else {
-        waiting.push({ path, open: open!, group: groupOf(path), place: place++, order: listed++ });
-        if (waiting.length >= 2 * LIMITS.maxFound) keepBest();
-      }
+      const waiting = { path, open: open!, group: groupOf(path), order: listed++ };
+      if (rule === "read" && mediaKind(path)) media.add({ ...waiting, place: places.media++ });
+      else if (rule === "read" && !skipsFile(path, 0)) code.add({ ...waiting, place: places.code++ });
+      // A lockfile or a .pyc is never read, and a page can't link to it, so it isn't opened at all.
+      else if (canBeLinked(path) && byName.length < LIMITS.maxLeftOut) byName.push({ ...waiting, place: 0 });
+      else unopened++;
     }
   };
   await visit(await root.list(), "", "read");
-  if (waiting.length > LIMITS.maxFound) keepBest();
-  const tooMany = listed - waiting.length;
 
-  const found: (Found & { file: F })[] = [];
-  for (const { path, open } of waiting.sort((a, b) => a.order - b.order)) {
-    const file = await orNull(open());
-    if (file) found.push({ path, size: file.size, file });
-    else unopened++;
-  }
-  return { found, unopened, tooMany };
+  const opened: { order: number; found: Found & { file: F } }[] = [];
+  /** Opens files from `from` on, until `enough` of them have opened. A file that can't be opened gives its place to the next. */
+  const openSome = async (files: Waiting<F>[], from: number, enough: number): Promise<number> => {
+    let i = from;
+    for (let count = 0; i < files.length && count < enough; i++) {
+      const file = await orNull(files[i].open());
+      if (!file) unopened++;
+      else {
+        opened.push({ order: files[i].order, found: { path: files[i].path, size: file.size, file } });
+        count++;
+      }
+    }
+    return i;
+  };
+  const room = () => LIMITS.maxFound - opened.length;
+  await openSome(byName, 0, room());
+  const bestMedia = media.best();
+  let mediaTried = await openSome(bestMedia, 0, Math.min(LIMITS.maxMediaFiles, room()));
+  const codeTried = await openSome(code.best(), 0, room());
+  mediaTried = await openSome(bestMedia, mediaTried, room());
+
+  const found = opened.sort((a, b) => a.order - b.order).map((file) => file.found);
+  return { found, unopened, tooMany: code.added - codeTried + (media.added - mediaTried) };
 }
 
 /** True when a path goes through a folder that we may have left out, so a missing file there proves nothing. */
