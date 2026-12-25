@@ -60,9 +60,14 @@ export function inOrderOfUse(map: RepoMap, files: RepoFile[]): RepoFile[] {
 
 const FIRST_NAMES = /^(main|index|app|server|cli|__main__|manage|program|lib|mod|page|layout|start|run)$/i;
 
+// What a first tour can stop at.
+const isReadme = (f: RepoFile) => /^readme/i.test(nameOfFile(f.path));
+const isCode = (f: RepoFile) => !isUnread(f) && f.parsedBy !== "none" && !isSupporting(f.path);
+const isTest = (f: RepoFile) => f.parsedBy !== "none" && /(^|\/)(tests?|__tests__|specs?)(\/|$)|[._-](test|spec)\.|(^|\/)test_/i.test(f.path);
+
 /** A first walk through any project: its readme, where it starts, what everything leans on, and its tests. */
 export function highlightsTour(map: RepoMap): Answer {
-  const code = map.files.filter((f) => !isUnread(f) && f.parsedBy !== "none" && !isSupporting(f.path));
+  const code = map.files.filter(isCode);
   const leaving = new Map<string, number>();
   for (const e of map.edges) leaving.set(e.from, (leaving.get(e.from) ?? 0) + 1);
   const depth = (f: RepoFile) => f.path.split("/").length;
@@ -71,7 +76,7 @@ export function highlightsTour(map: RepoMap): Answer {
     if (file && !stops.some((s) => s.path === file.path)) stops.push({ path: file.path, title, caption });
   };
 
-  const readme = map.files.filter((f) => /^readme/i.test(nameOfFile(f.path))).sort((a, b) => depth(a) - depth(b) || a.path.length - b.path.length)[0]; // "readme.md" before "readme_zh-CN.md"
+  const readme = map.files.filter(isReadme).sort((a, b) => depth(a) - depth(b) || a.path.length - b.path.length)[0]; // "readme.md" before "readme_zh-CN.md"
   add(readme, "The welcome sign", "The readme. It says what the project is for and how to run it, so start here.");
 
   const starts = code.filter((f) => FIRST_NAMES.test(nameOfFile(f.path).replace(/\.[^.]+$/, ""))).sort((a, b) => (leaving.get(b.path) ?? 0) / depth(b) - (leaving.get(a.path) ?? 0) / depth(a));
@@ -85,7 +90,7 @@ export function highlightsTour(map: RepoMap): Answer {
   const biggest = [...code].sort((a, b) => b.lines - a.lines)[0];
   if (biggest) add(biggest, "The tallest tower", `The longest piece of code, with ${count(biggest.lines, "line")}. ${facts(biggest)}`);
 
-  const tests = map.files.filter((f) => f.parsedBy !== "none" && /(^|\/)(tests?|__tests__|specs?)(\/|$)|[._-](test|spec)\.|(^|\/)test_/i.test(f.path)).sort((a, b) => b.lines - a.lines)[0];
+  const tests = map.files.filter(isTest).sort((a, b) => b.lines - a.lines)[0];
   add(tests, "The inspector", "The biggest test file. Tests show how each piece is meant to be used, which makes them good reading.");
 
   return {
@@ -96,6 +101,12 @@ export function highlightsTour(map: RepoMap): Answer {
     by: "search",
   };
 }
+
+/**
+ * False for a project with no code, tests or readme, such as a folder of pictures: its first tour would have no stops.
+ * Any code file gives the tour a front door, so one file of any of these kinds is enough.
+ */
+export const hasFirstTour = (map: RepoMap) => map.files.some((f) => isReadme(f) || isCode(f) || isTest(f));
 
 const QUESTIONS = [
   "How does logging in work?", "How are payments handled?", "How are errors handled?", "How is data saved?", "What happens when a request comes in?",

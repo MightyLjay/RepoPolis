@@ -32,6 +32,7 @@ import { stopOf, type TourStop } from "../lib/tour.ts";
 import { useGuide } from "./use-guide.ts";
 import { useMedia } from "./use-media.ts";
 import { isUnread } from "../lib/files.ts";
+import { hasFirstTour } from "../lib/local-answer.ts";
 
 // The 3D code is big and needs a browser, so load it apart from the rest of the page.
 
@@ -90,6 +91,8 @@ export function Explorer({ map, source, shared = null }: Props) {
   const [view, setView] = useState<"city" | "list">("city");
   const [code, setCode] = useState<{ path: string; from?: number; to?: number } | null>(null);
   const guide = useGuide(map, source);
+  // A folder of pictures has nothing to tour.
+  const canTour = useMemo(() => hasFirstTour(map), [map]);
   const answer = guide.answer;
   /** Which stop of the tour we're at. null means looking at all of them. It belongs to one answer only. */
   const [stopAt, setStopAt] = useState<TourStop | null>(null);
@@ -346,7 +349,7 @@ export function Explorer({ map, source, shared = null }: Props) {
         <h1 className="repo-name" title={title}>
           {title}
         </h1>
-        <SearchBox map={map} onGo={onSearch} onAsk={guide.ask} onTour={guide.firstTour} />
+        <SearchBox map={map} onGo={onSearch} onAsk={guide.ask} onTour={canTour ? guide.firstTour : undefined} />
         <div className="top-actions">
           {source.kind === "github" && <button type="button" onClick={() => setSharing(true)}>Share</button>}
           <button type="button" onClick={() => setNightChoice(!night)}>{night ? "Day" : "Night"}</button>
@@ -389,7 +392,7 @@ export function Explorer({ map, source, shared = null }: Props) {
               />
             </SceneGuard>
             <Legend map={map} layer={layer} onLayer={setLayer} camera={camera} quiet={open} />
-            {!open && !place && (
+            {!open && !place && canTour && (
               <button type="button" className="primary first-tour" onClick={guide.firstTour}>
                 Take a first tour
               </button>

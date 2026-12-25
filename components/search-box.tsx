@@ -11,7 +11,8 @@ interface Props {
   map: RepoMap;
   onGo: (hit: SearchHit) => void;
   onAsk: (question: string) => void;
-  onTour: () => void;
+  /** Left out when the project has nothing to tour. */
+  onTour?: () => void;
 }
 
 type Option = { kind: "hit"; hit: SearchHit } | { kind: "ask"; question: string } | { kind: "tour" };
@@ -25,7 +26,8 @@ export function SearchBox({ map, onGo, onAsk, onTour }: Props) {
   const listId = useId();
 
   const hits = useMemo(() => searchMap(map, text, 7).map((hit): Option => ({ kind: "hit", hit })), [map, text]);
-  const ideas = useMemo((): Option[] => [{ kind: "tour" }, ...suggestQuestions(map).map((question): Option => ({ kind: "ask", question }))], [map]);
+  const canTour = !!onTour;
+  const ideas = useMemo((): Option[] => [...(canTour ? [{ kind: "tour" } as const] : []), ...suggestQuestions(map).map((question): Option => ({ kind: "ask", question }))], [map, canTour]);
   const question = text.trim();
   // Several words or a question mark is a question. One word is most likely a name.
   const looksAsked = /\s|\?/.test(question);
@@ -52,7 +54,7 @@ export function SearchBox({ map, onGo, onAsk, onTour }: Props) {
     setActive(0);
     if (option.kind === "hit") onGo(option.hit);
     else if (option.kind === "ask") onAsk(option.question);
-    else onTour();
+    else onTour?.();
   };
 
   // With more results than fit, the marked one could be out of sight.
