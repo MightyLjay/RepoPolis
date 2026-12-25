@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildRepoMap } from "../lib/analyze.ts";
+import { NameIndex, type ReadFile } from "../lib/names.ts";
 import { nodeParser } from "../lib/parser-node.ts";
 import { Resolver } from "../lib/resolve.ts";
 import { mapOf, roadsFrom } from "./helpers.ts";
@@ -282,6 +283,38 @@ test("C#: thousands of namespaces don't make each using slower", () => {
   assert.deepEqual(resolver.resolve("c_sharp", "Acme.Part7", "src/b.cs"), { kind: "folder", to: "src" });
   assert.equal(resolver.resolve("c_sharp", "Acme", "src/b.cs"), null, "the start of our own namespaces is ours, with no file of its own");
   assert.deepEqual(resolver.resolve("c_sharp", "Acm", "src/b.cs"), { kind: "external", name: "Acm" });
+});
+
+test("Go and Java: a folder import looks up the names a file uses, not every name in the folder", () => {
+  // Every file that imported a folder was compared with every name the folder declares: 7.5 s for a made-up
+  // Go project of 5,000 files, and longer the bigger its folders.
+  const declared = 20_000;
+  const reader = (path: string, language: string, content = "", names: number[] = []): ReadFile => ({
+    source: { path, content, bytes: content.length },
+    language,
+    refs: { imports: [], urls: [], parsedBy: "tree-sitter", symbols: names.map((i) => ({ name: `Type${i}`, kind: "class", line: i + 1, lines: 1 })) },
+  });
+  const spread = (dir: string, ext: string, language: string) =>
+    Array.from({ length: 100 }, (_, f) => reader(`${dir}/t${f}.${ext}`, language, "", Array.from({ length: declared / 100 }, (_, i) => i * 100 + f)));
+  const goUsers = Array.from({ length: 1000 }, (_, i) => reader(`cmd/c${i}/main.go`, "go", `package main\nfunc run() { _ = api.Type${i + 5}{}; _ = api.Type${i + 1}{} }`));
+  const javaUsers = Array.from({ length: 1000 }, (_, i) => reader(`src/main/java/app/c${i}/Main.java`, "java", `package app.c${i};\nclass Main { Type${i + 5} a; Type${i + 1} b; }`));
+  const go = new NameIndex([...spread("api", "go", "go"), ...goUsers]);
+  const java = new NameIndex([...spread("src/main/java/api", "java", "java"), ...javaUsers]);
+  const goFolder = [{ dir: "api", alias: "api" }];
+  const javaFolder = [{ dir: "src/main/java/api", alias: "api" }];
+
+  const started = performance.now();
+  for (const file of goUsers) go.filesUsedBy(file, goFolder, new Set());
+  for (const file of javaUsers) java.filesUsedBy(file, javaFolder, new Set());
+  const ms = performance.now() - started;
+  assert.ok(ms < 300, `2,000 files took ${Math.round(ms)} ms`);
+
+  // The roads still come in the order the folder declares its names, so the map doesn't change.
+  assert.deepEqual(go.filesUsedBy(goUsers[0], goFolder, new Set()), [{ to: "api/t1.go", folder: "api" }, { to: "api/t5.go", folder: "api" }]);
+  assert.deepEqual(java.filesUsedBy(javaUsers[0], javaFolder, new Set()), [
+    { to: "src/main/java/api/t1.java", folder: "src/main/java/api" },
+    { to: "src/main/java/api/t5.java", folder: "src/main/java/api" },
+  ]);
 });
 
 test("Swift: a Package.swift made to be slow is read in a moment", async () => {

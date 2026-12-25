@@ -30,6 +30,8 @@ export class NameIndex {
   private scopes = new Map<string, Map<string, string>>();
   /** Java and Kotlin: "module|package" → every folder with files of that package, like src/main and src/test. */
   private packages = new Map<string, Set<string>>();
+  /** A folder's names → where each comes in its list, for folders imported as a whole. */
+  private positions = new Map<Map<string, string>, Map<string, number>>();
 
   constructor(files: ReadFile[]) {
     for (const { source, language, refs } of files) {
@@ -103,21 +105,65 @@ export class NameIndex {
         if (to) found.push({ to });
       }
     }
+    let byOwner: Map<string, Set<string>> | undefined;
     for (const { dir, alias, also = [] } of folders) {
-      const seenNames = new Set<string>();
-      for (const place of [dir, ...also]) {
-        for (const [name, to] of this.scopes.get(`${familyOf(language)}:${place}`) ?? []) {
-          // Go always writes the folder's name in front. Java's `import a.b.*` uses names directly.
-          const used = language === "go" ? qualified.has(`${alias}.${name}`) : plain.has(name);
-          if (!used || !to || seenNames.has(name)) continue;
-          seenNames.add(name);
-          found.push({ to, folder: dir });
-        }
-      }
+      const places = [dir, ...also].map((place) => this.scopes.get(`${familyOf(language)}:${place}`)).filter((names) => names !== undefined);
+      // Go always writes the folder's name in front. Java's `import a.b.*` uses names directly.
+      const wanted = language === "go" ? ((byOwner ??= namesByOwner(qualified)).get(alias) ?? NONE) : plain;
+      for (const to of this.usedFrom(places, wanted)) found.push({ to, folder: dir });
     }
     // Tests and examples use the code, never the other way around, so such a match is only a shared name.
     return isTest(source.path) ? found : found.filter(({ to }) => !isTest(to));
   }
+
+  /**
+   * The file behind each name `wanted` that an imported folder declares, in the order the folder declares them.
+   * `places` are the folder and its copies for other platforms, best first: the first one that knows a name wins.
+   * It goes through whichever list is shorter, the names wanted or the names declared, because a big folder
+   * declares thousands of names and a file uses a few of them.
+   */
+  private usedFrom(places: Map<string, string>[], wanted: ReadonlySet<string>): string[] {
+    const declared = places.reduce((n, names) => n + names.size, 0);
+    if (declared <= wanted.size) {
+      const seen = new Set<string>();
+      const files: string[] = [];
+      for (const names of places) {
+        for (const [name, to] of names) {
+          if (!to || !wanted.has(name) || seen.has(name)) continue; // "" means several files declare it
+          seen.add(name);
+          files.push(to);
+        }
+      }
+      return files;
+    }
+    const hits: { to: string; place: number; at: number }[] = [];
+    for (const name of wanted) {
+      const place = places.findIndex((names) => names.get(name));
+      if (place >= 0) hits.push({ to: places[place].get(name)!, place, at: this.positionIn(places[place], name) });
+    }
+    return hits.sort((a, b) => a.place - b.place || a.at - b.at).map(({ to }) => to);
+  }
+
+  /** Where a name comes in its folder's list. Worked out once per folder, and only for folders that are imported. */
+  private positionIn(names: Map<string, string>, name: string): number {
+    let positions = this.positions.get(names);
+    if (!positions) this.positions.set(names, (positions = new Map([...names.keys()].map((key, i) => [key, i]))));
+    return positions.get(name)!;
+  }
+}
+
+const NONE: ReadonlySet<string> = new Set();
+
+/** Go's "render.JSON" and "render.XML" → render: JSON, XML. */
+function namesByOwner(qualified: Set<string>): Map<string, Set<string>> {
+  const byOwner = new Map<string, Set<string>>();
+  for (const full of qualified) {
+    const dot = full.indexOf(".");
+    if (dot <= 0) continue;
+    const owner = full.slice(0, dot);
+    byOwner.set(owner, (byOwner.get(owner) ?? new Set()).add(full.slice(dot + 1)));
+  }
+  return byOwner;
 }
 
 function isTest(path: string): boolean {
