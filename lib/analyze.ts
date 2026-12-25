@@ -137,6 +137,8 @@ function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, spare: 
 
   // Folders imported as a whole (Go, Java's a.b.*). The names used from them show which files matter.
   const folders: ImportedFolder[] = [];
+  /** Files found by matching a name an import gives. They're estimates, so they wait until the exact roads are in. */
+  const declaring: string[] = [];
   const aliases = language === "go" ? goAliases(source.content) : undefined;
   for (const spec of refs.imports) {
     // A page's own code can import a library that we left out, like "./vendor/three.module.min.js".
@@ -145,9 +147,9 @@ function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, spare: 
     if (r.kind === "external") external.add(r.name);
     else if (r.kind === "file") addRoad(r.to, "file", false, refs.parsedBy === "regex");
     else {
-      // The import names a class in this folder, and only one file declares it. That's a match of names, so an estimate.
-      const declaring = r.name && [r.to, ...(r.also ?? [])].map((dir) => names.find(language, dir, r.name!)).find(Boolean);
-      if (declaring) addRoad(declaring, "file", false, true);
+      // The import names a class in this folder, and only one file declares it. That's a match of names.
+      const match = r.name && [r.to, ...(r.also ?? [])].map((dir) => names.find(language, dir, r.name!)).find(Boolean);
+      if (match) declaring.push(match);
       else folders.push({ dir: r.to, alias: aliases?.get(spec) ?? shortName(language, spec, r.to), also: r.also });
     }
   }
@@ -162,6 +164,7 @@ function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, spare: 
     else if (!ref.estimated && refs.parsedBy === "tree-sitter" && looksBroken(ref.url)) broken.add(ref.url);
   }
 
+  for (const to of declaring) addRoad(to, "file", false, true);
   const narrowed = new Set<string>();
   for (const { to, folder } of names.filesUsedBy(file, folders, external)) {
     addRoad(to, "file", false, true);

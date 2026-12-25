@@ -134,6 +134,15 @@ test("Kotlin: an import that names a class in a file with another name is an est
   });
   // Wallet.kt is the file the import names. Card was found by matching the name with what Cards.kt declares.
   assert.deepEqual(roads, ["src/main/kotlin/com/shop/pay/Wallet.kt", "~src/main/kotlin/com/shop/pay/Cards.kt"]);
+
+  // An import that names the file itself makes the road exact, whichever import comes first.
+  for (const imports of ["import com.shop.pay.Card\nimport com.shop.pay.Cards", "import com.shop.pay.Cards\nimport com.shop.pay.Card"]) {
+    const both = await roadsFrom("src/main/kotlin/com/shop/App.kt", {
+      "src/main/kotlin/com/shop/App.kt": `package com.shop\n${imports}\nfun main() { Card() }`,
+      "src/main/kotlin/com/shop/pay/Cards.kt": "package com.shop.pay\nclass Card\nobject Cards",
+    });
+    assert.deepEqual(both, ["src/main/kotlin/com/shop/pay/Cards.kt"], imports);
+  }
 });
 
 test("Ruby: names are matched with their module, and code never points at tests", async () => {
