@@ -1,11 +1,15 @@
 // Files that aren't read, but get a building because a page links to them.
 import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { buildRepoMap } from "../lib/analyze.ts";
 import { BINARY_EXTENSIONS, isOnlyABuild, LIMITS, skipsFile } from "../lib/files.ts";
 import { chooseFiles, walk, type Folder } from "../lib/folders.ts";
 import { readFileList, readHandle, type PickedFolder } from "../lib/folder.ts";
 import { mapPickedFolder } from "../lib/folder-map.ts";
+import { readLocalFolder } from "../lib/local.ts";
 import type { CodeParser } from "../lib/parser.ts";
 import { nodeParser } from "../lib/parser-node.ts";
 import { planCity } from "../lib/city/layout.ts";
@@ -73,6 +77,20 @@ test("the folder reader says what went wrong, not only that something did", asyn
   const broken: CodeParser = { read: () => Promise.reject(new TypeError("x is undefined")), note: () => undefined };
   assert.deepEqual(await mapPickedFolder(folder([good("c.js", "1")]), broken), { error: "Something went wrong while reading that folder. Please try again." });
   assert.equal(logged.mock.callCount(), 1);
+});
+
+test("the terminal version carries on past a file it can't read", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "repopolis-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await writeFile(join(dir, "a.js"), `import "./b.js";`);
+  await writeFile(join(dir, "b.js"), "export const b = 1;");
+  await writeFile(join(dir, "locked.js"), "x");
+  // On Windows, a file another program holds open can be listed but not read.
+  const busy = () => Promise.reject(Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" }));
+  const folder = await readLocalFolder(dir, (path) => (path.endsWith("locked.js") ? busy() : readFile(path)));
+  assert.deepEqual(folder.files.map((f) => f.path), ["a.js", "b.js"]);
+  assert.deepEqual([folder.unread, folder.skipped], [["locked.js"], 1]);
+  await assert.rejects(readLocalFolder(dir, busy), /^Error: None of the files in .+ could be read/);
 });
 
 /** What gets read out of a list of files, as "file, file". */

@@ -21,9 +21,11 @@ async function main() {
 
   const started = Date.now();
   let map: RepoMap;
+  let unread: string[] = [];
   if (args[0] === "--dir") {
     const dir = resolve(args[1] ?? ".");
-    const folder = await readLocalFolder(dir);
+    const { unread: notRead, ...folder } = await readLocalFolder(dir);
+    unread = notRead;
     map = await buildRepoMap({ repo: { source: "local", name: basename(dir), ref: "local" }, ...folder }, nodeParser);
   } else {
     const ref = parseGitHubUrl(args[0]);
@@ -42,6 +44,7 @@ async function main() {
   console.log(`  roads: ${roads("import")} imports, ${roads("link")} page links, ${roads("media")} to media   estimated: ${map.edges.filter((e) => e.estimated).length}`);
   console.log(`  read with tree-sitter: ${s.parsedFiles}   estimated with regex: ${s.estimatedFiles}   skipped: ${s.skippedFiles}`);
   if (s.parserNote) console.log(`  note: ${s.parserNote}`);
+  if (unread.length) console.log(`  couldn't read ${unread.length} file${unread.length === 1 ? "" : "s"}: ${unread.slice(0, 5).join(", ")}${unread.length > 5 ? ", …" : ""}`);
   console.log("\n  Biggest districts:");
   for (const d of map.districts.slice(0, 8)) console.log(`    ${d.path.padEnd(32)} ${String(d.files).padStart(5)} files`);
   console.log("\n  Busiest files:");

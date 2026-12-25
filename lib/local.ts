@@ -18,11 +18,22 @@ const onDisk = (dir: string): Folder<{ size: number }> => ({
   })),
 });
 
-export async function readLocalFolder(root: string): Promise<{ files: SourceFile[]; skipped: number; tooMany: number; leftOut: LeftOut[] }> {
+/** `unread` lists the files that were there but couldn't be read. `read` is only for tests. */
+export async function readLocalFolder(
+  root: string,
+  read = (path: string): Promise<Uint8Array> => readFile(path),
+): Promise<{ files: SourceFile[]; skipped: number; tooMany: number; leftOut: LeftOut[]; unread: string[] }> {
   const { found, unopened, tooMany } = await walk(onDisk(root));
   const chosen = chooseFiles(found, false);
   const entries: RawFile[] = [];
-  for (const { path, size } of chosen.files) entries.push({ path, size, data: mediaKind(path) ? new Uint8Array() : await readFile(join(root, path)) });
+  const unread: string[] = [];
+  for (const { path, size } of chosen.files) {
+    // A file that another program holds open, or that was deleted a moment ago, shouldn't stop the rest.
+    const data = mediaKind(path) ? new Uint8Array() : await read(join(root, path)).catch(() => null);
+    if (data) entries.push({ path, size, data });
+    else unread.push(path);
+  }
+  if (!entries.length && unread.length) throw new Error(`None of the files in ${root} could be read. Check that they still exist and that you may open them.`);
   const { files, binary } = toSourceFiles(entries);
-  return { files, skipped: chosen.skipped + unopened + tooMany + binary, tooMany: chosen.tooMany + tooMany, leftOut: chosen.leftOut };
+  return { files, skipped: chosen.skipped + unopened + tooMany + binary + unread.length, tooMany: chosen.tooMany + tooMany, leftOut: chosen.leftOut, unread };
 }
