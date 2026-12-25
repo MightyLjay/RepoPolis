@@ -113,6 +113,9 @@ export function mostTelling<T extends { path: string; size: number }>(files: T[]
   return files.filter((f) => kept.has(f));
 }
 
+/** 0 for a project's own files, 1 for tests, examples and documents, 2 for sample files for tests. Lower says more. */
+export const groupOf = (path: string) => (SAMPLES.test(path) ? 2 : AROUND_THE_CODE.test(path) ? 1 : 0);
+
 function best<T extends { path: string; size: number }>(files: T[], most: number): T[] {
   const inFolder = new Map<string, number>();
   return [...files]
@@ -121,7 +124,7 @@ function best<T extends { path: string; size: number }>(files: T[], most: number
       const folder = file.path.slice(0, file.path.lastIndexOf("/") + 1);
       const place = inFolder.get(folder) ?? 0; // 0 for the biggest file in its folder, 1 for the next
       inFolder.set(folder, place + 1);
-      return { file, place, group: SAMPLES.test(file.path) ? 2 : AROUND_THE_CODE.test(file.path) ? 1 : 0 };
+      return { file, place, group: groupOf(file.path) };
     })
     .sort((a, b) => a.group - b.group || a.place - b.place)
     .slice(0, most)

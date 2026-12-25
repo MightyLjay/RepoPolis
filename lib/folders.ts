@@ -1,7 +1,7 @@
 // Decides which folders of a project we read. Tools put finished copies and other people's code next to
 // the code someone wrote, in folders with ordinary names: "build" can hold what a tool made, or the
 // project's own code for building things. What's around a folder and inside it tells which one it is.
-import { LIMITS, canBeLinked, isOnlyABuild, mediaKind, mostTelling, skipsFile, type LeftOut } from "./files.ts";
+import { LIMITS, canBeLinked, groupOf, isOnlyABuild, mediaKind, mostTelling, skipsFile, type LeftOut } from "./files.ts";
 import { dirOf, nameOf } from "./paths.ts";
 
 /** Read the files, remember only their names (a page may link to them), or stay out. */
@@ -141,18 +141,42 @@ export interface Folder<F> {
 /** Some files can't be opened: locked, a link to nowhere, or deleted a moment ago. The rest of the folder still can. */
 const orNull = <T>(opening: Promise<T>): Promise<T | null> => opening.catch(() => null);
 
+/** A file found in a folder and not opened yet. */
+interface Waiting<F> {
+  path: string;
+  open: () => Promise<F>;
+  /** From groupOf: the project's own files first. */
+  group: number;
+  /** 0 for the first file listed in its folder, 1 for the next. */
+  place: number;
+  /** Where it came in the whole listing. */
+  order: number;
+}
+
+/** The order a repo's files are kept in, when their sizes aren't known yet: a few from every folder at a time. */
+const mostTellingFirst = <F>(a: Waiting<F>, b: Waiting<F>) => a.group - b.group || a.place - b.place || a.order - b.order;
+
 /**
  * Finds the files in a folder, without going into the ones made by tools. In a folder like "vendor", which can
  * hold 20,000 files, it opens only the kinds a page can link to.
+ *
+ * Asking the browser for each file takes time, so at most LIMITS.maxFound are opened. When there are more, the
+ * ones that say the most are opened, in the order a repo keeps them (mostTelling), not the first ones listed.
  */
 export async function walk<F extends { size: number }>(root: Folder<F>): Promise<{ found: (Found & { file: F })[]; unopened: number; tooMany: number }> {
-  const found: (Found & { file: F })[] = [];
+  let waiting: Waiting<F>[] = [];
+  let listed = 0;
   let unopened = 0;
-  let tooMany = 0;
   let linkable = 0;
+  // Keeps the best LIMITS.maxFound so far, so a folder of a million files doesn't keep a million in memory.
+  const keepBest = () => {
+    waiting.sort(mostTellingFirst);
+    waiting = waiting.slice(0, LIMITS.maxFound);
+  };
 
   const visit = async (entries: Awaited<ReturnType<Folder<F>["list"]>>, at: string, rule: FolderRule): Promise<void> => {
     const beside = new Set(entries.map((e) => e.name));
+    let place = 0;
     for (const { name, folder, open } of entries) {
       const path = at ? `${at}/${name}` : name;
       if (folder) {
@@ -163,16 +187,23 @@ export async function walk<F extends { size: number }>(root: Folder<F>): Promise
         if (own !== "never") await visit(entriesInside, path, stricter(rule, own));
         continue;
       }
-      if (found.length >= LIMITS.maxFound) tooMany++;
-      else if (rule === "names" && (!canBeLinked(path) || ++linkable > LIMITS.maxLeftOut)) unopened++;
+      if (rule === "names" && (!canBeLinked(path) || ++linkable > LIMITS.maxLeftOut)) unopened++;
       else {
-        const file = await orNull(open!());
-        if (file) found.push({ path, size: file.size, file });
-        else unopened++;
+        waiting.push({ path, open: open!, group: groupOf(path), place: place++, order: listed++ });
+        if (waiting.length >= 2 * LIMITS.maxFound) keepBest();
       }
     }
   };
   await visit(await root.list(), "", "read");
+  if (waiting.length > LIMITS.maxFound) keepBest();
+  const tooMany = listed - waiting.length;
+
+  const found: (Found & { file: F })[] = [];
+  for (const { path, open } of waiting.sort((a, b) => a.order - b.order)) {
+    const file = await orNull(open());
+    if (file) found.push({ path, size: file.size, file });
+    else unopened++;
+  }
   return { found, unopened, tooMany };
 }
 

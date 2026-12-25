@@ -89,6 +89,27 @@ test("a huge project keeps what says the most", () => {
   assert.ok(heavy.reduce((sum, f) => sum + f.size, 0) <= LIMITS.maxTextBytes && heavy.length > 100);
 });
 
+test("a picked folder with more files than we open keeps what says the most, like a repo", async () => {
+  // The first files in the listing used to be opened, and the rest left out: here, only the sample files.
+  const file = (name: string) => ({ kind: "file", name, getFile: async () => new File(["x"], name) });
+  const folder = (name: string, entries: unknown[]) => ({ kind: "directory", name, async *values() { yield* entries; } });
+  // More than twice as many as we open, so the files waiting are cut down while the folder is still being listed.
+  const samples = Array.from({ length: 2 * LIMITS.maxFound + 500 }, (_, i) => file(`f${i}.js`));
+  const root = folder("big", [
+    folder("lib", [file("a0.js"), file("a1.js"), file("a2.js")]),
+    folder("__fixtures__", samples),
+    folder("src", [folder("core", [file("c0.js"), file("c1.js"), file("c2.js")])]),
+    folder("zoo", [file("last.js")]),
+  ]);
+  const picked = await readHandle(root as unknown as FileSystemDirectoryHandle);
+  const own = picked.files.map((f) => f.path).filter((path) => !path.startsWith("__fixtures__/"));
+  assert.deepEqual(own.sort(), ["lib/a0.js", "lib/a1.js", "lib/a2.js", "src/core/c0.js", "src/core/c1.js", "src/core/c2.js", "zoo/last.js"]);
+  assert.equal(picked.files.length, LIMITS.maxFiles);
+  // The sample files that weren't opened, and the opened ones that didn't fit on the map.
+  const left = samples.length + 7 - LIMITS.maxFiles;
+  assert.deepEqual([picked.tooMany, picked.skipped], [left, left]);
+});
+
 test("a path through hundreds of folders is left out", () => {
   assert.equal(read(`a.js ${"x/".repeat(500)}b.js`), "a.js");
 });
