@@ -145,8 +145,9 @@ function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, spare: 
     if (r.kind === "external") external.add(r.name);
     else if (r.kind === "file") addRoad(r.to, "file", false, refs.parsedBy === "regex");
     else {
-      const exact = r.name && [r.to, ...(r.also ?? [])].map((dir) => names.find(language, dir, r.name!)).find(Boolean);
-      if (exact) addRoad(exact, "file", false, false);
+      // The import names a class in this folder, and only one file declares it. That's a match of names, so an estimate.
+      const declaring = r.name && [r.to, ...(r.also ?? [])].map((dir) => names.find(language, dir, r.name!)).find(Boolean);
+      if (declaring) addRoad(declaring, "file", false, true);
       else folders.push({ dir: r.to, alias: aliases?.get(spec) ?? shortName(language, spec, r.to), also: r.also });
     }
   }

@@ -119,6 +119,16 @@ test("Java and Kotlin: imports and same-folder classes are found", async () => {
   assert.deepEqual(await roadsFrom("src/main/kotlin/com/shop/App.kt", project), ["src/main/java/com/shop/pay/Card.java"]);
 });
 
+test("Kotlin: an import that names a class in a file with another name is an estimate", async () => {
+  const roads = await roadsFrom("src/main/kotlin/com/shop/App.kt", {
+    "src/main/kotlin/com/shop/App.kt": "package com.shop\nimport com.shop.pay.Card\nimport com.shop.pay.Wallet\nfun main() { Card(); Wallet() }",
+    "src/main/kotlin/com/shop/pay/Cards.kt": "package com.shop.pay\nclass Card\nclass Visa",
+    "src/main/kotlin/com/shop/pay/Wallet.kt": "package com.shop.pay\nclass Wallet",
+  });
+  // Wallet.kt is the file the import names. Card was found by matching the name with what Cards.kt declares.
+  assert.deepEqual(roads, ["src/main/kotlin/com/shop/pay/Wallet.kt", "~src/main/kotlin/com/shop/pay/Cards.kt"]);
+});
+
 test("Ruby: names are matched with their module, and code never points at tests", async () => {
   const project = {
     "lib/base.rb": "module Sinatra\n  class Request; end\n  class Base; end\nend\nServer.run",
