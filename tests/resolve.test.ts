@@ -48,16 +48,23 @@ test("JavaScript: tsconfig shortcuts work, comments and 'extends' included", asy
 
 test("JavaScript: a baseUrl folder with the same name as a package doesn't hide the package", async () => {
   const project = {
+    "package.json": `{ "name": "shop", "dependencies": { "react": "^19.0.0" } }`,
     "tsconfig.json": `{ "compilerOptions": { "baseUrl": "src" } }`,
     "src/react/hooks.ts": "", // the project's own helpers for React, with no index file
     "src/components/index.ts": "",
+    "src/widgets/Card/Card.tsx": "", // a folder of its own with no index file, and no package with its name
     "src/utils/money.ts": "",
-    "src/app.tsx": `import React from "react";\nimport { useCart } from "react/hooks";\nimport { Button } from "components";\nimport { money } from "utils/money";`,
+    "src/app.tsx": `import React from "react";\nimport { Button } from "components";\nimport "widgets/Card";\nimport { money } from "utils/money";`,
   };
-  // TypeScript looks in baseUrl for a file. A folder alone isn't one, so "react" is the package.
-  assert.deepEqual(await roadsFrom("src/app.tsx", project), ["src/components/index.ts", "src/react/hooks.ts", "src/utils/money.ts"]);
+  // The project depends on react, so a folder that's only called react doesn't hide it.
+  assert.deepEqual(await roadsFrom("src/app.tsx", project), ["src/components/index.ts", "src/utils/money.ts", "src/widgets/Card/ (folder)"]);
   const app = (await mapOf(project)).files.find((f) => f.path === "src/app.tsx")!;
   assert.deepEqual(app.external, ["react"]);
+  // A file is another thing: TypeScript takes it from baseUrl before the package.
+  assert.deepEqual(await roadsFrom("src/app.tsx", { ...project, "src/app.tsx": `import { useCart } from "react/hooks";` }), ["src/react/hooks.ts"]);
+  // "*" in paths works like baseUrl.
+  const starred = { ...project, "tsconfig.json": `{ "compilerOptions": { "paths": { "*": ["src/*"] } } }` };
+  assert.deepEqual((await mapOf(starred)).files.find((f) => f.path === "src/app.tsx")!.external, ["react"]);
 });
 
 test("JavaScript: packages in a monorepo import each other by name", async () => {

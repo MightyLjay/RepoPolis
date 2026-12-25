@@ -128,8 +128,10 @@ export class Resolver {
     if (site) return { kind: "external", name: site[1] };
     const registry = /^(?:npm|jsr):(.+)$/.exec(clean);
     if (registry) return { kind: "external", name: packageName(registry[1]).replace(/(?<=.)@.*$/, "") };
+    // With baseUrl "src", "react" could be a folder src/react. TypeScript only takes a file from there, so when
+    // there's only a folder and the project depends on the react package, it's the package.
     const shortcuts = this.tsAliases(clean, from);
-    const aliased = local(shortcuts.all, shortcuts.paths);
+    const aliased = local(shortcuts, this.config.jsDependencies.has(packageName(clean)) ? [] : shortcuts);
     const onlyTypes = aliased?.kind === "file" && TYPES_ONLY.test(aliased.to); // then the package itself may have the code
     if (aliased && !onlyTypes) return aliased;
     if (clean.startsWith("#")) return local(this.privateImports(clean, from));
@@ -151,27 +153,19 @@ export class Resolver {
     return aliased ?? { kind: "external", name };
   }
 
-  /**
-   * Places a tsconfig shortcut could point to, from the nearest tsconfig above the file. `paths` leaves out the
-   * ones that only come from baseUrl: TypeScript looks there for a file, and when there's only a folder with
-   * that name, "react" is still the package (a project can have its own src/react folder).
-   */
-  private tsAliases(spec: string, from: string): { all: string[]; paths: string[] } {
-    const all: string[] = [];
-    const paths: string[] = [];
+  /** Places a tsconfig shortcut could point to, from the nearest tsconfig above the file. */
+  private tsAliases(spec: string, from: string): string[] {
+    const found: string[] = [];
     for (const config of this.config.tsConfigs) {
       if (config.dir && !from.startsWith(`${config.dir}/`)) continue;
       // The most specific shortcut wins, so try the longest ones first.
       for (const pattern of Object.keys(config.paths).sort((a, b) => b.length - a.length)) {
         const rest = matchWildcard(pattern, spec);
-        if (rest === undefined) continue;
-        const targets = config.paths[pattern].map((target) => target.replace("*", rest));
-        all.push(...targets);
-        paths.push(...targets);
+        if (rest !== undefined) found.push(...config.paths[pattern].map((target) => target.replace("*", rest)));
       }
-      if (config.baseUrl !== undefined) all.push(joinPath(config.baseUrl, spec));
+      if (config.baseUrl !== undefined) found.push(joinPath(config.baseUrl, spec));
     }
-    return { all, paths };
+    return found;
   }
 
   private privateImports(spec: string, from: string): string[] {

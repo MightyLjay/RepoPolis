@@ -25,6 +25,8 @@ export interface TsConfig {
 
 export interface ProjectConfig {
   packages: Map<string, JsPackage>;
+  /** Outside packages that some package.json in the repo depends on, like "react". */
+  jsDependencies: Set<string>;
   tsConfigs: TsConfig[];
   /** Go module path → folder, e.g. "github.com/gin-gonic/gin" → "". */
   goModules: Map<string, string>;
@@ -39,15 +41,21 @@ export interface ProjectConfig {
 }
 
 export function readProjectConfig(files: SourceFile[]): ProjectConfig {
-  const config: ProjectConfig = { packages: new Map(), tsConfigs: [], goModules: new Map(), crates: new Map(), phpNamespaces: new Map(), dartPackages: new Map(), swiftModules: new Map() };
+  const config: ProjectConfig = {
+    packages: new Map(), jsDependencies: new Set(), tsConfigs: [], goModules: new Map(), crates: new Map(), phpNamespaces: new Map(), dartPackages: new Map(), swiftModules: new Map(),
+  };
   const byPath = new Map(files.map((f) => [f.path, f.content]));
 
   for (const { path, content } of files) {
     const dir = dirOf(path);
     const name = nameOf(path);
     if (name === "package.json") {
-      const pkg = readPackage(dir, parseJson(content));
+      const json = parseJson(content);
+      const pkg = readPackage(dir, json);
       if (pkg && !config.packages.has(pkg.name)) config.packages.set(pkg.name, pkg);
+      for (const key of ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"]) {
+        for (const dependency of Object.keys(asObject(json?.[key]))) config.jsDependencies.add(dependency);
+      }
     } else if (/^(ts|js)config(\.\w+)?\.json$/.test(name)) {
       const ts = readTsConfig(path, byPath);
       if (ts) config.tsConfigs.push(ts);
