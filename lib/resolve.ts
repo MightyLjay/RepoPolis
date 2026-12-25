@@ -409,16 +409,18 @@ export class Resolver {
     if (/^(https?:)?\//.test(spec)) return this.url(spec, from);
     if (spec.startsWith("~") || spec.startsWith("sass:")) return { kind: "external", name: spec.replace(/^~/, "").split("/")[0] };
     // Bare names like "variables" are usually local partials (_variables.scss), so look locally first.
-    // Sass also takes the older .sass files, and a folder's index file, with or without the underscore.
     const base = joinPath(dirOf(from), spec);
     if (base) {
       const dir = dirOf(base);
       const name = nameOf(base);
       const prefix = dir ? `${dir}/` : "";
-      const hit = this.firstFile([
-        base, `${base}.scss`, `${base}.sass`, `${base}.css`, `${base}.less`, `${prefix}_${name}.scss`, `${prefix}_${name}.sass`, `${prefix}_${name}`,
+      // Sass tries its own files and partials (also the older .sass ones) before a plain .css, then a folder's index file.
+      const sass = [
+        `${base}.scss`, `${base}.sass`, `${prefix}_${name}.scss`, `${prefix}_${name}.sass`, `${prefix}_${name}`, `${base}.css`,
         `${base}/_index.scss`, `${base}/index.scss`, `${base}/_index.sass`, `${base}/index.sass`,
-      ]);
+      ];
+      const less = [`${base}.less`, `${base}.css`];
+      const hit = this.firstFile(from.endsWith(".less") ? [base, ...less, ...sass] : [base, ...sass, ...less]);
       if (hit) return { kind: "file", to: hit };
     }
     return spec.startsWith(".") ? null : { kind: "external", name: spec.split("/")[0] };

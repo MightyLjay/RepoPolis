@@ -324,6 +324,16 @@ test("Sass: .sass files, .sass partials and index files are found the way Sass f
     "styles/grid/_index.sass": "",
   });
   assert.deepEqual(roads, ["styles/_buttons.sass", "styles/grid/_index.sass", "styles/theme/index.scss", "styles/vars.sass"]);
+
+  // Sass takes a plain .css file only when there's no Sass file or partial with that name. Less takes its own first.
+  const twins = {
+    "styles/main.scss": `@use "theme";\n@use "btn";`,
+    "styles/theme.css": "", "styles/_theme.sass": "",
+    "styles/btn.less": "", "styles/_btn.scss": "",
+    "styles/site.less": `@import "btn";`,
+  };
+  assert.deepEqual(await roadsFrom("styles/main.scss", twins), ["styles/_btn.scss", "styles/_theme.sass"]);
+  assert.deepEqual(await roadsFrom("styles/site.less", twins), ["styles/btn.less"]);
 });
 
 test("C#: thousands of namespaces don't make each using slower", () => {
