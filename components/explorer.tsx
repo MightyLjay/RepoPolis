@@ -5,8 +5,9 @@
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { floorSigns, folderEntries, levelsTo, openFile, openFolder, withOpen } from "../lib/city/floors.ts";
-import { planCity, type CityPlan } from "../lib/city/layout.ts";
+import { planCity } from "../lib/city/layout.ts";
 import type { Pick } from "../lib/city/picking.ts";
+import { findFile, findFolder, findOpen, openFromLink, type Place } from "../lib/city/places.ts";
 import { allRoads, highways, roadsBetween, roadsOfBuilding, tourRoute } from "../lib/city/roads.ts";
 import type { SearchHit } from "../lib/search.ts";
 import type { ProjectSource } from "../lib/source.ts";
@@ -34,39 +35,6 @@ import { useMedia } from "./use-media.ts";
 import { isUnread } from "../lib/files.ts";
 import { hasFirstTour } from "../lib/local-answer.ts";
 
-// The 3D code is big and needs a browser, so load it apart from the rest of the page.
-
-interface Place {
-  kind: "building" | "district";
-  index: number;
-  /** Clicked in the city, so the keyboard focus can stay there. */
-  byClick: boolean;
-  /** A subfolder of the district, when someone went further into a big folder. */
-  inside?: string;
-  /** The first line of the function someone searched for. */
-  line?: number;
-}
-
-function findFile(plan: CityPlan, path: string): Place | null {
-  const index = plan.byPath.get(path);
-  return index === undefined ? null : { kind: "building", index, byClick: false };
-}
-
-function findFolder(plan: CityPlan, path: string): Place | null {
-  const exact = plan.districts.find((d) => d.district.path === path);
-  // Not a district: then it's either inside one, or it holds several.
-  const index = exact?.index ?? plan.buildings.find((b) => b.file.path.startsWith(`${path}/`))?.district;
-  if (index === undefined) return null;
-  const deeper = !exact && !plan.districts[index].district.path.startsWith(`${path}/`);
-  return { kind: "district", index, byClick: false, inside: deeper ? path : undefined };
-}
-
-/** "file:src/app.py" or "folder:src" → that place, if it's on the map. */
-function findOpen(plan: CityPlan, open: Open): Place | null {
-  const path = open.slice(open.indexOf(":") + 1);
-  return open.startsWith("file:") ? findFile(plan, path) : open.startsWith("folder:") ? findFolder(plan, path) : null;
-}
-
 interface Props {
   map: RepoMap;
   source: ProjectSource;
@@ -84,7 +52,10 @@ export function Explorer({ map, source, shared = null }: Props) {
   const reducedMotion = useMedia("(prefers-reduced-motion: reduce)");
   const prefersDark = useMedia("(prefers-color-scheme: dark)");
 
-  const [place, setPlace] = useState<Place | null>(() => (source.kind === "github" ? findOpen(plan, openInAddress()) : null));
+  // The file or folder named in the link. When it isn't on the map, a note says so.
+  const [fromLink] = useState(() => (source.kind === "github" ? openFromLink(plan, openInAddress()) : null));
+  const [place, setPlace] = useState<Place | null>(fromLink?.place ?? null);
+  const [missing, setMissing] = useState(fromLink?.note ?? "");
   const [hover, setHover] = useState<{ pick: NonNullable<Pick>; x: number; y: number } | null>(null);
   const [layer, setLayer] = useState<RoadLayer>("main");
   const [nightChoice, setNightChoice] = useState<boolean | null>(null);
@@ -459,10 +430,10 @@ export function Explorer({ map, source, shared = null }: Props) {
         )}
         {touring && !place && <TourBar stops={answer.stops} current={stop} onStop={goToStop} onFinish={finishTour} onOpenFile={goToFile} />}
       </main>
-      {notice && (
+      {(notice || missing) && (
         <div className="notice" role="status">
-          <p>{notice}</p>
-          <button type="button" onClick={() => setNotice("")}>OK</button>
+          <p>{[missing, notice].filter(Boolean).join(" ")}</p>
+          <button type="button" onClick={() => { setNotice(""); setMissing(""); }}>OK</button>
         </div>
       )}
       {sharing && <ShareWindow map={map} onClose={() => setSharing(false)} />}

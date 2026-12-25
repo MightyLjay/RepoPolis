@@ -1,7 +1,9 @@
 // The parts of the city page that can be checked without a browser.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { planCity } from "../lib/city/layout.ts";
 import { legendKey } from "../lib/city/legend.ts";
+import { openFromLink } from "../lib/city/places.ts";
 import { hasFirstTour, highlightsTour } from "../lib/local-answer.ts";
 import { mapOf } from "./helpers.ts";
 
@@ -36,4 +38,20 @@ test("a project with only pictures isn't offered a first tour of nothing", async
   const data = await mapOf({ "prices.csv": "a,b", "logo.png": "" });
   assert.equal(highlightsTour(data).stops.length, 0);
   assert.equal(hasFirstTour(data), false);
+});
+
+test("a link to a file or folder that isn't on the map opens the city with a note saying so", async () => {
+  const plan = planCity(await mapOf({ "src/app.ts": `import "./util.ts";`, "src/util.ts": "", "docs/guide.md": "# Guide" }));
+  const app = plan.byPath.get("src/app.ts")!;
+  assert.deepEqual(openFromLink(plan, "file:src/app.ts"), { place: { kind: "building", index: app, byClick: false }, note: "" });
+  assert.equal(openFromLink(plan, "folder:src").place?.kind, "district");
+  assert.deepEqual(openFromLink(plan, ""), { place: null, note: "" });
+
+  assert.deepEqual(openFromLink(plan, "file:src/old.ts"), {
+    place: null,
+    note: "That file isn't in this city: src/old.ts. It may have been moved or deleted since the link was made, or be one of the files the map leaves out.",
+  });
+  assert.equal(openFromLink(plan, "folder:lib").note, "That folder isn't in this city: lib. It may have been moved or deleted since the link was made, or hold only files the map leaves out.");
+  // The note is plain text, whatever the link says. The page shows it as text, never as markup.
+  assert.match(openFromLink(plan, "file:<script>alert(1)</script>").note, /^That file isn't in this city: <script>alert\(1\)<\/script>\./);
 });

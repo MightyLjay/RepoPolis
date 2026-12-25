@@ -248,7 +248,7 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
 .copy-by-hand { flex: 1 1 100%; font-family: var(--mono); font-size: 13px; }
 .stage > .notice { top: 14px; }
 .notice { position: absolute; z-index: 6; top: 76px; left: 50%; translate: -50%; display: flex; align-items: center; gap: 14px; width: min(560px, calc(100vw - 24px)); padding: 12px 14px; background: var(--lamplight); border-radius: 12px; box-shadow: var(--shadow); }
-.notice p { flex: 1; }
+.notice p { flex: 1; overflow-wrap: anywhere; }
 
 /* --- Code --- */
 .code { width: min(1000px, calc(100vw - 32px)); height: min(820px, calc(100dvh - 32px)); padding: 0; border: 0; border-radius: 14px; color: var(--ink); background: var(--paper); box-shadow: var(--shadow); }
