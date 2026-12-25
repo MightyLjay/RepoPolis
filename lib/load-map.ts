@@ -1,7 +1,8 @@
 // Fetches a GitHub repo's map from our server, for the city page.
 import type { RepoMap } from "./types.ts";
 
-export const OLD_BROWSER = "Your browser is too old to open this city. Please update it, or open the link in a recent Chrome, Edge, Firefox or Safari.";
+// On an iPhone or iPad every browser uses Safari's engine, so naming another browser wouldn't help there.
+export const OLD_BROWSER = "Your browser is too old to open this city. Please update it: Safari needs version 16.4 or newer, which comes with iOS 16.4 on an iPhone or iPad. Or open the link on a computer.";
 
 export async function loadMap(url: string, signal: AbortSignal): Promise<RepoMap> {
   // The map comes zipped, and only newer browsers can unpack it: Safari from 16.4, Firefox from 113.

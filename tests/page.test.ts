@@ -90,7 +90,8 @@ test("a browser too old to unpack a city is asked to update, before anything is 
     delete (globalThis as { DecompressionStream?: unknown }).DecompressionStream;
     await assert.rejects(loadMap("https://github.com/a/b", new AbortController().signal), { message: OLD_BROWSER });
     assert.deepEqual(asked, []);
-    assert.match(OLD_BROWSER, /update/);
+    // On an iPhone or iPad every browser is Safari underneath, so another browser there wouldn't help.
+    assert.equal(OLD_BROWSER, "Your browser is too old to open this city. Please update it: Safari needs version 16.4 or newer, which comes with iOS 16.4 on an iPhone or iPad. Or open the link on a computer.");
 
     Object.defineProperty(globalThis, "DecompressionStream", kept.unpack);
     assert.deepEqual(await loadMap("https://github.com/a/b", new AbortController().signal), { files: [] });
