@@ -5,6 +5,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { floorSigns, folderEntries, levelsTo, openFile, openFolder, withOpen } from "../lib/city/floors.ts";
+import { answerShot } from "../lib/city/framing.ts";
 import { planCity } from "../lib/city/layout.ts";
 import type { Pick } from "../lib/city/picking.ts";
 import { findFile, findFolder, findOpen, openFromLink, type Place } from "../lib/city/places.ts";
@@ -221,7 +222,9 @@ export function Explorer({ map, source, shared = null }: Props) {
     setStop(null);
     if (!answer) return;
     setPlace(null);
-    fly((c) => c.showBuildings(answer.stops.map((s) => plan.byPath.get(s.path)).filter((i) => i !== undefined)));
+    // An answer with no stops shows the whole city. Otherwise the camera would stay at the last answer's stop.
+    const shot = answerShot(plan, answer.stops.map((s) => s.path));
+    fly((c) => (shot.kind === "overview" ? c.overview() : c.showBuildings(shot.indexes)));
   }, [answer, plan, fly, setStop]);
 
   // A question can be asked with a file open. Close it, so the panel can say that the answer is coming.

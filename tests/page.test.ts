@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
+import { answerShot } from "../lib/city/framing.ts";
 import { planCity } from "../lib/city/layout.ts";
 import { legendKey } from "../lib/city/legend.ts";
 import { openFromLink } from "../lib/city/places.ts";
@@ -98,4 +99,13 @@ test("a browser too old to unpack a city is asked to update, before anything is 
     globalThis.fetch = kept.fetch;
     Object.defineProperty(globalThis, "DecompressionStream", kept.unpack);
   }
+});
+
+test("a new answer with no stops shows the whole city, not the old answer's last stop", async () => {
+  const plan = planCity(await mapOf({ "src/app.ts": `import "./util.ts";`, "src/util.ts": "", "docs/guide.md": "# Guide" }));
+  const at = (path: string) => plan.byPath.get(path)!;
+  assert.deepEqual(answerShot(plan, ["src/app.ts", "src/util.ts"]), { kind: "buildings", indexes: [at("src/app.ts"), at("src/util.ts")] });
+  // "No file or function name matches your question" has no stops. The camera used to stay where the last tour left it.
+  assert.deepEqual(answerShot(plan, []), { kind: "overview" });
+  assert.deepEqual(answerShot(plan, ["src/gone.ts"]), { kind: "overview" });
 });

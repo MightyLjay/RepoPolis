@@ -98,3 +98,11 @@ export function buildingShot(plan: CityPlan, index: number, now: number, screen:
   const { target, distance, turn, tilt } = best;
   return { target, distance, turn, tilt };
 }
+
+/** What the camera shows when an answer opens: all its stops, or the whole city when none of them is on the map. */
+export type AnswerShot = { kind: "buildings"; indexes: number[] } | { kind: "overview" };
+
+export function answerShot(plan: CityPlan, paths: string[]): AnswerShot {
+  const indexes = paths.map((path) => plan.byPath.get(path)).filter((i) => i !== undefined);
+  return indexes.length ? { kind: "buildings", indexes } : { kind: "overview" };
+}
