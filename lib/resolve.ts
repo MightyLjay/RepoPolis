@@ -437,7 +437,9 @@ export class Resolver {
         `${base}/_index.scss`, `${base}/index.scss`, `${base}/_index.sass`, `${base}/index.sass`,
       ];
       const less = [`${base}.less`, `${base}.css`];
-      const hit = this.firstFile(from.endsWith(".less") ? [base, ...less, ...sass] : [base, ...sass, ...less]);
+      // Less looks for its own files first. Plain CSS can't load Sass at all, so it takes the .css file.
+      const order = from.endsWith(".less") ? [...less, ...sass] : from.endsWith(".css") ? [`${base}.css`, ...sass, ...less] : [...sass, ...less];
+      const hit = this.firstFile([base, ...order]);
       if (hit) return { kind: "file", to: hit };
     }
     return spec.startsWith(".") ? null : { kind: "external", name: spec.split("/")[0] };

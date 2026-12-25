@@ -362,6 +362,8 @@ test("Sass: .sass files, .sass partials and index files are found the way Sass f
   };
   assert.deepEqual(await roadsFrom("styles/main.scss", twins), ["styles/_btn.scss", "styles/_theme.sass"]);
   assert.deepEqual(await roadsFrom("styles/site.less", twins), ["styles/btn.less"]);
+  // A plain .css file can't load Sass, so it takes the .css file.
+  assert.deepEqual(await roadsFrom("styles/plain.css", { ...twins, "styles/plain.css": `@import "theme";` }), ["styles/theme.css"]);
 });
 
 test("C#: thousands of namespaces don't make each using slower", () => {
