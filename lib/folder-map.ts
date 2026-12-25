@@ -37,3 +37,17 @@ export async function mapPickedFolder(folder: PickedFolder, parser: CodeParser):
     return { error: "Something went wrong while reading that folder. Please try again." };
   }
 }
+
+/**
+ * Maps the folder and posts the result to the page. Posting copies the map, which can fail when it's huge, and the
+ * page would wait for ever: then it hears why instead.
+ */
+export async function answerFolder(folder: PickedFolder, parser: CodeParser, post: (message: { map: RepoMap } | { error: string }) => void): Promise<void> {
+  const result = await mapPickedFolder(folder, parser);
+  try {
+    post(result);
+  } catch (err) {
+    console.error(err);
+    post({ error: "That folder's map was too big to hand over to the page. Try a smaller folder, such as the one with the code." });
+  }
+}

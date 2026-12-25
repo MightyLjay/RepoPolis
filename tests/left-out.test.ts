@@ -8,7 +8,7 @@ import { buildRepoMap } from "../lib/analyze.ts";
 import { BINARY_EXTENSIONS, isOnlyABuild, LIMITS, skipsFile } from "../lib/files.ts";
 import { chooseFiles, walk, type Folder } from "../lib/folders.ts";
 import { readFileList, readHandle, type PickedFolder } from "../lib/folder.ts";
-import { mapPickedFolder } from "../lib/folder-map.ts";
+import { answerFolder, mapPickedFolder } from "../lib/folder-map.ts";
 import { readLocalFolder } from "../lib/local.ts";
 import type { CodeParser } from "../lib/parser.ts";
 import { nodeParser } from "../lib/parser-node.ts";
@@ -91,6 +91,22 @@ test("the terminal version carries on past a file it can't read", async (t) => {
   assert.deepEqual(folder.files.map((f) => f.path), ["a.js", "b.js"]);
   assert.deepEqual([folder.unread, folder.skipped], [["locked.js"], 1]);
   await assert.rejects(readLocalFolder(dir, busy), /^Error: None of the files in .+ could be read/);
+});
+
+test("the page still hears back when the finished map can't be handed over", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const folder: PickedFolder = { name: "site", files: [{ path: "a.js", file: new File(["export const a = 1;"], "a.js") }], skipped: 0, tooMany: 0, leftOut: [] };
+  const sent: unknown[] = [];
+  // What Chrome throws when copying a big map to the page runs out of memory.
+  const post = (message: unknown) => {
+    if (!sent.length && "map" in (message as object)) {
+      sent.push("refused");
+      throw new DOMException("Data cannot be cloned, out of memory.", "DataCloneError");
+    }
+    sent.push(message);
+  };
+  await answerFolder(folder, nodeParser, post);
+  assert.deepEqual(sent, ["refused", { error: "That folder's map was too big to hand over to the page. Try a smaller folder, such as the one with the code." }]);
 });
 
 /** What gets read out of a list of files, as "file, file". */
