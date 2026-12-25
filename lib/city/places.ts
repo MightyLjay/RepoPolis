@@ -41,5 +41,16 @@ export function openFromLink(plan: CityPlan, open: string): { place: Place | nul
   const [, kind, path] = /^(file|folder):(.+)$/s.exec(open) ?? [];
   if (place || !kind) return { place, note: "" };
   const why = kind === "file" ? "be one of the files the map leaves out" : "hold only files the map leaves out";
-  return { place: null, note: `That ${kind} isn't in this city: ${path}. It may have been moved or deleted since the link was made, or ${why}.` };
+  return { place: null, note: `That ${kind} isn't in this city: ${path}. It may have been moved or deleted, or ${why}.` };
+}
+
+/**
+ * A link pasted from GitHub names a file or a folder after the branch, but by the time it reaches the city only the
+ * path is left. A folder has files on the map inside it. Anything else is taken for a file when its name has an
+ * ending, like "package-lock.json", which people link to far more often than to a folder that isn't on the map.
+ */
+export function kindOfPasted(paths: string[], path: string): "file" | "folder" {
+  if (paths.includes(path)) return "file";
+  if (paths.some((p) => p.startsWith(`${path}/`))) return "folder";
+  return /\.[^./]+$/.test(path) ? "file" : "folder";
 }

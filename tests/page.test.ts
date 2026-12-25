@@ -5,7 +5,7 @@ import { gzipSync } from "node:zlib";
 import { answerShot } from "../lib/city/framing.ts";
 import { planCity } from "../lib/city/layout.ts";
 import { legendKey } from "../lib/city/legend.ts";
-import { openFromLink } from "../lib/city/places.ts";
+import { kindOfPasted, openFromLink } from "../lib/city/places.ts";
 import { webglCheck } from "../lib/city/webgl.ts";
 import { loadMap, OLD_BROWSER } from "../lib/load-map.ts";
 import { hasFirstTour, highlightsTour } from "../lib/local-answer.ts";
@@ -53,9 +53,9 @@ test("a link to a file or folder that isn't on the map opens the city with a not
 
   assert.deepEqual(openFromLink(plan, "file:src/old.ts"), {
     place: null,
-    note: "That file isn't in this city: src/old.ts. It may have been moved or deleted since the link was made, or be one of the files the map leaves out.",
+    note: "That file isn't in this city: src/old.ts. It may have been moved or deleted, or be one of the files the map leaves out.",
   });
-  assert.equal(openFromLink(plan, "folder:lib").note, "That folder isn't in this city: lib. It may have been moved or deleted since the link was made, or hold only files the map leaves out.");
+  assert.equal(openFromLink(plan, "folder:lib").note, "That folder isn't in this city: lib. It may have been moved or deleted, or hold only files the map leaves out.");
   // The note is plain text, whatever the link says. The page shows it as text, never as markup.
   assert.match(openFromLink(plan, "file:<script>alert(1)</script>").note, /^That file isn't in this city: <script>alert\(1\)<\/script>\./);
 });
@@ -108,4 +108,15 @@ test("a new answer with no stops shows the whole city, not the old answer's last
   // "No file or function name matches your question" has no stops. The camera used to stay where the last tour left it.
   assert.deepEqual(answerShot(plan, []), { kind: "overview" });
   assert.deepEqual(answerShot(plan, ["src/gone.ts"]), { kind: "overview" });
+});
+
+test("a pasted GitHub link to a file that isn't on the map is still called a file", async () => {
+  // github.com/o/r/blob/main/package-lock.json becomes ?ref=main/package-lock.json: whether it was a file or a folder is lost.
+  const map = await mapOf({ "src/app.ts": "", "docs/guide.md": "# Guide", "package-lock.json": "{}" });
+  assert.equal(map.files.some((f) => f.path === "package-lock.json"), false);
+  const paths = map.files.map((f) => f.path);
+  assert.deepEqual(
+    ["src/app.ts", "src", "docs", "package-lock.json", "dist/app.min.js", "src/old.ts", "vendor"].map((path) => kindOfPasted(paths, path)),
+    ["file", "folder", "folder", "file", "file", "file", "folder"],
+  );
 });

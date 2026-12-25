@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { kindOfPasted } from "../lib/city/places.ts";
 import { loadMap, OLD_BROWSER } from "../lib/load-map.ts";
 import { openSharedTour, type SharedTour } from "../lib/share.ts";
 import { gitHubSource } from "../lib/source.ts";
@@ -18,7 +19,7 @@ function openPastedPlace({ repo, files }: RepoMap, branch: string): void {
   if (!ref || url.searchParams.has("file") || url.searchParams.has("folder")) return;
   const path = branch.slice(ref.length + 1);
   url.searchParams.set("ref", ref);
-  url.searchParams.set(files.some((f) => f.path === path) ? "file" : "folder", path);
+  url.searchParams.set(kindOfPasted(files.map((f) => f.path), path), path);
   window.history.replaceState(window.history.state, "", url.pathname + url.search.replaceAll("%2F", "/") + url.hash);
 }
 
