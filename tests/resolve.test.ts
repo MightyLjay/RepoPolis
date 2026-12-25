@@ -46,6 +46,20 @@ test("JavaScript: tsconfig shortcuts work, comments and 'extends' included", asy
   assert.deepEqual(roads, ["packages/shared/src/money.ts"]);
 });
 
+test("JavaScript: a baseUrl folder with the same name as a package doesn't hide the package", async () => {
+  const project = {
+    "tsconfig.json": `{ "compilerOptions": { "baseUrl": "src" } }`,
+    "src/react/hooks.ts": "", // the project's own helpers for React, with no index file
+    "src/components/index.ts": "",
+    "src/utils/money.ts": "",
+    "src/app.tsx": `import React from "react";\nimport { useCart } from "react/hooks";\nimport { Button } from "components";\nimport { money } from "utils/money";`,
+  };
+  // TypeScript looks in baseUrl for a file. A folder alone isn't one, so "react" is the package.
+  assert.deepEqual(await roadsFrom("src/app.tsx", project), ["src/components/index.ts", "src/react/hooks.ts", "src/utils/money.ts"]);
+  const app = (await mapOf(project)).files.find((f) => f.path === "src/app.tsx")!;
+  assert.deepEqual(app.external, ["react"]);
+});
+
 test("JavaScript: packages in a monorepo import each other by name", async () => {
   const project = {
     "packages/ui/package.json": `{ "name": "@org/ui", "main": "dist/index.js" }`,

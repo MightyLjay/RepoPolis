@@ -104,7 +104,8 @@ export class Resolver {
 
   private js(spec: string, from: string): Resolution {
     const clean = spec.split(/[?#]/)[0] || spec; // "#name" is a private import, not an address
-    const local = (bases: string[]): Resolution => {
+    /** `folders` are the bases that may also lead to a folder with no file to start from. */
+    const local = (bases: string[], folders = bases): Resolution => {
       // A road should lead to the code. The file with only its types is for when there's nothing else.
       for (const typesToo of [false, true]) {
         for (const base of bases) {
@@ -112,7 +113,7 @@ export class Resolver {
           if (hit) return { kind: "file", to: hit };
         }
       }
-      const dir = bases.find((base) => base && this.dirs.has(base));
+      const dir = folders.find((base) => base && this.dirs.has(base));
       return dir ? { kind: "folder", to: dir } : null;
     };
 
@@ -127,7 +128,8 @@ export class Resolver {
     if (site) return { kind: "external", name: site[1] };
     const registry = /^(?:npm|jsr):(.+)$/.exec(clean);
     if (registry) return { kind: "external", name: packageName(registry[1]).replace(/(?<=.)@.*$/, "") };
-    const aliased = local(this.tsAliases(clean, from));
+    const shortcuts = this.tsAliases(clean, from);
+    const aliased = local(shortcuts.all, shortcuts.paths);
     const onlyTypes = aliased?.kind === "file" && TYPES_ONLY.test(aliased.to); // then the package itself may have the code
     if (aliased && !onlyTypes) return aliased;
     if (clean.startsWith("#")) return local(this.privateImports(clean, from));
@@ -149,19 +151,27 @@ export class Resolver {
     return aliased ?? { kind: "external", name };
   }
 
-  /** Places a tsconfig shortcut could point to, from the nearest tsconfig above the file. */
-  private tsAliases(spec: string, from: string): string[] {
-    const found: string[] = [];
+  /**
+   * Places a tsconfig shortcut could point to, from the nearest tsconfig above the file. `paths` leaves out the
+   * ones that only come from baseUrl: TypeScript looks there for a file, and when there's only a folder with
+   * that name, "react" is still the package (a project can have its own src/react folder).
+   */
+  private tsAliases(spec: string, from: string): { all: string[]; paths: string[] } {
+    const all: string[] = [];
+    const paths: string[] = [];
     for (const config of this.config.tsConfigs) {
       if (config.dir && !from.startsWith(`${config.dir}/`)) continue;
       // The most specific shortcut wins, so try the longest ones first.
       for (const pattern of Object.keys(config.paths).sort((a, b) => b.length - a.length)) {
         const rest = matchWildcard(pattern, spec);
-        if (rest !== undefined) found.push(...config.paths[pattern].map((target) => target.replace("*", rest)));
+        if (rest === undefined) continue;
+        const targets = config.paths[pattern].map((target) => target.replace("*", rest));
+        all.push(...targets);
+        paths.push(...targets);
       }
-      if (config.baseUrl !== undefined) found.push(joinPath(config.baseUrl, spec));
+      if (config.baseUrl !== undefined) all.push(joinPath(config.baseUrl, spec));
     }
-    return found;
+    return { all, paths };
   }
 
   private privateImports(spec: string, from: string): string[] {
