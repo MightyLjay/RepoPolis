@@ -1,0 +1,39 @@
+// Maps a folder someone picked. It runs in a background thread (folder-worker.ts), so the page doesn't freeze
+// on big projects.
+import { buildRepoMap } from "./analyze.ts";
+import { mediaKind, toSourceFiles, type RawFile } from "./files.ts";
+import type { PickedFolder } from "./folder.ts";
+import type { CodeParser } from "./parser.ts";
+import { isProblem, Problem } from "./problem.ts";
+import type { RepoMap } from "./types.ts";
+
+/** A reason we can explain is shown as it is. Anything else is a surprise: a general message, details in the console. */
+export async function mapPickedFolder(folder: PickedFolder, parser: CodeParser): Promise<{ map: RepoMap } | { error: string }> {
+  try {
+    const entries: RawFile[] = [];
+    let unreadable = 0;
+    for (const { path, file } of folder.files) {
+      // One locked or just deleted file shouldn't stop the whole folder.
+      const data = mediaKind(path) ? new ArrayBuffer(0) : await file.arrayBuffer().catch(() => null);
+      if (data) entries.push({ path, size: file.size, data: new Uint8Array(data) });
+      else unreadable++;
+    }
+    if (!entries.length && unreadable) throw new Problem("None of the files in that folder could be read. Check that they still exist and that you may open them.", 422);
+    const { files, binary } = toSourceFiles(entries);
+    const map = await buildRepoMap(
+      {
+        repo: { source: "local", name: folder.name, ref: "local" },
+        files,
+        skipped: folder.skipped + binary + unreadable,
+        tooMany: folder.tooMany,
+        leftOut: folder.leftOut,
+      },
+      parser,
+    );
+    return { map };
+  } catch (err) {
+    if (isProblem(err)) return { error: err.message };
+    console.error(err);
+    return { error: "Something went wrong while reading that folder. Please try again." };
+  }
+}

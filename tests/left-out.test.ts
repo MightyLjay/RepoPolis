@@ -4,7 +4,9 @@ import { test } from "node:test";
 import { buildRepoMap } from "../lib/analyze.ts";
 import { BINARY_EXTENSIONS, isOnlyABuild, LIMITS, skipsFile } from "../lib/files.ts";
 import { chooseFiles, walk, type Folder } from "../lib/folders.ts";
-import { readFileList, readHandle } from "../lib/folder.ts";
+import { readFileList, readHandle, type PickedFolder } from "../lib/folder.ts";
+import { mapPickedFolder } from "../lib/folder-map.ts";
+import type { CodeParser } from "../lib/parser.ts";
 import { nodeParser } from "../lib/parser-node.ts";
 import { planCity } from "../lib/city/layout.ts";
 import { highlightsTour } from "../lib/local-answer.ts";
@@ -52,6 +54,25 @@ test("a folder that holds only a finished website is read like any other", async
   const both = await mapPicked({ "src/app.js": "function start() {}", "dist/index.html": "<p>", "dist/app.js": "x()" });
   assert.deepEqual(both.files.map((f) => f.path), ["src/app.js"]);
   assert.equal(isOnlyABuild([{ path: "README.md" }], []), false);
+});
+
+test("the folder reader says what went wrong, not only that something did", async (t) => {
+  const folder = (files: PickedFolder["files"]): PickedFolder => ({ name: "site", files, skipped: 0, tooMany: 0, leftOut: [] });
+  const good = (path: string, text: string) => ({ path, file: new File([text], path) });
+  const locked = (path: string) => ({ path, file: Object.assign(new File(["x"], path), { arrayBuffer: () => Promise.reject(new Error("locked")) }) });
+
+  assert.deepEqual(await mapPickedFolder(folder([locked("a.js"), locked("b.js")]), nodeParser), {
+    error: "None of the files in that folder could be read. Check that they still exist and that you may open them.",
+  });
+  // One locked file doesn't stop the rest.
+  const some = await mapPickedFolder(folder([locked("a.js"), good("b.js", "export const b = 1;")]), nodeParser);
+  assert.ok("map" in some);
+  assert.deepEqual([some.map.files.map((f) => f.path), some.map.stats.skippedFiles], [["b.js"], 1]);
+  // A surprise still gets the general message. Its details go to the browser's console.
+  const logged = t.mock.method(console, "error", () => {});
+  const broken: CodeParser = { read: () => Promise.reject(new TypeError("x is undefined")), note: () => undefined };
+  assert.deepEqual(await mapPickedFolder(folder([good("c.js", "1")]), broken), { error: "Something went wrong while reading that folder. Please try again." });
+  assert.equal(logged.mock.callCount(), 1);
 });
 
 /** What gets read out of a list of files, as "file, file". */
