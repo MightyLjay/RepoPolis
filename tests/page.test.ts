@@ -8,7 +8,7 @@ import { legendKey } from "../lib/city/legend.ts";
 import { kindOfPasted, openFromLink } from "../lib/city/places.ts";
 import { webglCheck } from "../lib/city/webgl.ts";
 import { loadMap, OLD_BROWSER } from "../lib/load-map.ts";
-import { hasFirstTour, highlightsTour } from "../lib/local-answer.ts";
+import { answerBySearch, hasFirstTour, highlightsTour } from "../lib/local-answer.ts";
 import { mapOf } from "./helpers.ts";
 
 test("the map key's road counts are worked out once per map, not again on every hover", async () => {
@@ -119,4 +119,23 @@ test("a pasted GitHub link to a file that isn't on the map is still called a fil
     ["src/app.ts", "src", "docs", "package-lock.json", "dist/app.min.js", "src/old.ts", "vendor"].map((path) => kindOfPasted(paths, path)),
     ["file", "folder", "folder", "file", "file", "file", "folder"],
   );
+});
+
+test("a project with nothing to tour never says \"0 stops\", whichever way the tour is asked for", async () => {
+  const pictures = await mapOf({ "logo.png": "", "photos/beach.jpg": "" });
+  const none = "This project has no code, tests or readme to stop at, so there's no tour.";
+  assert.equal(highlightsTour(pictures).text, none);
+  // A general question typed into the search box leads to the same tour.
+  for (const question of ["How does this work?", "What is this project?"]) {
+    assert.deepEqual([answerBySearch(pictures, question).text, answerBySearch(pictures, question).stops.length], [none, 0]);
+  }
+});
+
+test("with AI, a project of documents or settings still gets a first tour, and pictures or secrets alone still don't", async () => {
+  const docs = await mapOf({ "docs/guide.md": "# Guide", "config.yml": "port: 80", "logo.png": "" });
+  assert.equal(hasFirstTour(docs), false);
+  assert.equal(hasFirstTour(docs, true), true);
+  assert.equal(hasFirstTour(await mapOf({ "logo.png": "", "photos/beach.jpg": "" }), true), false);
+  // The AI is never sent a .env file, so it can't tour one.
+  assert.equal(hasFirstTour(await mapOf({ ".env": "KEY=1", "logo.png": "" }), true), false);
 });

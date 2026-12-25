@@ -1,6 +1,7 @@
 // Answers without AI: which files a question is about, with facts from the map as captions.
 import { isUnread } from "./files.ts";
 import { isGeneral, isSupporting, relevantFiles } from "./relevant.ts";
+import { isSecretFile } from "./secrets.ts";
 import { diagramOf, type Answer, type Stop } from "./tour.ts";
 import type { RepoFile, RepoMap } from "./types.ts";
 import { count, nameOfFile, namesOfFiles } from "./words.ts";
@@ -95,7 +96,9 @@ export function highlightsTour(map: RepoMap): Answer {
 
   return {
     question: "A first tour of this project",
-    text: `${stops.length === 1 ? "The one stop that tells" : `${count(stops.length, "stop")} that tell`} you the most, chosen from the map: where it starts, what everything leans on, and how it's tested.`,
+    text: !stops.length
+      ? "This project has no code, tests or readme to stop at, so there's no tour."
+      : `${stops.length === 1 ? "The one stop that tells" : `${count(stops.length, "stop")} that tell`} you the most, chosen from the map: where it starts, what everything leans on, and how it's tested.`,
     stops,
     diagram: diagramOf(stops, map.edges),
     by: "search",
@@ -105,8 +108,10 @@ export function highlightsTour(map: RepoMap): Answer {
 /**
  * False for a project with no code, tests or readme, such as a folder of pictures: its first tour would have no stops.
  * Any code file gives the tour a front door, so one file of any of these kinds is enough.
+ * With AI, the AI makes the tour from any file it may read, such as documents and settings.
  */
-export const hasFirstTour = (map: RepoMap) => map.files.some((f) => isReadme(f) || isCode(f) || isTest(f));
+export const hasFirstTour = (map: RepoMap, withAi = false) =>
+  map.files.some((f) => isReadme(f) || isCode(f) || isTest(f) || (withAi && !isUnread(f) && !isSecretFile(f.path)));
 
 const QUESTIONS = [
   "How does logging in work?", "How are payments handled?", "How are errors handled?", "How is data saved?", "What happens when a request comes in?",

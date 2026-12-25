@@ -65,7 +65,7 @@ export function Explorer({ map, source, shared = null }: Props) {
   const [code, setCode] = useState<{ path: string; from?: number; to?: number } | null>(null);
   const guide = useGuide(map, source);
   // A folder of pictures has nothing to tour.
-  const canTour = useMemo(() => hasFirstTour(map), [map]);
+  const canTour = useMemo(() => hasFirstTour(map, guide.ai), [map, guide.ai]);
   const answer = guide.answer;
   /** Which stop of the tour we're at. null means looking at all of them. It belongs to one answer only. */
   const [stopAt, setStopAt] = useState<TourStop | null>(null);
