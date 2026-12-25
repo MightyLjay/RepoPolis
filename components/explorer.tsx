@@ -8,6 +8,7 @@ import { floorSigns, folderEntries, levelsTo, openFile, openFolder, withOpen } f
 import { planCity } from "../lib/city/layout.ts";
 import type { Pick } from "../lib/city/picking.ts";
 import { findFile, findFolder, findOpen, openFromLink, type Place } from "../lib/city/places.ts";
+import { canShow3D } from "../lib/city/webgl.ts";
 import { allRoads, highways, roadsBetween, roadsOfBuilding, tourRoute } from "../lib/city/roads.ts";
 import type { SearchHit } from "../lib/search.ts";
 import type { ProjectSource } from "../lib/source.ts";
@@ -473,9 +474,6 @@ export function Mark() {
 /** null while checking, so the page doesn't flash the list first. */
 function useHas3D(): boolean | null {
   const [has, setHas] = useState<boolean | null>(null);
-  useEffect(() => {
-    const canvas = document.createElement("canvas");
-    setHas(!!canvas.getContext("webgl2"));
-  }, []);
+  useEffect(() => setHas(canShow3D()), []);
   return has;
 }

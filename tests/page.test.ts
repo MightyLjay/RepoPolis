@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { planCity } from "../lib/city/layout.ts";
 import { legendKey } from "../lib/city/legend.ts";
 import { openFromLink } from "../lib/city/places.ts";
+import { webglCheck } from "../lib/city/webgl.ts";
 import { hasFirstTour, highlightsTour } from "../lib/local-answer.ts";
 import { mapOf } from "./helpers.ts";
 
@@ -54,4 +55,21 @@ test("a link to a file or folder that isn't on the map opens the city with a not
   assert.equal(openFromLink(plan, "folder:lib").note, "That folder isn't in this city: lib. It may have been moved or deleted since the link was made, or hold only files the map leaves out.");
   // The note is plain text, whatever the link says. The page shows it as text, never as markup.
   assert.match(openFromLink(plan, "file:<script>alert(1)</script>").note, /^That file isn't in this city: <script>alert\(1\)<\/script>\./);
+});
+
+test("the check for 3D support gives its drawing context back, and is made only once", () => {
+  let made = 0;
+  let given = 0;
+  const check = webglCheck(() => {
+    made++;
+    return { getContext: () => ({ getExtension: () => ({ loseContext: () => void given++ }) }) };
+  });
+  assert.equal(check(), true);
+  assert.equal(check(), true);
+  assert.deepEqual({ made, given }, { made: 1, given: 1 });
+
+  assert.equal(webglCheck(() => ({ getContext: () => null }))(), false);
+  // A browser that can't give it back early, and one that throws instead of saying no.
+  assert.equal(webglCheck(() => ({ getContext: () => ({ getExtension: () => null }) }))(), true);
+  assert.equal(webglCheck(() => ({ getContext: () => { throw new Error("blocked"); } }))(), false);
 });

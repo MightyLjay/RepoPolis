@@ -9,6 +9,7 @@ import { Mark } from "../components/explorer.tsx";
 import { useMedia } from "../components/use-media.ts";
 import { planCity } from "../lib/city/layout.ts";
 import { highways } from "../lib/city/roads.ts";
+import { canShow3D } from "../lib/city/webgl.ts";
 import { lazyScene } from "../components/city/load-scene.ts";
 import { SceneGuard } from "../components/city/scene-guard.tsx";
 import type { Pick } from "../lib/city/picking.ts";
@@ -165,7 +166,7 @@ function DemoCity() {
   const night = useMedia("(prefers-color-scheme: dark)");
   const camera = useRef<CameraHandle>(null);
   useEffect(() => {
-    if (!document.createElement("canvas").getContext("webgl2")) return;
+    if (!canShow3D()) return;
     fetch("/demo-map.json").then((res) => res.json()).then(setMap, () => {});
   }, []);
   const plan = useMemo(() => map && planCity(map), [map]);
