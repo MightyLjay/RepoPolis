@@ -65,6 +65,25 @@ test("JavaScript: a baseUrl folder with the same name as a package doesn't hide 
   // "*" in paths works like baseUrl.
   const starred = { ...project, "tsconfig.json": `{ "compilerOptions": { "paths": { "*": ["src/*"] } } }` };
   assert.deepEqual((await mapOf(starred)).files.find((f) => f.path === "src/app.tsx")!.external, ["react"]);
+
+  // Node's own modules are never listed in package.json, and a folder called util or events doesn't hide them either.
+  const server = {
+    "package.json": `{ "dependencies": { "express": "^5.0.0" } }`,
+    "tsconfig.json": `{ "compilerOptions": { "baseUrl": "src" } }`,
+    "src/util/format.ts": "", "src/events/onCreate.ts": "",
+    "src/app.ts": `import { inspect } from "util";\nimport { EventEmitter } from "events";\nimport express from "express";`,
+  };
+  assert.deepEqual(await roadsFrom("src/app.ts", server), []);
+  assert.deepEqual((await mapOf(server)).files.find((f) => f.path === "src/app.ts")!.external, ["events", "express", "util"]);
+
+  // A shortcut written out in paths says where that name lives, even when a package.json lists it too.
+  const shortcut = {
+    "package.json": `{ "dependencies": { "shared": "file:../shared" } }`,
+    "tsconfig.json": `{ "compilerOptions": { "paths": { "shared/*": ["libs/shared/*"] } } }`,
+    "libs/shared/models/User.ts": "",
+    "src/app.ts": `import { User } from "shared/models";`,
+  };
+  assert.deepEqual(await roadsFrom("src/app.ts", shortcut), ["libs/shared/models/ (folder)"]);
 });
 
 test("JavaScript: packages in a monorepo import each other by name", async () => {

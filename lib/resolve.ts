@@ -22,6 +22,14 @@ const JS_EXTS = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", "
 
 const TYPES_ONLY = /\.d\.[cm]?ts$/;
 
+/** Node's own modules, which code can import without "node:" in front and no package.json ever lists. */
+const NODE_BUILTINS = new Set([
+  "assert", "async_hooks", "buffer", "child_process", "cluster", "console", "constants", "crypto", "dgram", "diagnostics_channel",
+  "dns", "domain", "events", "fs", "http", "http2", "https", "inspector", "module", "net", "os", "path", "perf_hooks", "process",
+  "punycode", "querystring", "readline", "repl", "stream", "string_decoder", "sys", "timers", "tls", "trace_events", "tty", "url",
+  "util", "v8", "vm", "wasi", "worker_threads", "zlib",
+]);
+
 export class Resolver {
   private files: Set<string>;
   private dirs = new Set<string>();
@@ -129,9 +137,11 @@ export class Resolver {
     const registry = /^(?:npm|jsr):(.+)$/.exec(clean);
     if (registry) return { kind: "external", name: packageName(registry[1]).replace(/(?<=.)@.*$/, "") };
     // With baseUrl "src", "react" could be a folder src/react. TypeScript only takes a file from there, so when
-    // there's only a folder and the project depends on the react package, it's the package.
+    // there's only a folder and react is a package the project depends on, or one of Node's own, it's the package.
+    // A shortcut written out in paths ("shared/*") says where that name lives, so its folder still counts.
     const shortcuts = this.tsAliases(clean, from);
-    const aliased = local(shortcuts, this.config.jsDependencies.has(packageName(clean)) ? [] : shortcuts);
+    const known = this.config.jsDependencies.has(packageName(clean)) || NODE_BUILTINS.has(packageName(clean));
+    const aliased = local(shortcuts.all, known ? shortcuts.written : shortcuts.all);
     const onlyTypes = aliased?.kind === "file" && TYPES_ONLY.test(aliased.to); // then the package itself may have the code
     if (aliased && !onlyTypes) return aliased;
     if (clean.startsWith("#")) return local(this.privateImports(clean, from));
@@ -153,19 +163,26 @@ export class Resolver {
     return aliased ?? { kind: "external", name };
   }
 
-  /** Places a tsconfig shortcut could point to, from the nearest tsconfig above the file. */
-  private tsAliases(spec: string, from: string): string[] {
-    const found: string[] = [];
+  /**
+   * Places a tsconfig shortcut could point to, from the nearest tsconfig above the file. `written` leaves out the
+   * ones every name falls into, baseUrl and a paths entry of only "*", and keeps shortcuts for a name of their own.
+   */
+  private tsAliases(spec: string, from: string): { all: string[]; written: string[] } {
+    const all: string[] = [];
+    const written: string[] = [];
     for (const config of this.config.tsConfigs) {
       if (config.dir && !from.startsWith(`${config.dir}/`)) continue;
       // The most specific shortcut wins, so try the longest ones first.
       for (const pattern of Object.keys(config.paths).sort((a, b) => b.length - a.length)) {
         const rest = matchWildcard(pattern, spec);
-        if (rest !== undefined) found.push(...config.paths[pattern].map((target) => target.replace("*", rest)));
+        if (rest === undefined) continue;
+        const targets = config.paths[pattern].map((target) => target.replace("*", rest));
+        all.push(...targets);
+        if (pattern !== "*") written.push(...targets);
       }
-      if (config.baseUrl !== undefined) found.push(joinPath(config.baseUrl, spec));
+      if (config.baseUrl !== undefined) all.push(joinPath(config.baseUrl, spec));
     }
-    return found;
+    return { all, written };
   }
 
   private privateImports(spec: string, from: string): string[] {
