@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
-import { colorKey } from "../lib/city/colors.ts";
+import { memo, useEffect, useRef, useState, type RefObject } from "react";
+import { legendKey } from "../lib/city/legend.ts";
 import { MOST_ROADS } from "../lib/city/roads.ts";
 import type { RepoMap } from "../lib/types.ts";
 import { count, partOnly } from "../lib/words.ts";
@@ -22,8 +22,11 @@ interface Props {
   quiet: boolean;
 }
 
-/** How to read the city, which roads to show, and buttons to move the camera without a mouse. */
-export function Legend({ map, layer, onLayer, camera, quiet }: Props) {
+/**
+ * How to read the city, which roads to show, and buttons to move the camera without a mouse.
+ * The city page draws again whenever the mouse moves over a building. Nothing here changes then, so it waits.
+ */
+export const Legend = memo(function Legend({ map, layer, onLayer, camera, quiet }: Props) {
   // Open at first, except on a small or low screen, where it would cover the city.
   const [open, setOpen] = useState(() => !window.matchMedia("(max-width: 820px), (max-height: 620px)").matches);
   const before = useRef(open);
@@ -31,9 +34,7 @@ export function Legend({ map, layer, onLayer, camera, quiet }: Props) {
     if (quiet) before.current = open;
     setOpen(quiet ? false : before.current);
   }, [quiet]);
-  const estimated = map.edges.filter((e) => e.estimated).length;
-  const types = new Set(map.edges.map((e) => e.type));
-  const languages = colorKey(Object.keys(map.stats.languages), Infinity);
+  const { estimated, types, languages } = legendKey(map);
   const [allLanguages, setAllLanguages] = useState(false);
   const shown = allLanguages || languages.length <= LANGUAGES_SHOWN + 1 ? languages : languages.slice(0, LANGUAGES_SHOWN);
   return (
@@ -89,7 +90,7 @@ export function Legend({ map, layer, onLayer, camera, quiet }: Props) {
       </div>
     </>
   );
-}
+});
 
 function Icon({ d, flip }: { d: string; flip?: boolean }) {
   return (
