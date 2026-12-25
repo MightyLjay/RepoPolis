@@ -347,7 +347,8 @@ export class Resolver {
 
   private cFamily(spec: string, from: string): Resolution {
     const system = spec.startsWith("<");
-    const name = spec.replace(/^[<"]|[>"]$/g, "");
+    // Code written on Windows can say "sub\util.h". Compilers there take it, so it means sub/util.h.
+    const name = spec.replace(/^[<"]|[>"]$/g, "").replace(/\\/g, "/");
     if (!system) {
       const local = joinPath(dirOf(from), name);
       if (this.files.has(local)) return { kind: "file", to: local };

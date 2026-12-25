@@ -165,6 +165,18 @@ test("C#: project-wide names skip property names and benchmark code", async () =
   assert.deepEqual(await roadsFrom("src/Builder.cs", project), ["~src/Card.cs"]);
 });
 
+test("C and C++: includes written with backslashes, as on Windows, are followed", async () => {
+  const project = {
+    "src/main.c": '#include "sub\\util.h"\n#include "..\\include\\api.h"\n#include <stdio.h>\nint main(void) { return 0; }',
+    "src/sub/util.h": "",
+    "include/api.h": "",
+    "app/view.cpp": '#include "widgets\\button.hpp"\n',
+    "app/widgets/button.hpp": "",
+  };
+  assert.deepEqual(await roadsFrom("src/main.c", project), ["include/api.h", "src/sub/util.h"]);
+  assert.deepEqual(await roadsFrom("app/view.cpp", project), ["app/widgets/button.hpp"]);
+});
+
 test("a website's missing files are listed as broken, and only those", async () => {
   const map = await mapOf({
     "index.html": `<a href="gone.html">x</a><a href="about.html">y</a><img src="https://x.com/a.png"><img src="{{ logo }}.png"><a href="/api/data">z</a>`,
