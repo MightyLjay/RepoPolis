@@ -35,7 +35,7 @@ Measured on 2026-12-25 with `npm run accuracy` on 15 public projects, at their n
 
 ## Known gaps
 
-- Some smaller languages are read with text search only. SCSS and Less are read with the CSS grammar: on Bootstrap and Less's own tests, it found every import that text search found, apart from ones in comments, plus 10 that text search missed.
+- Some smaller languages are read with text search only. SCSS and Less are read with the CSS grammar: on Bootstrap and Less's own tests, it found every import that text search found, apart from ones in comments, plus 10 that text search missed. Old-style `.sass` files are read the same way, so their imports are followed only when they're in quotes (`@use "theme"`, not `@import theme`).
 - A project that takes more than 25 seconds to read is finished with text search, and the map says so. Signal's iOS app (1.5 million lines) used to reach that limit. Since a bug in the Swift grammar was repaired ([lib/grammar-fixes.ts](../lib/grammar-fixes.ts)), it takes 21 seconds and is read in full.
 - In Kotlin projects built for several platforms, a source folder with a name of its own (okio's `hashFunctions`) isn't known to belong to a platform, so it's only picked when nothing fits better.
 - C#: a project's own additions to `System` and `Microsoft` are left out, because `using System` nearly always means .NET itself.
