@@ -1,0 +1,21 @@
+// Fetches a GitHub repo's map from our server, for the city page.
+import type { RepoMap } from "./types.ts";
+
+export const OLD_BROWSER = "Your browser is too old to open this city. Please update it, or open the link in a recent Chrome, Edge, Firefox or Safari.";
+
+export async function loadMap(url: string, signal: AbortSignal): Promise<RepoMap> {
+  // The map comes zipped, and only newer browsers can unpack it: Safari from 16.4, Firefox from 113.
+  if (typeof DecompressionStream === "undefined") throw new Error(OLD_BROWSER);
+  let res: Response;
+  try {
+    res = await fetch("/api/analyze", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/gzip" }, body: JSON.stringify({ url }), signal });
+  } catch (err) {
+    if (signal.aborted) throw err;
+    throw new Error("Couldn't reach RepoPolis. Check your internet connection and try again.");
+  }
+  // A crashed or timed-out server answers with a web page instead of JSON.
+  const zipped = res.headers.get("content-type") === "application/gzip";
+  const data = await (zipped ? new Response(res.body!.pipeThrough(new DecompressionStream("gzip"))) : res).json().catch(() => null);
+  if (!res.ok || !data) throw new Error(data?.error ?? "That took too long or something broke on our side. Please try again.");
+  return data;
+}

@@ -2,25 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { loadMap, OLD_BROWSER } from "../lib/load-map.ts";
 import { openSharedTour, type SharedTour } from "../lib/share.ts";
 import { gitHubSource } from "../lib/source.ts";
 import type { RepoMap } from "../lib/types.ts";
 import { Explorer } from "./explorer.tsx";
-
-async function loadMap(url: string, signal: AbortSignal): Promise<RepoMap> {
-  let res: Response;
-  try {
-    res = await fetch("/api/analyze", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/gzip" }, body: JSON.stringify({ url }), signal });
-  } catch (err) {
-    if (signal.aborted) throw err;
-    throw new Error("Couldn't reach RepoPolis. Check your internet connection and try again.");
-  }
-  // A crashed or timed-out server answers with a web page instead of JSON.
-  const zipped = res.headers.get("content-type") === "application/gzip";
-  const data = await (zipped ? new Response(res.body!.pipeThrough(new DecompressionStream("gzip"))) : res).json().catch(() => null);
-  if (!res.ok || !data) throw new Error(data?.error ?? "That took too long or something broke on our side. Please try again.");
-  return data;
-}
 
 /**
  * Someone can paste a link to a file or folder. Then its path comes after the branch, as in "main/src/app.ts",
@@ -93,7 +79,8 @@ export function RepoPage({ owner, name, branch, tour }: Props) {
       </div>
       {error && (
         <div className="waiting-actions">
-          <button type="button" className="primary" onClick={() => setAttempt(attempt + 1)}>Try again</button>
+          {/* Trying again won't help an old browser. */}
+          {error !== OLD_BROWSER && <button type="button" className="primary" onClick={() => setAttempt(attempt + 1)}>Try again</button>}
           <Link href="/" className="button">Pick another project</Link>
         </div>
       )}

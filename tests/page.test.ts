@@ -1,10 +1,12 @@
 // The parts of the city page that can be checked without a browser.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { gzipSync } from "node:zlib";
 import { planCity } from "../lib/city/layout.ts";
 import { legendKey } from "../lib/city/legend.ts";
 import { openFromLink } from "../lib/city/places.ts";
 import { webglCheck } from "../lib/city/webgl.ts";
+import { loadMap, OLD_BROWSER } from "../lib/load-map.ts";
 import { hasFirstTour, highlightsTour } from "../lib/local-answer.ts";
 import { mapOf } from "./helpers.ts";
 
@@ -72,4 +74,28 @@ test("the check for 3D support gives its drawing context back, and is made only 
   // A browser that can't give it back early, and one that throws instead of saying no.
   assert.equal(webglCheck(() => ({ getContext: () => ({ getExtension: () => null }) }))(), true);
   assert.equal(webglCheck(() => ({ getContext: () => { throw new Error("blocked"); } }))(), false);
+});
+
+test("a browser too old to unpack a city is asked to update, before anything is downloaded", async () => {
+  const kept = { fetch: globalThis.fetch, unpack: Object.getOwnPropertyDescriptor(globalThis, "DecompressionStream")! };
+  const asked: string[] = [];
+  const zipped = gzipSync(JSON.stringify({ files: [] }));
+  globalThis.fetch = async (url) => {
+    asked.push(String(url));
+    return new Response(zipped, { headers: { "content-type": "application/gzip" } });
+  };
+  try {
+    // Safari before 16.4 has no DecompressionStream.
+    delete (globalThis as { DecompressionStream?: unknown }).DecompressionStream;
+    await assert.rejects(loadMap("https://github.com/a/b", new AbortController().signal), { message: OLD_BROWSER });
+    assert.deepEqual(asked, []);
+    assert.match(OLD_BROWSER, /update/);
+
+    Object.defineProperty(globalThis, "DecompressionStream", kept.unpack);
+    assert.deepEqual(await loadMap("https://github.com/a/b", new AbortController().signal), { files: [] });
+    assert.deepEqual(asked, ["/api/analyze"]);
+  } finally {
+    globalThis.fetch = kept.fetch;
+    Object.defineProperty(globalThis, "DecompressionStream", kept.unpack);
+  }
 });
