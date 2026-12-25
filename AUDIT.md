@@ -130,20 +130,20 @@ Line numbers of fixed findings are from `demo-ready`, before the fix. Open ones 
 | 19 | The share picture had no test | `app/picture/[owner]/[repo]/route.tsx` | Test added, 2638e5b |
 | 20 | `/api/analyze` answers 422 for every failure and passes the error's own text to the visitor | `app/api/analyze/route.ts:34` | Fixed, 9a58914 (phase 2). 400 bad link, 404 not found, 422 empty or too big, 429 too many, 502 GitHub failed, 503 GitHub limiting, 504 too slow; anything else 500 with a general message, details in the server's log. The AI routes use the same check |
 | 21 | `/api/analyze` zips the whole map again for every visit, also when it was in memory | `app/api/analyze/route.ts:32` | Fixed, 7a40303 and d3e7cc1 (phase 2). The zip is kept with the map in memory, for at most 4 names per map. A repeat visit to a made-up 3.4 MB map: 34 ms before, 0.3 ms after |
-| 22 | Moving the mouse over the city redraws the legend's road counts on every hover | `components/legend.tsx:34-36`, `components/explorer.tsx:221` | Open |
-| 23 | The first tour of a project with no code (only images) says "0 stops that tell you the most" | `lib/local-answer.ts:93` | Open |
-| 24 | A file in the address that isn't on the map is dropped without a word | `components/explorer.tsx:86` | Open. See question 7 |
-| 25 | The test canvas used to check for 3D support is never let go | `components/explorer.tsx:504`, `app/page.tsx:168` | Open |
-| 26 | Safari before 16.4 has no `DecompressionStream`, so it can't open a city | `components/repo-page.tsx:20` | Open. See question 8 |
+| 22 | Moving the mouse over the city redraws the legend's road counts on every hover | `components/legend.tsx:34-36`, `components/explorer.tsx:221` | Fixed, 7223bb2 (phase 4). The counts are kept per map, and the key doesn't draw again when only the mouse moved. A made-up map of 100,000 roads: about 5 ms on every mouse move before, 0.001 ms after |
+| 23 | The first tour of a project with no code (only images) says "0 stops that tell you the most" | `lib/local-answer.ts:93` | Fixed, ba27348 and 8bcea2a (phase 4). No first tour is offered, by button or in the search box, when a project has no readme, code or tests (with AI on: no file the AI may read). A tour with no stops says so instead of "0 stops". Checked in Chromium with a folder of pictures |
+| 24 | A file in the address that isn't on the map is dropped without a word | `components/explorer.tsx:86` | Fixed, f1e9476 and d379b61 (phase 4, question 7). The city opens with "That file isn't in this city: …", and a folder gets the same kind of note. A pasted GitHub link to a missing file is called a file. Checked in Chromium |
+| 25 | The test canvas used to check for 3D support is never let go | `components/explorer.tsx:504`, `app/page.tsx:168` | Fixed, 620c4dc (phase 4). Its context is given back at once, and the check is made once per visit. In Chromium, moving between pages made no more checks |
+| 26 | Safari before 16.4 has no `DecompressionStream`, so it can't open a city | `components/repo-page.tsx:20` | Fixed, 7563d7c and f78c820 (phase 4, question 8). "Your browser is too old to open this city. Please update it: …", before anything is downloaded and without Try again. Checked in Chromium with `DecompressionStream` taken away, not on a real old Safari |
 | 27 | A `baseUrl` folder with the same name as an npm package hides the package | `lib/resolve.ts:162` | Fixed, a833cbf, 60e513a and 6f9d351 (phase 3). A folder found through baseUrl (or `"*"` in paths) gives way to a package that a package.json in the repo depends on, or to one of Node's own modules. Files found there still come first, as in TypeScript, and a shortcut written out in paths keeps its folder |
 | 28 | A picked folder over the file limit keeps the files that come first in the listing, not the most useful ones | `lib/folders.ts:166` | Fixed, 13d5371 and 6da7ea8 (phase 3). Every file is listed first; names for links keep up to 10,000 openings, pictures up to 2,000, code the rest, the most telling first. A file that can't be opened gives its place to the next |
 | 29 | Sass `index.scss` and `.sass` partials aren't found | `lib/resolve.ts:413` | Fixed, e9fd5d9, f3ff222 and bc414d0 (phase 3). Also `.sass` files and partials and a folder's index file, in Sass's own order: a plain `.css` only when there's no Sass file with that name. A plain `.css` file takes the `.css` file |
 | 30 | A road narrowed to one file by a name is never marked as an estimate | `lib/analyze.ts:148` | Fixed, 2858224 and 8ed4cbb (phase 3). Drawn as an estimate, unless another import names that file exactly. Okio has 40 more estimated roads |
-| 31 | The folder reader in the page shows a general message instead of the real reason | `lib/folder-worker.ts:32` | Open |
-| 32 | The command line version stops at the first file it can't read | `lib/local.ts:25` | Open |
+| 31 | The folder reader in the page shows a general message instead of the real reason | `lib/folder-worker.ts:32` | Fixed, 4b01fc1 and 7800676 (phase 4). A reason it can explain reaches the page ("None of the files in that folder could be read …"); a surprise still gets the general message, details in the console. A map too big to hand over to the page says so |
+| 32 | The command line version stops at the first file it can't read | `lib/local.ts:25` | Fixed, 7ebef62 (phase 4). It skips the file and names it at the end. On Windows, with a file held open by another program: `EBUSY` and no map before, a map and "couldn't read 1 file" after |
 | 33 | C and C++ includes written with backslashes aren't followed | `lib/resolve.ts:83` | Fixed, 8c8309c (phase 3) |
 | 34 | A GitHub repo with nothing readable gives an empty city with no message | `lib/github.ts:86` | Fixed, 84c2f3a (phase 2). 422, "There's nothing to map in owner/repo …". Pictures alone still make a city |
-| 35 | A new answer with no stops leaves the camera at the old answer's last stop | `components/explorer.tsx` | Open, looks only |
+| 35 | A new answer with no stops leaves the camera at the old answer's last stop | `components/explorer.tsx` | Fixed, e05e2e0 (phase 4). An answer with no stops on the map shows the whole city. Checked in Chromium after stop 6 of the first tour |
 | 36 | `min.js` and `map` in the list of binary file endings can never match | `lib/files.ts:64` | Fixed, 93cc0e7 and 0ae7869 (phase 1). A test that failed first checks that every ending in the list can match; another shows minified files and source maps are still left out |
 | 37 | An answer that wasn't saved still gets a number when it comes from memory | `lib/server/ai-route.ts:85` | Fixed, 6d5f9ec (phase 2). The cache remembers whether each result was saved. Also covers an answer the database didn't take |
 
@@ -192,14 +192,17 @@ references in this file, now corrected. Its random comparisons of the old and ne
    [docs/reports/phase-1-safety-net.md](docs/reports/phase-1-safety-net.md).
 6. ~~**Map line.**~~ Answered yes: at most 10 maps wait, and the next visitor is told "busy, try again in a
    minute" (finding 11, phase 2, 249b308).
-7. **A file that isn't on the map** in a link: show "That file isn't in this city" instead of opening nothing?
-8. **Old Safari:** show "update your browser", or keep it as it is?
+7. ~~**A file that isn't on the map.**~~ Answered yes: the city opens with "That file isn't in this city" (finding 24,
+   phase 4, f1e9476). See [docs/reports/phase-4-page.md](docs/reports/phase-4-page.md).
+8. ~~**Old Safari.**~~ Answered yes: browsers without `DecompressionStream` are asked to update (finding 26, phase 4,
+   7563d7c).
 9. **This branch.** `audit` holds every commit in `git log demo-ready..audit`, none pushed. Merge it, and when?
 
 ## Not verified
 
-- **The real database.** Supabase isn't set up yet, so short tour links and saved maps were only checked with the
-  pretend database in the tests.
+- **The real database.** Checked once, in phase 4 with the real key: one answer was saved and its short link opened
+  in a fresh page. Another answer a minute before got a long link, because Supabase didn't answer within 5 seconds.
+  Saved maps were only checked with the pretend database in the tests.
 - **Vercel.** Limits per running copy, the 4.5 MB answer limit and timing were not checked there.
 - **Firefox and Safari.** Every browser check ran in Chrome.
 - **The real folder dialog.** The browser checks hand the files to the page directly.
