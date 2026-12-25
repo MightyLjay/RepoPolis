@@ -1,24 +1,24 @@
 # How accurate is the map?
 
-Measured on 2026-12-17 with `npm run accuracy` on 15 public projects, at their newest commit that day.
+Measured on 2026-12-25 with `npm run accuracy` on 15 public projects, at their newest commit that day.
 
 | Repo | Main language | Files | Exact | Estimated | Roads | Imports found | Missed | Time |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| sindresorhus/ky | typescript | 116 | 99 | 0 | 207 (1 est.) | 206 (100%) | 0 | 542 ms |
-| shadcn-ui/taxonomy | tsx | 187 | 134 | 0 | 291 (15 est.) | 276 (100%) | 0 | 102 ms |
-| withastro/starlight | typescript | 1125 | 431 | 0 | 757 (15 est.) | 744 (99%) | 3 | 593 ms |
-| pallets/flask | python | 236 | 105 | 0 | 231 (32 est.) | 482 (100%) | 0 | 255 ms |
-| gin-gonic/gin | go | 129 | 99 | 0 | 216 (204 est.) | 31 (100%) | 0 | 404 ms |
-| google/gson | java | 319 | 271 | 0 | 1371 (285 est.) | 1154 (100%) | 0 | 856 ms |
-| square/okio | kotlin | 413 | 359 | 0 | 1470 (1077 est.) | 880 (100%) | 0 | 1123 ms |
-| sharkdp/fd | rust | 60 | 25 | 0 | 60 (1 est.) | 77 (100%) | 0 | 93 ms |
-| sinatra/sinatra | ruby | 292 | 151 | 0 | 242 (94 est.) | 148 (100%) | 0 | 431 ms |
-| DaveGamble/cJSON | c | 215 | 117 | 0 | 179 (8 est.) | 171 (77%) | 51 | 418 ms |
-| fmtlib/fmt | cpp | 148 | 82 | 0 | 172 (1 est.) | 171 (95%) | 8 | 2279 ms |
-| slimphp/Slim | php | 76 | 72 | 0 | 163 (51 est.) | 112 (100%) | 0 | 65 ms |
-| DapperLib/Dapper | c_sharp | 237 | 166 | 0 | 241 (236 est.) | 18 (90%) | 2 | 555 ms |
-| onevcat/Kingfisher | swift | 326 | 187 | 0 | 679 (667 est.) | 81 (100%) | 0 | 1071 ms |
-| felangel/bloc | dart | 1912 | 949 | 0 | 1489 (276 est.) | 1159 (99%) | 3 | 1528 ms |
+| sindresorhus/ky | typescript | 116 | 99 | 0 | 207 (1 est.) | 206 (100%) | 0 | 533 ms |
+| shadcn-ui/taxonomy | tsx | 187 | 134 | 0 | 291 (15 est.) | 276 (100%) | 0 | 112 ms |
+| withastro/starlight | typescript | 1138 | 432 | 0 | 762 (16 est.) | 748 (99%) | 3 | 610 ms |
+| pallets/flask | python | 236 | 105 | 0 | 231 (32 est.) | 482 (100%) | 0 | 258 ms |
+| gin-gonic/gin | go | 133 | 103 | 0 | 223 (211 est.) | 34 (100%) | 0 | 404 ms |
+| google/gson | java | 319 | 271 | 0 | 1371 (285 est.) | 1154 (100%) | 0 | 874 ms |
+| square/okio | kotlin | 413 | 359 | 0 | 1473 (1120 est.) | 876 (100%) | 0 | 1113 ms |
+| sharkdp/fd | rust | 60 | 25 | 0 | 60 (1 est.) | 77 (100%) | 0 | 97 ms |
+| sinatra/sinatra | ruby | 292 | 151 | 0 | 242 (94 est.) | 148 (100%) | 0 | 405 ms |
+| DaveGamble/cJSON | c | 215 | 117 | 0 | 179 (8 est.) | 171 (77%) | 51 | 366 ms |
+| fmtlib/fmt | cpp | 148 | 82 | 0 | 172 (1 est.) | 171 (95%) | 8 | 2273 ms |
+| slimphp/Slim | php | 76 | 72 | 0 | 163 (51 est.) | 112 (100%) | 0 | 63 ms |
+| DapperLib/Dapper | c_sharp | 240 | 168 | 0 | 244 (239 est.) | 18 (90%) | 2 | 618 ms |
+| onevcat/Kingfisher | swift | 330 | 190 | 0 | 695 (682 est.) | 82 (100%) | 0 | 1268 ms |
+| felangel/bloc | dart | 1818 | 907 | 0 | 1415 (265 est.) | 1099 (99%) | 3 | 1924 ms |
 
 ## What the columns mean
 
@@ -31,7 +31,7 @@ Measured on 2026-12-17 with `npm run accuracy` on 15 public projects, at their n
 
 - **"Found" doesn't mean "correct".** It only says the import led somewhere. To check correctness, about 10 random roads per project were compared with the line of code behind them, which turned up mistakes in Ruby, Go and C# that are now fixed and covered by tests.
 - **The missed ones are mostly not our mistakes.** In cJSON, 49 of the 51 missed files don't exist in the repo: its tests name made-up headers such as `funky.h` on purpose. The other two are Ruby scripts loaded relative to the folder the command runs in. In fmt, all 8 belong to an outside library. Dapper's 2 are in a website template, where `/` depends on where the site is published.
-- **Go, C#, Swift and parts of Java, Kotlin, PHP and Ruby have no import to follow.** Files in the same folder (or, in C#, Ruby and Swift, the same project) use each other's names directly. A Java or Kotlin test also sees the classes of its own package. We connect them by matching those names, so these roads are always marked as estimated. When two files declare the same name, we draw no road instead of guessing.
+- **Go, C#, Swift and parts of Java, Kotlin, PHP and Ruby have no import to follow.** Files in the same folder (or, in C#, Ruby and Swift, the same project) use each other's names directly. A Java or Kotlin test also sees the classes of its own package. We connect them by matching those names, so these roads are always marked as estimated. When two files declare the same name, we draw no road instead of guessing. The same goes for a Java, Kotlin or Scala import of a class kept in a file with another name (`import com.shop.pay.Card` when `Card` is declared in `Cards.kt`): that file is found by matching the name, so its road is an estimate too. Okio has 40 of these, so it has 40 more estimated roads than before this was counted.
 
 ## Known gaps
 

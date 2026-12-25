@@ -113,7 +113,7 @@ Line numbers of fixed findings are from `demo-ready`, before the fix. Open ones 
 | 7 | A quick click on a building was often ignored: a hover that arrived between press and release redrew the city and the press was forgotten | `components/city/scene.tsx:318-341` | Fixed, cd33b49. In Chrome: 1 of 4 clicks worked before, 4 of 4 after |
 | 8 | Opening a big project's city held the page while the search box tried 11 example questions, each gathering every word again. Signal-iOS: 1.2 s | `lib/local-answer.ts:106`, `lib/relevant.ts:80-90` | Fixed, dd04194 (0.3 s) |
 | 9 | Go modules ending in `/v4` (Echo, Fiber, chi) were called "v4", so their files lost their roads | `lib/analyze.ts:150` | Fixed, 24d14c4 and 7c820de (a folder really called `v1` keeps that name) |
-| 10 | Go and Java folder imports check every name in the folder. About 5 s on a made-up project the size of Kubernetes | `lib/names.ts:94-101` | Open. Needs an index of names per folder, a bigger change. Measured on a made-up project only |
+| 10 | Go and Java folder imports check every name in the folder. About 5 s on a made-up project the size of Kubernetes | `lib/names.ts:94-101` | Fixed, 8b12fad (phase 3). A folder import looks up the names the file uses, or the folder's names when those are fewer, with the same roads in the same order. A made-up Go project of 5,000 files: 7.3 s before, 1.2 s after |
 | 11 | Maps wait in one line, three at a time, with no limit on how many wait and no way to drop one whose visitor gave up | `lib/server/maps.ts:63` | Fixed, 249b308, 249a17c and 46ac92e (phase 2). At most 10 wait; the next visitor gets 503, "busy, try again in a minute", and isn't charged a map. A map leaves the line once everyone waiting for it has left; until then it keeps its place. A production build showed the request's signal ends about 1 s after the visitor leaves |
 
 ### Low
@@ -135,13 +135,13 @@ Line numbers of fixed findings are from `demo-ready`, before the fix. Open ones 
 | 24 | A file in the address that isn't on the map is dropped without a word | `components/explorer.tsx:86` | Open. See question 7 |
 | 25 | The test canvas used to check for 3D support is never let go | `components/explorer.tsx:504`, `app/page.tsx:168` | Open |
 | 26 | Safari before 16.4 has no `DecompressionStream`, so it can't open a city | `components/repo-page.tsx:20` | Open. See question 8 |
-| 27 | A `baseUrl` folder with the same name as an npm package hides the package | `lib/resolve.ts:162` | Open |
-| 28 | A picked folder over the file limit keeps the files that come first in the listing, not the most useful ones | `lib/folders.ts:166` | Open |
-| 29 | Sass `index.scss` and `.sass` partials aren't found | `lib/resolve.ts:413` | Open |
-| 30 | A road narrowed to one file by a name is never marked as an estimate | `lib/analyze.ts:148` | Open |
+| 27 | A `baseUrl` folder with the same name as an npm package hides the package | `lib/resolve.ts:162` | Fixed, a833cbf and 60e513a (phase 3). A folder found through baseUrl (or `"*"` in paths) gives way to a package that a package.json in the repo depends on. Files found there still come first, as in TypeScript |
+| 28 | A picked folder over the file limit keeps the files that come first in the listing, not the most useful ones | `lib/folders.ts:166` | Fixed, 13d5371 and 6da7ea8 (phase 3). Every file is listed first; names for links keep up to 10,000 openings, pictures up to 2,000, code the rest, the most telling first. A file that can't be opened gives its place to the next |
+| 29 | Sass `index.scss` and `.sass` partials aren't found | `lib/resolve.ts:413` | Fixed, e9fd5d9 and f3ff222 (phase 3). Also `.sass` files and partials and a folder's index file, in Sass's own order: a plain `.css` only when there's no Sass file with that name |
+| 30 | A road narrowed to one file by a name is never marked as an estimate | `lib/analyze.ts:148` | Fixed, 2858224 and 8ed4cbb (phase 3). Drawn as an estimate, unless another import names that file exactly. Okio has 40 more estimated roads |
 | 31 | The folder reader in the page shows a general message instead of the real reason | `lib/folder-worker.ts:32` | Open |
 | 32 | The command line version stops at the first file it can't read | `lib/local.ts:25` | Open |
-| 33 | C and C++ includes written with backslashes aren't followed | `lib/resolve.ts:83` | Open |
+| 33 | C and C++ includes written with backslashes aren't followed | `lib/resolve.ts:83` | Fixed, 8c8309c (phase 3) |
 | 34 | A GitHub repo with nothing readable gives an empty city with no message | `lib/github.ts:86` | Fixed, 84c2f3a (phase 2). 422, "There's nothing to map in owner/repo …". Pictures alone still make a city |
 | 35 | A new answer with no stops leaves the camera at the old answer's last stop | `components/explorer.tsx` | Open, looks only |
 | 36 | `min.js` and `map` in the list of binary file endings can never match | `lib/files.ts:64` | Fixed, 93cc0e7 and 0ae7869 (phase 1). A test that failed first checks that every ending in the list can match; another shows minified files and source maps are still left out |
