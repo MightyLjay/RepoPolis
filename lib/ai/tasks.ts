@@ -120,7 +120,7 @@ const answerShape = z.object({
 export async function answerQuestion(model: LanguageModel, context: AskContext, question: string): Promise<Answer> {
   const excerpts = context.excerpts.map((e) => `--- ${e.path}\n${e.text}`).join("\n\n");
   const material = project(context.project, `Files (path, lines, how many files use it, names inside, what it uses):\n${context.files.map(describe).join("\n")}\n\nParts of the most relevant files:\n${excerpts}`);
-  const raw = await ask(model, answerShape, `${material}\n\nA visitor asks: ${JSON.stringify(question)}\nAnswer it, and plan a short walk past the files where it happens.`, 55);
+  const raw = await ask(model, answerShape, `${material}\n\nA visitor asks: ${JSON.stringify(question)}\nAnswer it, and plan a short walk past the files where it happens.`, 45);
   const known = new Set(context.files.map((f) => f.path));
   const answer = checkAnswer({ ...raw, question, by: "ai" }, (path) => known.has(path));
   if (!answer) throw new Error("The AI's answer was empty.");
