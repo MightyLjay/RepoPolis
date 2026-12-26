@@ -28,6 +28,9 @@ const contentPolicy = (dev: boolean): string =>
     "frame-ancestors": ["'none'"],
   }).map(([name, sources]) => `${name} ${sources.join(" ")}`).join("; ");
 
+/** For the README badge. It's a drawing, so even when someone opens it by itself it may load and run nothing. */
+export const BADGE_POLICY = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'";
+
 /** `dev` is for `npm run dev`, where React runs text as code to show better errors. */
 export const securityHeaders = (dev = false): { key: string; value: string }[] => [
   { key: "Content-Security-Policy", value: contentPolicy(dev) },

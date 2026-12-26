@@ -16,6 +16,10 @@ for (const address of ["/", "/corner/shop", "/folder", "/no/such/page", "/api/ai
   });
 }
 
+test("a badge may load and run nothing", async ({ request }) => {
+  expect((await request.get("/badge/corner/shop.svg")).headers()["content-security-policy"]).toBe("default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'");
+});
+
 test.describe("another site", () => {
   test.use({ expected: /frame-ancestors/ });
 

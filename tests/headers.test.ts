@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import nextConfig from "../next.config.ts";
-import { securityHeaders } from "../lib/headers.ts";
+import { BADGE_POLICY, securityHeaders } from "../lib/headers.ts";
 import { rawFileUrl } from "../lib/source.ts";
 
 /** "a 'self' b; c d" → { a: ["'self'", "b"], c: ["d"] } */
@@ -15,7 +15,10 @@ const valueOf = (key: string) => securityHeaders().find((h) => h.key === key)?.v
 
 test("every page and every answer carries the security headers", async () => {
   const rules = await nextConfig.headers!();
-  assert.deepEqual(rules, [{ source: "/:path*", headers: securityHeaders() }]);
+  assert.deepEqual(rules[0], { source: "/:path*", headers: securityHeaders() });
+  // The last rule for a header wins. A badge is a drawing, so it may load and run nothing at all.
+  assert.deepEqual(rules.slice(1), [{ source: "/badge/:path*", headers: [{ key: "Content-Security-Policy", value: BADGE_POLICY }] }]);
+  assert.equal(BADGE_POLICY, "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'");
   assert.equal(nextConfig.poweredByHeader, false);
 });
 

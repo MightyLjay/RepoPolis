@@ -1,5 +1,5 @@
 import type { NextConfig } from "next";
-import { securityHeaders } from "./lib/headers.ts";
+import { BADGE_POLICY, securityHeaders } from "./lib/headers.ts";
 
 const treeSitterFiles = [
   "./node_modules/web-tree-sitter/tree-sitter.cjs",
@@ -12,7 +12,11 @@ const nextConfig: NextConfig = {
   devIndicators: false, // its button covers the map key
   agentRules: false, // the dev server would add a file of its own to the project
   poweredByHeader: false,
-  headers: async () => [{ source: "/:path*", headers: securityHeaders(process.env.NODE_ENV === "development") }],
+  // The last rule for a header wins, also over a header that a route sets itself.
+  headers: async () => [
+    { source: "/:path*", headers: securityHeaders(process.env.NODE_ENV === "development") },
+    { source: "/badge/:path*", headers: [{ key: "Content-Security-Policy", value: BADGE_POLICY }] },
+  ],
 
   // Tree-sitter's files are opened by path, so Next.js can't tell they're needed. Without this
   // they'd be missing on Vercel, and the live site would quietly fall back to regex.
