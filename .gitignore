@@ -9,3 +9,4 @@ public/demo-map.json
 next-env.d.ts
 *.tsbuildinfo
 .DS_Store
+test-results/

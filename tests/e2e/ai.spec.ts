@@ -1,0 +1,67 @@
+// The same site with an AI key and a database, both pretended (see pretend.ts).
+import { ask, copied, expect, expectCity, openCity, panel, pickFolder, test } from "./browser.ts";
+import { SHOP } from "./project.ts";
+
+test("the AI names the districts, and explains a file", async ({ page }) => {
+  await openCity(page, "/corner/shop?file=src/checkout/pay.js");
+  await expect(page.getByRole("button", { name: /Shop floor/ })).toBeAttached();
+  const file = panel(page, "pay.js");
+  await file.getByRole("button", { name: "Explain in plain English" }).click();
+  await expect(file.getByRole("heading", { name: "The cashier" })).toBeVisible();
+  await expect(file).toContainText("Written by AI. It can be wrong.");
+});
+
+test("an answer has a tour and a diagram, and its short link opens for someone else", async ({ page, browser, baseURL }) => {
+  const question = "How does a customer pay?";
+  await openCity(page);
+  await ask(page, question);
+  const answer = panel(page, question);
+  await expect(answer).toContainText("The shop charges the card first.");
+  await expect(answer).toContainText("The front door");
+  await expect(answer).not.toContainText("Not a real file");
+  await expect(answer.locator("figure svg")).toContainText("Charge the card");
+
+  await answer.getByRole("button", { name: "Copy tour link" }).click();
+  await expect.poll(() => copied(page)).toMatch(/\?ref=c{40}&tour=\d+-[0-9a-f]{24}$/);
+  const stranger = await browser.newPage({ baseURL });
+  await stranger.goto((await copied(page))!);
+  await expect(panel(stranger, question)).toContainText("Someone asked this and shared the answer.");
+  await expect(panel(stranger, question)).toContainText("The shop charges the card first.");
+  await stranger.close();
+
+  // A box in the diagram leads to its file.
+  await answer.locator("figure g.node", { hasText: "Charge the card" }).click();
+  await expect(panel(page, "pay.js")).toBeVisible();
+});
+
+test.describe("when the AI is down", () => {
+  test.use({ expected: /status of 502/ });
+
+  test("the visitor is told, and gets an answer from the map", async ({ page }) => {
+    await openCity(page);
+    await ask(page, "Is the AI down? Where is the cart?");
+    const answer = panel(page, "Is the AI down? Where is the cart?");
+    await expect(answer).toContainText("The AI didn't answer.");
+    await expect(answer).toContainText("cart.js");
+  });
+});
+
+test("a folder's code is only sent to the AI after a yes, and never its secrets", async ({ page }, info) => {
+  const sent: string[] = [];
+  page.on("request", (r) => void (r.method() === "POST" && sent.push(r.postData() ?? "")));
+  await pickFolder(page, info.outputPath("shop"), { ...SHOP, ".env": "API_KEY=very-secret" });
+  await expectCity(page);
+  const question = "How does a customer pay?";
+  await ask(page, question);
+  const window = page.getByRole("dialog", { name: /Send parts of/ });
+  await window.getByRole("button", { name: "Keep it on my computer" }).click();
+  await expect(panel(page, question)).toBeVisible();
+  expect(sent).toEqual([]);
+
+  await panel(page, question).getByRole("button", { name: /AI/ }).click();
+  await window.getByRole("button", { name: "Send and use AI" }).click();
+  await expect(panel(page, question)).toContainText("The shop charges the card first.");
+  expect(sent.length).toBeGreaterThan(0);
+  expect(sent.join()).toContain("addToCart");
+  expect(sent.join()).not.toContain("very-secret");
+});

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { findTip } from "../lib/branches.ts";
 import { parseGitHubUrl, possibleRefs } from "../lib/github.ts";
 import { readTarGz } from "../lib/tar.ts";
-import { archive } from "./helpers.ts";
+import { archive } from "./archive.ts";
 
 const ky = (ref = "") => ({ owner: "sindresorhus", name: "ky", ref });
 

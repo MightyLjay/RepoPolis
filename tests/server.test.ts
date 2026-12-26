@@ -8,7 +8,7 @@ import { limited, MAPS } from "../lib/server/limit.ts";
 import { getMap, mapKey, zippedMap } from "../lib/server/maps.ts";
 import { cached, remember, save } from "../lib/server/cache.ts";
 import { Problem } from "../lib/problem.ts";
-import { archive } from "./helpers.ts";
+import { archive } from "./archive.ts";
 
 const MAIN = "1".repeat(40), DEV = "2".repeat(40), FORK = "f".repeat(40);
 const rows = new Map<string, string>();
