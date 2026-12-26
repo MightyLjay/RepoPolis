@@ -141,6 +141,21 @@ export const supabaseHeaders = (key: string): Record<string, string> => (key.sta
 const REST = 60 * 1000;
 let restUntil = 0;
 
+const WAIT = 5000;
+// After a quiet spell the free plan's database can take longer than that to answer. Once it's awake it's quick,
+// so only the first call gets more time, and any others that come before it has answered.
+const FIRST_WAIT = 10_000;
+const QUIET = 5 * 60 * 1000;
+let lastAsked = 0;
+let awakeBy = 0;
+
+function patience(): number {
+  const now = Date.now();
+  if (now - lastAsked > QUIET) awakeBy = now + FIRST_WAIT;
+  lastAsked = now;
+  return Math.max(WAIT, awakeBy - now);
+}
+
 // Supabase has a plain web address for every table, so this needs no extra package.
 // If it's down, the site keeps working from memory, and only tries it again after a minute:
 // otherwise every visitor would wait for a database that doesn't answer.
@@ -151,15 +166,17 @@ async function table(query: string, init: RequestInit = {}): Promise<unknown[] |
     const res = await fetch(`${process.env.SUPABASE_URL!.replace(/\/$/, "")}/rest/v1/results${query}`, {
       ...init,
       headers: { ...supabaseHeaders(key), "Content-Type": "application/json", ...init.headers },
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(patience()),
       cache: "no-store",
     });
     const text = await res.text();
     if (!res.ok) throw new Error(`${res.status} ${text.slice(0, 200)}`);
     const rows = text ? JSON.parse(text) : [];
     if (!Array.isArray(rows)) throw new Error("that wasn't a list of rows");
+    awakeBy = 0;
     return rows;
   } catch (err) {
+    awakeBy = 0;
     restUntil = Date.now() + REST;
     console.warn("Supabase didn't answer:", (err as Error).message);
     return null;
