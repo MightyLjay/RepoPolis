@@ -33,3 +33,5 @@ jobs:
       - run: npm test
       - run: npm run selftest
       - run: npm run build
+      # The browser tests, on the build from the step before. GitHub's machines have Chrome already.
+      - run: npx playwright test

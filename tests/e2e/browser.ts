@@ -53,7 +53,7 @@ export async function ask(page: Page, question: string): Promise<void> {
 export async function expectCity(page: Page): Promise<void> {
   const canvas = page.locator("canvas");
   await expect(canvas).toBeVisible();
-  await expect.poll(() => coloursOf(canvas), { message: "colours in the city", timeout: 15_000 }).toBeGreaterThan(200);
+  await expect.poll(() => coloursOf(canvas), { message: "colours in the city", timeout: 30_000 }).toBeGreaterThan(200);
 }
 
 async function coloursOf(what: Locator): Promise<number> {

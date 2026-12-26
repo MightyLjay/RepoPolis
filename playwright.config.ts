@@ -2,6 +2,8 @@
 import { defineConfig } from "@playwright/test";
 
 const PLAIN = 3311, WITH_AI = 3312;
+// GitHub's machines have no graphics card, so there the processor draws the 3D city, about four times slower.
+const slow = !!process.env.CI;
 
 const server = (port: number, settings: Record<string, string>) => ({
   command: `node node_modules/next/dist/bin/next start -p ${port}`,
@@ -21,9 +23,10 @@ export default defineConfig({
   testDir: "tests/e2e",
   outputDir: "test-results",
   fullyParallel: true,
-  workers: 3,
-  timeout: 30_000,
-  forbidOnly: !!process.env.CI,
+  workers: slow ? 2 : 3,
+  timeout: slow ? 120_000 : 30_000,
+  expect: { timeout: slow ? 20_000 : 5000 },
+  forbidOnly: slow,
   reporter: "list",
   use: {
     channel: "chrome", // the Chrome that's already on the computer, so there's nothing to download
