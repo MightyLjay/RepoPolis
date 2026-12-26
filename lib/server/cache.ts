@@ -156,20 +156,25 @@ function patience(): number {
   return Math.max(WAIT, awakeBy - now);
 }
 
-// Supabase has a plain web address for every table, so this needs no extra package.
+// Supabase has a plain web address for every table and function, so this needs no extra package.
 // If it's down, the site keeps working from memory, and only tries it again after a minute:
 // otherwise every visitor would wait for a database that doesn't answer.
-async function table(query: string, init: RequestInit = {}): Promise<unknown[] | null> {
+async function supabase(path: string, init: RequestInit = {}): Promise<unknown[] | null> {
   if (!hasStore() || Date.now() < restUntil) return null;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY!;
   try {
-    const res = await fetch(`${process.env.SUPABASE_URL!.replace(/\/$/, "")}/rest/v1/results${query}`, {
+    const res = await fetch(`${process.env.SUPABASE_URL!.replace(/\/$/, "")}/rest/v1/${path}`, {
       ...init,
       headers: { ...supabaseHeaders(key), "Content-Type": "application/json", ...init.headers },
       signal: AbortSignal.timeout(patience()),
       cache: "no-store",
     });
     const text = await res.text();
+    if (res.status === 404 && path.startsWith("rpc/")) {
+      // The database works, it's only older than this code. Everything else can still be saved.
+      console.warn(`The database has no ${path.slice(4)} yet. Run supabase/schema.sql in it again.`);
+      return null;
+    }
     if (!res.ok) throw new Error(`${res.status} ${text.slice(0, 200)}`);
     const rows = text ? JSON.parse(text) : [];
     if (!Array.isArray(rows)) throw new Error("that wasn't a list of rows");
@@ -184,7 +189,7 @@ async function table(query: string, init: RequestInit = {}): Promise<unknown[] |
 }
 
 export async function load(key: string): Promise<unknown> {
-  const rows = (await table(`?key=eq.${encodeURIComponent(key)}&select=data`)) as { data: string }[] | null;
+  const rows = (await supabase(`results?key=eq.${encodeURIComponent(key)}&select=data`)) as { data: string }[] | null;
   if (!rows?.[0]) return undefined;
   try {
     return JSON.parse(gunzipSync(Buffer.from(rows[0].data, "base64"), { maxOutputLength: 100_000_000 }).toString("utf8"));
@@ -195,18 +200,21 @@ export async function load(key: string): Promise<unknown> {
 
 const LARGEST = 3_000_000; // after zipping. The free plan holds 500 MB in total.
 const MAP_DAYS = 30;
+/** All saved maps together, in bytes. The rest of the 500 MB is for answers, which stay. */
+const MAP_SPACE = 300_000_000;
 
 /** Maps take the most room and can always be made again, so old ones go. Answers stay, because people share links to them. */
 async function clearOldMaps(): Promise<void> {
   const before = new Date(Date.now() - MAP_DAYS * 24 * HOUR).toISOString();
-  await table(`?key=like.map:*&created_at=lt.${before}`, { method: "DELETE" });
+  await supabase(`results?key=like.map:*&created_at=lt.${before}`, { method: "DELETE" });
 }
 
 export async function save(key: string, value: unknown): Promise<boolean> {
   if (!hasStore()) return false;
   const data = gzipSync(JSON.stringify(value)).toString("base64");
   if (data.length > LARGEST) return false;
-  const saved = !!(await table("", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ key, data }) }));
+  const saved = !!(await supabase("results", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ key, data }) }));
+  if (saved && key.startsWith("map:")) await supabase("rpc/clear_old_maps", { method: "POST", body: JSON.stringify({ most: MAP_SPACE }) });
   if (saved && Math.random() < 0.05) await clearOldMaps(); // now and then is enough
   return saved;
 }

@@ -75,6 +75,7 @@ before(async () => {
     req.on("data", (d) => (body += d)).on("end", () => {
       const url = new URL(req.url!, "http://x");
       // Like the real Supabase: a new secret key in the Authorization header is read as a JWT, and refused.
+      if (url.pathname === "/rest/v1/rpc/clear_old_maps") return res.end("[]"); // there's always room here
       if (url.pathname !== "/rest/v1/results" || req.headers.apikey !== "sb_secret_pretend" || req.headers.authorization) return res.writeHead(401).end("{}");
       if (req.method === "POST") {
         const row = JSON.parse(body);

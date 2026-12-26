@@ -30,6 +30,7 @@ before(() => {
   process.env.SUPABASE_SERVICE_ROLE_KEY = "pretend";
   globalThis.fetch = async (input, init) => {
     const url = new URL(String(input));
+    if (url.pathname === "/rest/v1/rpc/clear_old_maps") return Response.json([]); // there's always room here
     if (url.hostname === "database.example") return database(init?.method ?? "GET", (url.searchParams.get("key") ?? "").replace(/^eq\./, ""), String(init?.body));
     const [, , repo, , commit] = url.pathname.split("/");
     if (url.hostname === "github.com") {

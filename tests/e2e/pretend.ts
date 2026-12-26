@@ -40,6 +40,7 @@ function gemini(body: string): Response {
 }
 
 function database(url: URL, init?: RequestInit): Response {
+  if (url.pathname === "/rest/v1/rpc/clear_old_maps") return Response.json([]); // there's always room here
   if (init?.method === "POST") {
     const row = JSON.parse(String(init.body));
     rows.set(row.key, row.data);
