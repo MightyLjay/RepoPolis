@@ -19,12 +19,13 @@ Explore any codebase as a 3D city. Paste a GitHub link, or pick any code folder 
 
 ## Run it
 
-You need Node.js 20.19 or newer, and on 22 at least 22.13 (24 is best). The code reader uses `process.getBuiltinModule`, which arrived in 20.16, and ESLint needs the versions above.
+You need Node.js 20.19 or newer, and on 22 at least 22.13 (24 is best). The code reader uses `process.getBuiltinModule`, which arrived in 20.16, and ESLint needs the versions above. `npm run e2e` needs 22.18 or newer, and Chrome.
 
 ```bash
 npm install
 npm run selftest        # maps a small sample repo in 9 languages and checks every road
 npm test                # unit tests
+npm run e2e             # builds the site and walks through it in Chrome. GitHub, Gemini and Supabase are pretended
 npm run lint            # checks the code with ESLint, using Next.js's settings
 npm run dev             # open http://localhost:3000, then paste a GitHub link or pick a folder
 ```
@@ -46,7 +47,7 @@ Each run saves `maps/<owner>-<repo>.json`.
 | Setting | What it adds |
 |---|---|
 | `GOOGLE_GENERATIVE_AI_API_KEY` | AI names, explanations and answers, using Google's Gemini. The free plan is enough. Without it, questions are answered from the names on the map |
-| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Keeps results, so a commit that was mapped or explained before doesn't have to be done again. Run `supabase/schema.sql` first |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Keeps results, so a commit that was mapped or explained before doesn't have to be done again. Run `supabase/schema.sql` first, and again when it changes |
 | `GITHUB_TOKEN` | Only needed if GitHub starts limiting your downloads. Use a token that can't read private repos |
 
 **Your own folders stay on your computer.** The page reads a picked folder in your browser and never uploads it. If the site has an AI key, it asks before sending anything to Google, and it never sends files that usually hold secrets, such as `.env`. Passwords and keys in other files are replaced by "[hidden]" first. That filter knows the usual ways to write them down, but no filter catches everything.
@@ -71,6 +72,7 @@ Each run saves `maps/<owner>-<repo>.json`.
 | `lib/analyze.ts` | Builds the final map: files, districts, roads, stats |
 | `lib/symbols.ts`, `lib/names.ts` | List the functions inside each file (and the parts of a web page), and connect files that use each other without an import |
 | `app/api/analyze/route.ts` | `POST /api/analyze` with `{ "url": "…" }` returns the map |
+| `lib/headers.ts` | The security headers: what a page may load, and that no other site can show RepoPolis inside its own pages |
 | `scripts/copy-wasm.ts`, `scripts/make-demo.ts` | Prepare tree-sitter's files and the start page's city. Run by themselves before `dev` and `build` |
 
 The 3D city is split in two. The maths knows nothing about 3D libraries, so it can be tested without a browser:

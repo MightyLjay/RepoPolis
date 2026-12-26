@@ -25,7 +25,9 @@ The key stays on the server. Visitors can't see it, and each one can ask at most
 3. Copy the project's address from the **Connect** button at the top, and a secret key (it starts with `sb_secret_`) from **Project Settings > API Keys**. An old `service_role` key works too, but Supabase stops those in early 2027.
 4. Add them in Vercel as `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`, then redeploy.
 
-The secret key can read and change everything in that project, so it belongs in Vercel's settings and `.env.local` only, never in the code. Supabase pauses free projects that nobody uses for a week. The site keeps working when that happens, and tour links made while it's paused are simply longer. Maps older than 30 days are removed by themselves, because they take the most room and can always be made again.
+The secret key can read and change everything in that project, so it belongs in Vercel's settings and `.env.local` only, never in the code. Supabase pauses free projects that nobody uses for a week. The site keeps working when that happens, and tour links made while it's paused are simply longer. Maps take the most room and can always be made again, so they're removed by themselves after 30 days, and sooner when all of them together pass 300 MB of the free 500: the oldest go first. Answers stay, because people share links to them.
+
+**When `supabase/schema.sql` changes,** run the whole file again the same way. It only adds what's missing and keeps what's saved. Until then the site keeps working, and Vercel's log says what the database doesn't have yet.
 
 **GitHub token:** you don't need one. If you add `GITHUB_TOKEN` anyway, make one that can only read public repos. The site uses it for every repo a visitor asks for.
 
@@ -35,6 +37,8 @@ The secret key can read and change everything in that project, so it belongs in 
 - Press **Copy tour link** and open the link in a private window.
 - Paste a city link in a chat app. A picture of the city should appear.
 - Press **Share**, copy the badge, and paste it at the top of this repo's README.
+
+`npm run e2e` checks the same things on your own computer, and more, before they go online. It uses the Chrome you have, and pretends to be GitHub, Gemini and Supabase, so it needs no keys and costs nothing.
 
 ## On your own computer
 

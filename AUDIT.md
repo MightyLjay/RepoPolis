@@ -179,14 +179,15 @@ references in this file, now corrected. Its random comparisons of the old and ne
 
 ## Questions for you
 
-1. **Security headers.** There are none on the pages. A content security policy with `frame-ancestors` would stop
-   other sites from showing RepoPolis inside theirs. Do you want other sites to be able to embed it?
-2. **Rate limits.** They're counted in each server's memory and trust the `x-forwarded-for` header. On Vercel every
-   running copy counts on its own. A shared count (a Supabase table) would make them exact. Worth it?
+1. ~~**Security headers.**~~ Answered no: no other site can show RepoPolis inside its own pages. Every page and
+   answer carries a content security policy and four more headers (phase 5, 2a4ba6b). See
+   [docs/reports/phase-5-security.md](docs/reports/phase-5-security.md).
+2. ~~**Rate limits.**~~ Answered: the counts stay in each server's memory. Vercel writes the `x-forwarded-for` header
+   itself, so a visitor can't fake it, and Google's own free limit stops what two copies of the server let through.
 3. ~~**AI per visitor.**~~ Answered: lowered from 15 to 5 a minute in phase 2 (c2c8ccc). See
    [docs/reports/phase-2-server.md](docs/reports/phase-2-server.md).
-4. **Database size.** Anyone can make and save maps of any public repo, and Supabase's free plan has 500 MB. Keep
-   only maps under a size, or clear old ones?
+4. ~~**Database size.**~~ Answered: all saved maps together stay under 300 MB, and the oldest go first (phase 5,
+   cd5bc23). Answers stay. It needs `supabase/schema.sql` to be run once more.
 5. ~~**Linter.**~~ Answered yes. ESLint with Next.js's settings and `npm run lint` came in phase 1 (a4f1387), with
    a GitHub workflow that runs every check (dc75ec3). See
    [docs/reports/phase-1-safety-net.md](docs/reports/phase-1-safety-net.md).
