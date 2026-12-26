@@ -159,7 +159,7 @@ function patience(): number {
 // Supabase has a plain web address for every table and function, so this needs no extra package.
 // If it's down, the site keeps working from memory, and only tries it again after a minute:
 // otherwise every visitor would wait for a database that doesn't answer.
-async function supabase(path: string, init: RequestInit = {}): Promise<unknown[] | null> {
+async function supabase(path: string, init: RequestInit = {}, onFail = () => void (restUntil = Date.now() + REST)): Promise<unknown[] | null> {
   if (!hasStore() || Date.now() < restUntil) return null;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY!;
   try {
@@ -182,7 +182,7 @@ async function supabase(path: string, init: RequestInit = {}): Promise<unknown[]
     return rows;
   } catch (err) {
     awakeBy = 0;
-    restUntil = Date.now() + REST;
+    onFail();
     console.warn("Supabase didn't answer:", (err as Error).message);
     return null;
   }
@@ -203,18 +203,24 @@ const MAP_DAYS = 30;
 /** All saved maps together, in bytes. The rest of the 500 MB is for answers, which stay. */
 const MAP_SPACE = 300_000_000;
 
-/** Maps take the most room and can always be made again, so old ones go. Answers stay, because people share links to them. */
-async function clearOldMaps(): Promise<void> {
-  const before = new Date(Date.now() - MAP_DAYS * 24 * HOUR).toISOString();
-  await supabase(`results?key=like.map:*&created_at=lt.${before}`, { method: "DELETE" });
+let tidyAgain = 0;
+
+/**
+ * Maps take the most room and can always be made again, so old ones go. Answers stay, because people share links to
+ * them. When this fails, only this waits a minute: the database may be fine for everything else.
+ */
+async function tidy(path: string, init: RequestInit): Promise<void> {
+  if (Date.now() >= tidyAgain) await supabase(path, init, () => void (tidyAgain = Date.now() + REST));
 }
+const keepMapsUnder = (most: number) => tidy("rpc/clear_old_maps", { method: "POST", body: JSON.stringify({ most }) });
+const clearMapsBefore = (day: Date) => tidy(`results?key=like.map:*&created_at=lt.${day.toISOString()}`, { method: "DELETE" });
 
 export async function save(key: string, value: unknown): Promise<boolean> {
   if (!hasStore()) return false;
   const data = gzipSync(JSON.stringify(value)).toString("base64");
   if (data.length > LARGEST) return false;
   const saved = !!(await supabase("results", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ key, data }) }));
-  if (saved && key.startsWith("map:")) await supabase("rpc/clear_old_maps", { method: "POST", body: JSON.stringify({ most: MAP_SPACE }) });
-  if (saved && Math.random() < 0.05) await clearOldMaps(); // now and then is enough
+  if (saved && key.startsWith("map:")) await keepMapsUnder(MAP_SPACE);
+  if (saved && Math.random() < 0.05) await clearMapsBefore(new Date(Date.now() - MAP_DAYS * 24 * HOUR)); // now and then is enough
   return saved;
 }

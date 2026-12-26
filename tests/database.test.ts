@@ -11,7 +11,7 @@ const realNow = Date.now, realFetch = globalThis.fetch, realTimeout = AbortSigna
 let ahead = 0;
 /** How long each call was allowed to take, in seconds. */
 let waits: number[] = [];
-let answer: (path: string, body: string) => Promise<Response>;
+let answer: (path: string, body: string, method?: string) => Promise<Response>;
 
 beforeEach(() => {
   process.env.SUPABASE_URL = "https://database.example";
@@ -23,7 +23,7 @@ beforeEach(() => {
   Date.now = () => start + ahead; // stands still, unless a test moves it
   mock.method(AbortSignal, "timeout", (ms: number) => (waits.push(ms / SECOND), realTimeout.call(AbortSignal, ms)));
   mock.method(Math, "random", () => 1); // one save in 20 also looks for maps older than 30 days, but not here
-  globalThis.fetch = (input, init) => answer(new URL(String(input)).pathname, String(init?.body));
+  globalThis.fetch = (input, init) => answer(new URL(String(input)).pathname, String(init?.body), init?.method);
 });
 afterEach(() => {
   Date.now = realNow;
@@ -93,6 +93,30 @@ test("a database that hasn't got the new function yet still saves everything", a
   assert.equal(await save("map:6:corner/shop@2", {}), true, "the database must not be left alone for a minute because of this");
   assert.equal(saved, 2);
   assert.match(warnings.join(), /supabase\/schema\.sql/);
+});
+
+test("a cleanup that fails or hangs doesn't keep the server from its working database", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  for (const broken of [async () => new Response("no", { status: 500 }), async () => { throw new Error("timeout"); }]) {
+    ahead += 60 * MINUTE;
+    let cleanups = 0, saved = 0;
+    answer = async (path) => path === "/rest/v1/results" ? (saved++, new Response(null, { status: 201 })) : (cleanups++, broken());
+    assert.equal(await save("map:6:corner/shop@1", {}), true);
+    assert.equal(await save("ask:2:corner/shop@1:ab", {}), true, "an answer right after it is still saved");
+    assert.equal(await save("map:6:corner/shop@2", {}), true);
+    assert.deepEqual([saved, cleanups], [3, 1], "the cleanup itself is left alone for a minute, so nobody waits for it again");
+    ahead += 61 * SECOND;
+    await save("map:6:corner/shop@3", {});
+    assert.equal(cleanups, 2);
+  }
+});
+
+test("looking for maps older than 30 days can fail without harm too", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  t.mock.method(Math, "random", () => 0); // its turn at every save
+  answer = async (_, __, method) => method === "DELETE" ? new Response("no", { status: 500 }) : new Response(null, { status: 201 });
+  assert.equal(await save("ask:2:corner/shop@1:ab", {}), true);
+  assert.equal(await save("ask:2:corner/shop@1:cd", {}), true);
 });
 
 /** A real Postgres with our schema, set up the way Supabase does it. */
