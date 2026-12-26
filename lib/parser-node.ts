@@ -5,7 +5,7 @@ import { grammarFile } from "./languages.ts";
 import { createParser, type Engine } from "./parser.ts";
 
 // Plain paths on purpose. Next.js rewrites import() and require() while bundling, which breaks the lookup.
-// next.config.mjs lists these files, so they're there on Vercel as well.
+// next.config.ts lists these files, so they're there on Vercel as well.
 const NODE_MODULES = path.join(process.cwd(), "node_modules");
 const ENGINE = path.join(NODE_MODULES, "web-tree-sitter");
 

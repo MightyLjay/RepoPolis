@@ -1,3 +1,6 @@
+import type { NextConfig } from "next";
+import { securityHeaders } from "./lib/headers.ts";
+
 const treeSitterFiles = [
   "./node_modules/web-tree-sitter/tree-sitter.cjs",
   "./node_modules/web-tree-sitter/tree-sitter.wasm",
@@ -5,10 +8,11 @@ const treeSitterFiles = [
   "./node_modules/@repomix/tree-sitter-wasms/out/tree-sitter-swift.wasm",
 ];
 
-/** @type {import('next').NextConfig} */
-const nextConfig = {
+const nextConfig: NextConfig = {
   devIndicators: false, // its button covers the map key
   agentRules: false, // the dev server would add a file of its own to the project
+  poweredByHeader: false,
+  headers: async () => [{ source: "/:path*", headers: securityHeaders(process.env.NODE_ENV === "development") }],
 
   // Tree-sitter's files are opened by path, so Next.js can't tell they're needed. Without this
   // they'd be missing on Vercel, and the live site would quietly fall back to regex.
