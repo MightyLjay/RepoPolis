@@ -52,11 +52,16 @@ const SUPPORTING = /(^|\/)(tests?|__tests__|specs?|e2e|fixtures?|testdata|exampl
 /** Tests, examples and documents: they talk about the code, but aren't how it works. */
 export const isSupporting = (path: string) => SUPPORTING.test(path);
 
+/** Code of an example app, without its own tests and documents. */
+const isExample = (path: string) => /(^|\/)(examples?|samples?)\//i.test(path) && !isSupporting(path.replace(/(^|\/)(examples?|samples?)(?=\/)/gi, "$1"));
+
 export interface Match {
   file: RepoFile;
   score: number;
   /** The words from the question that led here. */
   words: string[];
+  /** False when only words that mean the same led here, such as "session" for "login". */
+  exact: boolean;
 }
 
 /** The words in a question that could be in a name. */
@@ -116,11 +121,14 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
   for (const k of known) {
     let score = 0;
     const words: string[] = [];
+    let exact = false;
     for (const { word, same } of wanted) {
       let best = 0;
       for (const [w, weight] of same) {
         const place = (k.name.has(w) ? 6 : 0) + (k.inside.has(w) ? 2 + Math.log2(k.inside.get(w)!) : 0) + (k.folders.has(w) ? 2 : 0);
-        if (place) best = Math.max(best, place * weight * rarity(w));
+        if (!place) continue;
+        best = Math.max(best, place * weight * rarity(w));
+        if (weight === 1) exact = true;
       }
       if (best) words.push(word);
       score += best;
@@ -128,7 +136,7 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
     if (!score) continue;
     score *= 1 + Math.log2(1 + k.file.importedBy) * 0.08;
     if (k.file.parsedBy === "none" && !aboutTests) score *= 0.6;
-    scores.set(k.file.path, { file: k.file, score, words });
+    scores.set(k.file.path, { file: k.file, score, words, exact });
   }
 
   // Files next to a good match often matter too, so let some of the score travel along the roads.
@@ -143,5 +151,8 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
   const sorted = [...scores.values()].sort((a, b) => b.score - a.score || a.file.path.localeCompare(b.file.path));
   // Tests and documents use the same words as the code they're about. Show them only when asked, or when there's nothing else.
   const main = sorted.filter((m) => aboutTests || !isSupporting(m.file.path));
-  return (main.length ? main : sorted).slice(0, limit);
+  if (!main.length) return sorted.slice(0, limit);
+  // Flask itself has sessions but no login. The app in its tutorial has one, and that's what someone asking about it wants to see.
+  const examples = main.some((m) => m.exact) ? [] : sorted.filter((m) => m.exact && isExample(m.file.path));
+  return [...examples, ...main].slice(0, limit);
 }

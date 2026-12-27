@@ -72,6 +72,30 @@ test("a question leads to the files that do it, not to the tests or the .env fil
   assert.deepEqual(relevantFiles(map, "how does it work"), []);
 });
 
+test("an example app that does it is found, when the project itself doesn't", async () => {
+  // Like Flask: the library only keeps sessions, and the tutorial's app is what logs people in.
+  const library = {
+    "src/sessions.py": "class Session:\n    pass\n\ndef open_session():\n    pass\n",
+    "src/app.py": "import sessions\n\ndef run():\n    pass\n",
+    "examples/tutorial/auth.py": "def login():\n    pass\n\ndef logout():\n    pass\n",
+    "examples/tutorial/templates/login.html": "<form><input name=user></form>",
+    "examples/tutorial/tests/test_login.py": "def test_login():\n    pass\n",
+    "docs/login.md": "# Logging in",
+  };
+  const question = "How does logging in work?";
+  const map = await mapOf(library);
+  const found = relevantFiles(map, question).map((m) => m.file.path);
+  assert.deepEqual(found.slice(0, 2).sort(), ["examples/tutorial/auth.py", "examples/tutorial/templates/login.html"]);
+  assert.ok(found.includes("src/sessions.py"), "the project's own part of it stays");
+  assert.ok(!found.some((path) => /test_|^docs/.test(path)), found.join());
+  const { excerpts } = await contextForQuestion(map, question, async (path) => library[path as keyof typeof library]);
+  assert.ok(excerpts.some((e) => e.path === "examples/tutorial/auth.py" && e.text.includes("def login")), "the AI gets to read it");
+
+  // A project that does it itself: its examples only show how to use that.
+  const own = await mapOf({ ...library, "src/login.py": "def login():\n    pass\n\ndef logout():\n    pass\n" });
+  assert.ok(!relevantFiles(own, question).some((m) => m.file.path.startsWith("examples/")));
+});
+
 test("an answer without AI only states facts, and goes from the start to what it uses", async () => {
   const map = await mapOf(SHOP);
   const answer = answerBySearch(map, "login and payment");
