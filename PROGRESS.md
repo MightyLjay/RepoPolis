@@ -117,7 +117,7 @@ Nothing waits on them. Still open: 5, 6 and 7.
 4. ~~**Name:**~~ Answered: RepoPolis, the same as the GitHub repo. "Polis" is Greek for city.
 5. **Explain button:** a file is explained when you press "Explain in plain English", not on every click, to save the free limit. Keep it that way?
 6. **Look:** green highway signs, the island, the Overpass typeface. Do you like the direction?
-7. **Dev log:** what did you change or rewrite yourself? I never guess that part. The headings just say "Built" now, like the rest of the repo. Your portfolio has a section about how AI helped: should the log say more for that?
+7. **Dev log:** what did you change or rewrite yourself? That part is still empty in every entry, and the log stops at 17 December.
 
 ## Finished: buildings you can look into
 

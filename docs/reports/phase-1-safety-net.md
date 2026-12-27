@@ -116,7 +116,7 @@ No errors in the console.
 
 ## Questions for me
 
-1. **React Compiler rules.** 46 of the 60 warnings come from rules for the React Compiler. Making them pass means
+1. **React Compiler rules.** 47 of the 60 warnings come from rules for the React Compiler. Making them pass means
    reworking how the 3D scene, the explorer and the panels keep state, with browser checks afterwards. Do that in a
    later phase and make them errors again, or leave them as warnings? Until then, lint could also be told to fail
    when there are more than today's 60 warnings (`eslint --max-warnings 60`), so no new ones slip in.

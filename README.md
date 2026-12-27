@@ -6,7 +6,7 @@ Explore any codebase as a 3D city. Paste a GitHub link, or pick any code folder 
 
 **Try it: https://repopolis-zeta.vercel.app**
 
-![This project as a city at night. The question "How does a GitHub link become a city?" is answered with three lit buildings, a road between them, a short text and a diagram](docs/city.jpg)
+![This project as a city at night. The question "How does a GitHub link become a city?" is answered with three lit buildings, the roads between them, a short text and a diagram](docs/city.jpg)
 
 *RepoPolis explaining its own code. [Open this city](https://repopolis-zeta.vercel.app/MightyLjay/RepoPolis).*
 
@@ -27,7 +27,7 @@ Explore any codebase as a 3D city. Paste a GitHub link, or pick any code folder 
 
 ## Run it
 
-You need Node.js 20.19 or newer, and on 22 at least 22.13 (24 is best). The code reader uses `process.getBuiltinModule`, which arrived in 20.16, and ESLint needs the versions above. `npm run e2e` needs 22.18 or newer, and Chrome.
+You need Node.js 24 (tested), or 22.13 or newer in the 22 series: the AI and diagram packages ask for 22.12, and ESLint for 22.13. `npm run e2e` needs 22.18 or newer, and Chrome.
 
 ```bash
 npm install
@@ -145,7 +145,7 @@ Tree-sitter reads JavaScript, TypeScript, Python, Go, Java, Kotlin, Scala, Rust,
 
 - **On every push,** GitHub runs the type check, the linter, the unit tests, the build, and tests that walk through the site in Chrome ([the workflow](.github/workflows/ci.yml), [its runs](https://github.com/MightyLjay/RepoPolis/actions)).
 - **Accuracy** is measured on 15 public projects in 13 languages: [docs/accuracy.md](docs/accuracy.md).
-- **An audit** of the whole project found 37 problems. All are fixed: [AUDIT.md](AUDIT.md). The work was done in seven phases, each with a report: [docs/reports](docs/reports).
+- **An audit** of the whole project found 37 problems: [AUDIT.md](AUDIT.md). 17 were fixed right away and the rest in seven phases, each with a report: [docs/reports](docs/reports).
 
 ## Put it online
 

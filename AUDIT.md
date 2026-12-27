@@ -6,7 +6,7 @@ deploy.
 ## Status on 28 December 2026
 
 - **Findings:** all 37 are fixed, in `main` and on the live site, https://repopolis-zeta.vercel.app. Each fix's commit
-  is in the tables below.
+  is in the tables below. One part of finding 11 works on an ordinary server, but not on Vercel: see its row.
 - **Tests:** 33 of the 37 have a test that runs on every push. The other four are 7, 14 and 15, which were tried again
   in Chrome on 28 December, and 18, which only removed code that did nothing.
 - **Questions:** all nine are answered.
@@ -128,7 +128,7 @@ Line numbers of findings fixed in the audit are from `demo-ready`, those of find
 | 8 | Opening a big project's city held the page while the search box tried 11 example questions, each gathering every word again. Signal-iOS: 1.2 s | `lib/local-answer.ts:106`, `lib/relevant.ts:80-90` | Fixed, dd04194 (0.3 s) |
 | 9 | Go modules ending in `/v4` (Echo, Fiber, chi) were called "v4", so their files lost their roads | `lib/analyze.ts:150` | Fixed, 24d14c4 and 7c820de (a folder really called `v1` keeps that name) |
 | 10 | Go and Java folder imports check every name in the folder. About 5 s on a made-up project the size of Kubernetes | `lib/names.ts:94-101` | Fixed, 8b12fad (phase 3). A folder import looks up the names the file uses, or the folder's names when those are fewer, with the same roads in the same order. A made-up Go project of 5,000 files: 7.3 s before, 1.0 s after |
-| 11 | Maps wait in one line, three at a time, with no limit on how many wait and no way to drop one whose visitor gave up | `lib/server/maps.ts:63` | Fixed, 249b308, 249a17c and 46ac92e (phase 2). At most 10 wait; the next visitor gets 503, "busy, try again in a minute", and isn't charged a map. A map leaves the line once everyone waiting for it has left; until then it keeps its place. A production build showed the request's signal ends about 1 s after the visitor leaves |
+| 11 | Maps wait in one line, three at a time, with no limit on how many wait and no way to drop one whose visitor gave up | `lib/server/maps.ts:63` | Fixed, 249b308, 249a17c and 46ac92e (phase 2). At most 10 wait; the next visitor gets 503, "busy, try again in a minute", and isn't charged a map. A map leaves the line once everyone waiting for it has left; until then it keeps its place. A production build showed the request's signal ends about 1 s after the visitor leaves. On Vercel it doesn't: that has to be switched on in a `vercel.json`, says its documentation. So on the live site a map is still made after its visitor left, and saved for the next one. The limit of 10 works there |
 
 ### Low
 
