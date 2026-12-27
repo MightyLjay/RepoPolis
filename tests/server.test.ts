@@ -384,44 +384,71 @@ test("each kind of failure gets its own status, and the visitor a plain message"
   assert.ok(logged.some((part) => String(part instanceof Error ? part.message : part).includes("secret detail")), "the log has the details");
 });
 
-test("only an answer that was really saved gets a number for a short link", async () => {
-  // A pretend Gemini, on the pretend internet.
-  const realFetch_ = globalThis.fetch;
+let later = 0;
+/** Runs this with a pretend Gemini on the pretend internet, and a way to ask about the shop. */
+async function withAi(run: (ask: (commit: string, text?: string) => Promise<{ id?: string; text: string; stops: unknown[] }>, says: (text: string, stops: unknown[]) => void) => Promise<void>) {
+  const before = globalThis.fetch;
+  let reply = { text: "The shop sells things.", stops: [{ path: "shop.js", title: "The shop", caption: "It sells." }] as unknown[], diagram: { boxes: [], arrows: [] } };
   globalThis.fetch = async (input, init) => {
-    if (new URL(String(input)).hostname !== "gemini.example") return realFetch_(input, init);
-    const text = JSON.stringify({ text: "The shop sells things.", stops: [{ path: "shop.js", title: "The shop", caption: "It sells." }], diagram: { boxes: [], arrows: [] } });
-    return Response.json({ candidates: [{ content: { role: "model", parts: [{ text }] }, finishReason: "STOP" }], usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1, totalTokenCount: 2 } });
+    if (new URL(String(input)).hostname !== "gemini.example") return before(input, init);
+    return Response.json({ candidates: [{ content: { role: "model", parts: [{ text: JSON.stringify(reply) }] }, finishReason: "STOP" }], usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1, totalTokenCount: 2 } });
   };
   process.env.GOOGLE_GENERATIVE_AI_API_KEY = "pretend";
   process.env.GOOGLE_GENERATIVE_AI_BASE_URL = "https://gemini.example/v1beta";
   // Later than any pause after a database failure in the tests before this one.
-  const real = Date.now;
-  Date.now = () => real() + 1000 * 3600_000;
+  const real = Date.now, hours = (later += 1000);
+  Date.now = () => real() + hours * 3600_000;
   try {
     const { POST: ask } = await import("../app/api/ask/route.ts");
-    const question = async (commit: string, text = "How does the shop work?") => {
+    await run(async (commit, text = "How does the shop work?") => {
       const res = await ask(new Request("http://x/api/ask", { method: "POST", headers: { "x-forwarded-for": "6.6.6.1" }, body: JSON.stringify({ repo: { owner: "corner", name: "shop", commit }, input: { question: text } }) }));
       const answer = await res.json();
       assert.equal(res.status, 200, JSON.stringify(answer));
-      return answer.id;
-    };
-    assert.ok(await question(MAIN), "saved, so it has a number");
-
-    // From someone's copy of the repo, so never saved. Also not when it comes from memory the second time.
-    assert.equal(await question(FORK), undefined);
-    assert.equal(await question(FORK), undefined, "from memory");
-
-    // The database didn't take it.
-    database = (method, key, body) => (method === "POST" ? new Response("full", { status: 500 }) : working(method, key, body));
-    assert.equal(await question(MAIN, "Where are the prices?"), undefined);
-    assert.equal(await question(MAIN, "Where are the prices?"), undefined, "from memory");
+      return answer;
+    }, (text, stops) => void (reply = { ...reply, text, stops }));
   } finally {
     Date.now = real;
-    globalThis.fetch = realFetch_;
+    globalThis.fetch = before;
     delete process.env.GOOGLE_GENERATIVE_AI_API_KEY;
     delete process.env.GOOGLE_GENERATIVE_AI_BASE_URL;
   }
-});
+}
+
+test("only an answer that was really saved gets a number for a short link", () => withAi(async (ask) => {
+  assert.ok((await ask(MAIN)).id, "saved, so it has a number");
+
+  // From someone's copy of the repo, so never saved. Also not when it comes from memory the second time.
+  assert.equal((await ask(FORK)).id, undefined);
+  assert.equal((await ask(FORK)).id, undefined, "from memory");
+
+  // The database didn't take it.
+  database = (method, key, body) => (method === "POST" ? new Response("full", { status: 500 }) : working(method, key, body));
+  assert.equal((await ask(MAIN, "Where are the prices?")).id, undefined);
+  assert.equal((await ask(MAIN, "Where are the prices?")).id, undefined, "from memory");
+}));
+
+test("an answer that found nothing isn't kept for everyone after", () => withAi(async (ask, says) => {
+  const saved = () => [...rows.keys()].filter((key) => key.startsWith("ask:"));
+  const shop = [{ path: "shop.js", title: "The shop", caption: "It sells." }];
+  says("The project doesn't show that.", []);
+  const nothing = await ask(MAIN);
+  assert.deepEqual([nothing.stops, nothing.id, saved()], [[], undefined, []]);
+
+  // The next server asks again, and this answer is worth keeping.
+  restart();
+  says("The shop sells things.", shop);
+  assert.ok((await ask(MAIN)).id);
+  const [key] = saved();
+  assert.equal(saved().length, 1);
+
+  // One that was saved before this rule makes way too.
+  restart();
+  await save(key, { question: "How does the shop work?", text: "The project doesn't show that.", stops: [], diagram: null, by: "ai" });
+  assert.equal((await ask(MAIN)).stops.length, 1);
+  restart();
+  says("Not asked again.", shop);
+  assert.equal((await ask(MAIN)).text, "The shop sells things.", "the better answer took its place");
+}));
 
 // --- The line of maps waiting to be made ---
 

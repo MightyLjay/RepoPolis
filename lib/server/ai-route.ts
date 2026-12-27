@@ -44,6 +44,8 @@ interface Task<Input, Context, Result> {
   /** Gathers the context for a GitHub repo. For a picked folder, the browser has already done this. */
   gather: (map: RepoMap, input: Input, read: ReadFile) => Promise<Context>;
   run: (model: LanguageModel, context: Context, input: Input) => Promise<Result>;
+  /** Whether this result is good enough to give to everyone who asks the same later. Without this, every result is. */
+  keep?: (result: Result) => boolean;
 }
 
 /** Answers { repo, input } for GitHub repos and { context, input } for picked folders. */
@@ -85,7 +87,7 @@ export async function runTask<Input, Context, Result>(request: Request, task: Ta
         charge(request, "ai", AI_LIMITS); // only here, so opening a saved answer, or one that can't be asked, is free
         return task.run(model, context, input.data);
         // A commit can come from anyone's copy of the repo. What it made the AI say isn't kept under the repo's name.
-      }, { store: () => sure, leaving: request.signal });
+      }, { store: (result) => sure && (task.keep?.(result) ?? true), leaving: request.signal });
       // With the id, the page can make a short link to this answer. Only one that was saved can be opened that way.
       return NextResponse.json(saved ? { ...result, id } : result);
     }

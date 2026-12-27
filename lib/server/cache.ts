@@ -32,7 +32,7 @@ const memory = (shared.repoPolisCache ??= { values: new Map(), busy: new Map() }
 interface Options<T> {
   /** How long to keep it in memory. */
   hours?: number;
-  /** Whether to keep it in Supabase too. Can depend on how the result turned out. */
+  /** Whether to keep it in Supabase too. Can depend on how the result turned out, and then one kept there before has to pass too. */
   store?: boolean | ((value: T) => boolean);
   /** The visitor's request. Without one, the work never stops for anyone leaving. */
   leaving?: AbortSignal;
@@ -102,6 +102,7 @@ export async function cachedAndSaved<T>(key: string, make: Make<T>, options: Opt
     join,
     work: (async () => {
       let value = store ? ((await load(key)) as T | undefined) : undefined;
+      if (value !== undefined && typeof store === "function" && !store(value)) value = undefined;
       let saved = value !== undefined;
       if (value === undefined) {
         value = await make(allGone.signal);
