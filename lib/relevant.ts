@@ -52,15 +52,18 @@ const SUPPORTING = /(^|\/)(tests?|__tests__|specs?|e2e|fixtures?|testdata|exampl
 /** Tests, examples and documents: they talk about the code, but aren't how it works. */
 export const isSupporting = (path: string) => SUPPORTING.test(path);
 
-/** Code of an example app, without its own tests and documents. */
-const isExample = (path: string) => /(^|\/)(examples?|samples?)\//i.test(path) && !isSupporting(path.replace(/(^|\/)(examples?|samples?)(?=\/)/gi, "$1"));
+/** Code of an example app, without its own tests, documents and settings. */
+const isExample = ({ path, parsedBy }: RepoFile) =>
+  parsedBy !== "none" && /(^|\/)(examples?|samples?)\//i.test(path) && !isSupporting(path.replace(/(^|\/)(examples?|samples?)(?=\/)/gi, "$1"));
+/** The AI reads 6 files, so with 3 examples there's always room for the project's own code. */
+const MOST_EXAMPLES = 3;
 
 export interface Match {
   file: RepoFile;
   score: number;
   /** The words from the question that led here. */
   words: string[];
-  /** False when only words that mean the same led here, such as "session" for "login". */
+  /** False when only other words for the same thing led here, such as "session" for "login". */
   exact: boolean;
 }
 
@@ -113,6 +116,10 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
     return { word, same };
   });
 
+  // "auth" is the word "authentication" itself, only shorter. The project's own name is in many paths and says nothing.
+  const ownName = new Set(wordsIn(map.repo.name));
+  const itself = (asked: string, w: string) => (asked.startsWith(w) || w.startsWith(asked)) && !ownName.has(asked);
+
   const { files, known, common } = wordIndex(map);
   const rarity = (w: string) => Math.log(1 + files.length / (1 + (common.get(w) ?? 0)));
 
@@ -128,7 +135,7 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
         const place = (k.name.has(w) ? 6 : 0) + (k.inside.has(w) ? 2 + Math.log2(k.inside.get(w)!) : 0) + (k.folders.has(w) ? 2 : 0);
         if (!place) continue;
         best = Math.max(best, place * weight * rarity(w));
-        if (weight === 1) exact = true;
+        if (itself(stem(word), w)) exact = true;
       }
       if (best) words.push(word);
       score += best;
@@ -153,6 +160,6 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
   const main = sorted.filter((m) => aboutTests || !isSupporting(m.file.path));
   if (!main.length) return sorted.slice(0, limit);
   // Flask itself has sessions but no login. The app in its tutorial has one, and that's what someone asking about it wants to see.
-  const examples = main.some((m) => m.exact) ? [] : sorted.filter((m) => m.exact && isExample(m.file.path));
-  return [...examples, ...main].slice(0, limit);
+  const examples = main.some((m) => m.exact) ? [] : sorted.filter((m) => m.exact && isExample(m.file)).slice(0, MOST_EXAMPLES);
+  return [main[0], ...examples, ...main.slice(1)].slice(0, limit);
 }

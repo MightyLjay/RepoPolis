@@ -85,8 +85,11 @@ test("an example app that does it is found, when the project itself doesn't", as
   const question = "How does logging in work?";
   const map = await mapOf(library);
   const found = relevantFiles(map, question).map((m) => m.file.path);
-  assert.deepEqual(found.slice(0, 2).sort(), ["examples/tutorial/auth.py", "examples/tutorial/templates/login.html"]);
-  assert.ok(found.includes("src/sessions.py"), "the project's own part of it stays");
+  assert.equal(found[0], "src/sessions.py", "the project's own part of it stays, and stays first");
+  assert.deepEqual(found.slice(1, 3).sort(), ["examples/tutorial/auth.py", "examples/tutorial/templates/login.html"]);
+  // Every file in src/flask has the project's name in its path. That doesn't mean it does what is asked.
+  const named = { ...map, repo: { ...map.repo, name: "src" } };
+  assert.ok(relevantFiles(named, "How does logging in work in src?").some((m) => m.file.path === "examples/tutorial/auth.py"));
   assert.ok(!found.some((path) => /test_|^docs/.test(path)), found.join());
   const { excerpts } = await contextForQuestion(map, question, async (path) => library[path as keyof typeof library]);
   assert.ok(excerpts.some((e) => e.path === "examples/tutorial/auth.py" && e.text.includes("def login")), "the AI gets to read it");
@@ -94,6 +97,25 @@ test("an example app that does it is found, when the project itself doesn't", as
   // A project that does it itself: its examples only show how to use that.
   const own = await mapOf({ ...library, "src/login.py": "def login():\n    pass\n\ndef logout():\n    pass\n" });
   assert.ok(!relevantFiles(own, question).some((m) => m.file.path.startsWith("examples/")));
+});
+
+test("examples never push out the project's own code", async () => {
+  const many = (name: string) => Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`examples/app${i}/${name}.py`, `def ${name}():\n    pass\n`]));
+  const paths = async (files: Record<string, string>, question: string) => relevantFiles(await mapOf(files), question, 6).map((m) => m.file.path);
+  const own = { "src/session.py": "def open_session():\n    pass\n", "src/account.py": "def account():\n    pass\n", "src/password.py": "def password():\n    pass\n" };
+
+  // "auth" is short for "authentication", and "pay" is part of "payments": that's the word itself.
+  for (const [mine, theirs, question] of [["src/auth.py", "authentication", "How does authentication work?"], ["src/pay.py", "payments", "How are payments handled?"]]) {
+    const found = await paths({ ...own, [mine]: "def run():\n    pass\n", ...many(theirs) }, question);
+    assert.ok(found.includes(mine), found.join());
+    assert.ok(!found.some((path) => path.startsWith("examples/")), found.join());
+  }
+  // Only other words for it: a few examples, next to all of the project's own.
+  const found = await paths({ ...own, ...many("login") }, "How does logging in work?");
+  assert.equal(found.filter((path) => path.startsWith("src/")).length, 3, found.join());
+  assert.equal(found.filter((path) => path.startsWith("examples/")).length, 3);
+  // A readme isn't an example app.
+  assert.deepEqual(await paths({ "src/session.py": own["src/session.py"], "examples/login/README.md": "# Login" }, "How does logging in work?"), ["src/session.py"]);
 });
 
 test("an answer without AI only states facts, and goes from the start to what it uses", async () => {
