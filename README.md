@@ -6,7 +6,9 @@ Explore any codebase as a 3D city. Paste a GitHub link, or pick any code folder 
 
 **Try it: https://repopolis-zeta.vercel.app**
 
-![This project drawn as a city at night: every file is a building, every folder a district](docs/city.png)
+![This project as a city at night. The question "How does a GitHub link become a city?" is answered with three lit buildings, a road between them, a short text and a diagram](docs/city.jpg)
+
+*RepoPolis explaining its own code. [Open this city](https://repopolis-zeta.vercel.app/MightyLjay/RepoPolis).*
 
 - **Buildings** are files. Taller means more lines, wider means more files use it, and each row of windows is a function.
 - **Districts** are folders near the top of the repo. Big ones are split into their subfolders automatically.
@@ -20,6 +22,8 @@ Explore any codebase as a 3D city. Paste a GitHub link, or pick any code folder 
 **No 3D? No problem.** The list view shows the same map as text and simple bars, and opens the same files, answers and tours. Everything works with only a keyboard.
 
 **Share it.** The address always leads to the place you have open. Every answer has a link that opens the same tour on the same version of the code. Links to a city show a picture of it in chat apps, and there's a badge for your README.
+
+**Built with** Next.js, React, TypeScript, three.js, tree-sitter (reads code the way a compiler does), Google's Gemini, Supabase and Vercel. All of it runs on free plans.
 
 ## Run it
 
@@ -61,6 +65,7 @@ Each run saves `maps/<owner>-<repo>.json`.
 | File | Job |
 |---|---|
 | `lib/branches.ts` | Asks GitHub which commit a branch is at, so a map we made before doesn't have to be made again |
+| `lib/map-github.ts` | From a GitHub link to a finished map, within the time a server gets |
 | `lib/github.ts` | Downloads the whole repo as one `.tar.gz` (one request, not one per file) |
 | `lib/tar.ts` | Unpacks it a little at a time, with no extra packages, so a big repo never fills the memory |
 | `lib/folders.ts` | Tells the folders that tools made, like `node_modules`, from a project's own folders with the same name. Keeps the names of libraries, built files and PDFs in case a page links to them |
@@ -70,12 +75,13 @@ Each run saves `maps/<owner>-<repo>.json`.
 | `lib/parser.ts` | Reads imports with tree-sitter. Where tree-sitter can't, it uses regex and marks the file `"parsedBy": "regex"` (estimated) |
 | `lib/parser-node.ts`, `lib/parser-browser.ts` | Tell the parser where tree-sitter's files are: on disk, or by URL |
 | `lib/grammar-fixes.ts` | Repairs a bug in the Swift grammar as it loads, which made every Swift file after the first slow and wrong |
-| `lib/folder.ts`, `lib/folder-worker.ts` | Read a picked folder and map it in a background thread in the browser |
+| `lib/folder.ts`, `lib/folder-map.ts`, `lib/folder-worker.ts` | Read a picked folder and map it in a background thread in the browser |
 | `lib/resolve.ts` | Turns `"../utils"` or `app.models` into a real file in the repo, or an outside package name |
 | `lib/project.ts`, `lib/source-sets.ts` | Read a project's own settings, and know which Java and Kotlin folders see each other, so imports lead to the right file |
 | `lib/analyze.ts` | Builds the final map: files, districts, roads, stats |
 | `lib/symbols.ts`, `lib/names.ts` | List the functions inside each file (and the parts of a web page), and connect files that use each other without an import |
 | `app/api/analyze/route.ts` | `POST /api/analyze` with `{ "url": "…" }` returns the map |
+| `lib/problem.ts` | The problems we can explain to a visitor, each with its own status. Anything else gets a general message, and the details go to the server's log |
 | `lib/headers.ts` | The security headers: what a page may load, and that no other site can show RepoPolis inside its own pages |
 | `scripts/copy-wasm.ts`, `scripts/make-demo.ts` | Prepare tree-sitter's files and the start page's city. Run by themselves before `dev` and `build` |
 
@@ -103,7 +109,7 @@ Questions, explanations and tours:
 | `lib/secrets.ts` | Skips files that hold secrets, and takes passwords and keys out of the rest |
 | `lib/ai/tasks.ts`, `lib/ai/model.ts` | What we ask the AI, and the shape its answer must have. Change the provider in `model.ts` |
 | `lib/tour.ts` | Checks every answer: files that aren't on the map are dropped. Also writes the Mermaid diagram, so the AI never writes diagram code |
-| `lib/server/` | Remembers results, limits how often one visitor can ask, and runs the AI routes |
+| `lib/server/` | Remembers results, limits how often one visitor can ask, keeps the line of maps waiting to be made, and runs the AI routes |
 | `components/use-address.ts` | Keeps the open place in the address, for Back, reload and links |
 | `components/use-guide.ts` | Ties it together on the page: asking permission, asking the AI, and falling back to search |
 
@@ -134,6 +140,12 @@ Tree-sitter reads JavaScript, TypeScript, Python, Go, Java, Kotlin, Scala, Rust,
 ```
 
 `label` stays empty: AI names are made after the map and kept apart from it. Use `commit` as the cache key: the same commit always gives the same map.
+
+## How it's checked
+
+- **On every push,** GitHub runs the type check, the linter, the unit tests, the build, and tests that walk through the site in Chrome ([the workflow](.github/workflows/ci.yml), [its runs](https://github.com/MightyLjay/RepoPolis/actions)).
+- **Accuracy** is measured on 15 public projects in 13 languages: [docs/accuracy.md](docs/accuracy.md).
+- **An audit** of the whole project found 37 problems. All are fixed: [AUDIT.md](AUDIT.md). The work was done in seven phases, each with a report: [docs/reports](docs/reports).
 
 ## Put it online
 

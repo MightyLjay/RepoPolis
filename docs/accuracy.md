@@ -1,6 +1,6 @@
 # How accurate is the map?
 
-Measured on 2026-12-25 with `npm run accuracy` on 15 public projects, at their newest commit that day.
+Measured on 2026-12-25 with `npm run accuracy` on 15 public projects, at their newest commit that day. Measured again on 2026-12-28 on the same commits: the same files, roads, imports and misses.
 
 | Repo | Main language | Files | Exact | Estimated | Roads | Imports found | Missed | Time |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

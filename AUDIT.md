@@ -1,6 +1,20 @@
 # Audit, 22 and 23 December 2026
 
-Branch `audit`, made from `demo-ready` (dbaa36b). Nothing here is pushed, merged or deployed.
+Made on the branch `audit`, from `demo-ready` (dbaa36b). It has been in `main`, and online, since the site's first
+deploy.
+
+## Status on 28 December 2026
+
+- **Findings:** all 37 are fixed, in `main` and on the live site, https://repopolis-zeta.vercel.app. Each fix's commit
+  is in the tables below.
+- **Tests:** 33 of the 37 have a test that runs on every push. The other four are 7, 14 and 15, which were tried again
+  in Chrome on 28 December, and 18, which only removed code that did nothing.
+- **Questions:** all nine are answered.
+- **Not checked yet:** Firefox, Safari, a real phone and the browser's own folder window. See "Not verified" at the end.
+
+The rest of this file is the audit as it was made, with each finding's status kept up to date. The seven phases that
+followed each have a report in [docs/reports](docs/reports), and the
+[last one](docs/reports/phase-7-wrap-up.md) sums them all up.
 
 ## Plan
 
@@ -92,7 +106,7 @@ The same checks on the final build of `audit`, with the same three servers.
 
 ## Findings
 
-Line numbers of fixed findings are from `demo-ready`, before the fix. Open ones are from `audit`.
+Line numbers of findings fixed in the audit are from `demo-ready`, those of findings fixed in a phase from `audit`.
 "Fixed" means a test that failed first and passes now, unless it says the check was done in the browser.
 
 ### High
@@ -123,7 +137,7 @@ Line numbers of fixed findings are from `demo-ready`, before the fix. Open ones 
 | 12 | A tour packed into a link could carry the number of another saved answer, so "Copy tour link" would lead somewhere else | `lib/share.ts` (`openSharedTour`) | Fixed, ed26388 |
 | 13 | Two districts could get the same name ("Town hall" and "Town Hall" on sindresorhus/ky) | `lib/ai/tasks.ts:52-61` | Fixed, 867c26a and 6b77cd6. Districts past the first 80, which the AI never sees, aren't checked |
 | 14 | During a tour, pressing right on a district's bars also moved the tour on | `components/tour-bar.tsx:28` | Fixed, 9e4090a. Checked in Chrome: stop 2 before, stays at stop 1 after |
-| 15 | The roads stayed at the old height when an open building changed height | `components/explorer.tsx:373` | Fixed, cf9fe71. Height change checked by script, not looked at in the browser |
+| 15 | The roads stayed at the old height when an open building changed height | `components/explorer.tsx:373` | Fixed, cf9fe71. Height change checked by script then. Seen in Chrome in phase 7: after switching to a phone's size, the roads start at the roof of the lower building |
 | 16 | An import that climbs out of the repo (`../../outside.js`) drew a road to the top folder's index | `lib/resolve.ts:119` | Fixed, 11bb775 |
 | 17 | Deno imports showed up as a package called "https:", and `npm:`/`jsr:` kept their prefix | `lib/resolve.ts:132` | Fixed, 71e308b. A web address is now named by its site (`deno.land`, `esm.sh`), so all packages from one site count as one |
 | 18 | Dead code: a sign check against a value that never changed, an unused import | `components/city/scene.tsx:12,60`, `components/city/signs.tsx:51,63` | Fixed, 9d4288a |
@@ -197,7 +211,7 @@ references in this file, now corrected. Its random comparisons of the old and ne
    phase 4, f1e9476). See [docs/reports/phase-4-page.md](docs/reports/phase-4-page.md).
 8. ~~**Old Safari.**~~ Answered yes: browsers without `DecompressionStream` are asked to update (finding 26, phase 4,
    7563d7c).
-9. **This branch.** `audit` holds every commit in `git log demo-ready..audit`, none pushed. Merge it, and when?
+9. ~~**This branch.**~~ Answered: merged and pushed to `main` (4e4ecae), before phase 1.
 
 ## Not verified
 
@@ -207,9 +221,10 @@ references in this file, now corrected. Its random comparisons of the old and ne
   saved maps and answers come back, and a short link opens in a private window.
 - **Vercel.** Limits per running copy were not checked there. The 4.5 MB answer limit and the times were, in phase 6: a
   map of 6.5 MB arrives, because it's sent zipped.
-- **Firefox and Safari.** Every browser check ran in Chrome.
+- **Firefox, Safari and a real phone.** Every browser check ran in Chrome, also the ones at a phone's size.
 - **The real folder dialog.** The browser checks hand the files to the page directly.
-- **Going offline** and then opening `/folder`.
-- **The roads' height** (finding 15) was checked by script, not looked at.
+- **Going offline** and then opening `/folder`. Tried in phase 7 on the live site: with the connection gone, picking a
+  folder on the start page says "The folder reader couldn't start. Reload the page and try again." The page stays, but
+  reloading doesn't help without a connection.
 - **The AI's failure paths with the real Gemini.** They were checked with a made-up key and a pretend AI in the tests.
   With the real key, only the main flows ran, a handful of free requests.

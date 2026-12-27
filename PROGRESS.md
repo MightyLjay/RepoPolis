@@ -4,7 +4,22 @@ What we're doing, what's finished, and what to improve. Tick a box when the work
 
 ## Doing now
 
-Nothing is half done. One step only you can take: run `supabase/schema.sql` once more in Supabase, which keeps saved maps under 300 MB.
+Nothing is half done. The audit's 37 findings are fixed and its seven phases are finished. [The last report](docs/reports/phase-7-wrap-up.md) sums them up.
+
+One step only you can take: run `supabase/schema.sql` once more in Supabase, which keeps saved maps under 300 MB. On 28 December the site's log still asked for it.
+
+## Finished: the audit and its seven phases
+
+[AUDIT.md](AUDIT.md) lists what was found on 22 and 23 December. (The phases 1 to 4 further down this page are the ones the app was built in, before that.)
+
+- [x] The audit: 37 findings, 17 of them fixed right away
+- [x] Phase 1, [safety net](docs/reports/phase-1-safety-net.md): a linter, and a check of everything on GitHub at every push
+- [x] Phase 2, [the server](docs/reports/phase-2-server.md): the right message for each failure, at most 10 maps waiting, 5 AI answers a minute per visitor
+- [x] Phase 3, [the map](docs/reports/phase-3-map.md): more imports lead to the right file, and big Go projects are connected seven times faster
+- [x] Phase 4, [the page](docs/reports/phase-4-page.md): eight small problems in the page and the city
+- [x] Phase 5, [security](docs/reports/phase-5-security.md): security headers, a limit for saved maps, and tests that walk through the site in Chrome
+- [x] Phase 6, [live](docs/reports/phase-6-live.md): everything tried on the real site
+- [x] Phase 7, [wrap-up](docs/reports/phase-7-wrap-up.md): these documents, and a new picture in the README
 
 ## Finished: phase 6, live
 
@@ -94,7 +109,7 @@ The page:
 
 ## Questions for you
 
-Saved up while you were away. Nothing waits on them.
+Nothing waits on them. Still open: 5, 6 and 7.
 
 1. ~~**AI key:**~~ Answered: a free key from https://aistudio.google.com/apikey is in `.env.local`. With the real Gemini, Flash took 23 to 42 seconds per question, so the default is now Flash-Lite, at about 5 to 13 seconds.
 2. ~~**Supabase:**~~ Answered: a free project in Frankfurt keeps the maps and answers, and tour links are short.
@@ -142,7 +157,7 @@ Walked through by a script in Chrome, the way a visitor would use it. The last t
 - [x] Speed after all that: 1.4 ms per frame for flask and 3.6 ms for React (5,055 files), on built-in AMD graphics. 60fps allows 16.7 ms
 - [x] Fix: maps over 4.5 MB (Django's is 5.8 MB) would have failed on Vercel. They're sent zipped now, at a tenth of the size
 
-## Finished: phase 4, sharing
+## Finished: building phase 4, sharing
 
 - [x] Tour links: repo, commit and tour, so a link still fits after the code changes
 - [x] With Supabase a link is short. Without it the whole tour is packed into the link, and the page says its text could have been edited
@@ -154,7 +169,7 @@ Walked through by a script in Chrome, the way a visitor would use it. The last t
 - [x] Put it online
 - [ ] Collect feedback from real users
 
-## Finished: phase 3, names, explanations, questions and tours
+## Finished: building phase 3, names, explanations, questions and tours
 
 - [x] Ask a question: night falls, the buildings that matter light up and the rest sink, so nothing hides them
 - [x] An answer in plain English with a diagram. Click a box in the diagram to fly to its file
@@ -168,7 +183,7 @@ Walked through by a script in Chrome, the way a visitor would use it. The last t
 - [x] Results are remembered per commit, and each visitor can only ask so often
 - [x] Tried with a real Gemini key on Barangay: folder names, "How does a help request reach the staff dashboard?" (5 stops in order, with a diagram) and Explain. It said staff see a request "instantly", but the dashboard checks every 30 seconds, so the prompt now only allows "instant" when the code pushes updates
 
-## Finished: phase 2, the 3D city
+## Finished: building phase 2, the 3D city
 
 - [x] Lay out districts, streets and buildings from the map data (same repo, same city every time)
 - [x] Draw buildings, streets, parks, trees, cars and the sea, with day and night
@@ -181,10 +196,10 @@ Walked through by a script in Chrome, the way a visitor would use it. The last t
 - [x] Start page with a live city of this app's own code
 - [x] Every repo has its own address, like GitHub: `/pallets/flask`
 - [x] Works on a phone, with the keyboard only, with less motion, and as a list without 3D
-- [x] The first page download is 229 kB, zipped. The 3D code loads after it. `npm run size` measures it after a build
+- [x] The first page download is 233 kB, zipped. The 3D code loads after it. `npm run size` measures it after a build
 - [x] Fix: after the dev server reloaded, tree-sitter stopped working and every road became an estimate
 
-## Finished: phase 1, map data
+## Finished: building phase 1, map data
 
 - [x] Download and unpack a GitHub repo
 - [x] Build the map data: files, districts and roads
