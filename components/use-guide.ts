@@ -34,10 +34,13 @@ export interface Guide {
   close: () => void;
 }
 
+/** How long a question waits to hear whether there's an AI. After that, the map answers. */
+const AI_KNOWN_MS = 8000;
+
 export const FIRST_QUESTION = "How does this project work, from start to finish?";
 
 export function useGuide(map: RepoMap, source: ProjectSource): Guide {
-  const [ai, setAi] = useState(false);
+  const [ai, setAi] = useState<boolean | null>(null); // null until the server has said so
   const [names, setNames] = useState<Names | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
   const [answer, setAnswer] = useState<Answer | null>(null);
@@ -47,10 +50,12 @@ export function useGuide(map: RepoMap, source: ProjectSource): Guide {
   const [allowed, setAllowed] = useState<boolean | null>(source.kind === "github" ? true : null);
   const [permission, setPermission] = useState<Guide["permission"]>(null);
   const turn = useRef(0); // only the newest question may show its answer
+  const aiSoon = useRef<Promise<boolean>>(undefined); // for a question that comes before the server has said so
 
   useEffect(() => {
     let current = true;
-    fetch("/api/ai").then((r) => r.json()).then((r) => current && setAi(r.on === true), () => {});
+    aiSoon.current = fetch("/api/ai", { signal: AbortSignal.timeout(AI_KNOWN_MS) }).then((r) => r.json()).then((r) => r.on === true).catch(() => false);
+    aiSoon.current.then((on) => current && setAi(on));
     return () => { current = false; };
   }, []);
 
@@ -67,17 +72,20 @@ export function useGuide(map: RepoMap, source: ProjectSource): Guide {
    * `again` asks once more after a no. Use it only when the visitor clicked something that needs AI.
    */
   const mayUseAi = useCallback(async (again = false) => {
-    if (!ai) return false;
     if (allowed || (allowed === false && !again)) return allowed;
     const choice = await new Promise<boolean>((resolve) => setPermission(() => resolve));
     setPermission(null);
     setAllowed(choice);
     return choice;
-  }, [ai, allowed]);
+  }, [allowed]);
 
   const ask = useCallback(async (question: string, byMap = () => answerBySearch(map, question), again = false) => {
     const mine = ++turn.current;
-    const withAi = await mayUseAi(again);
+    if (ai === null) setAsking(question); // so a click never seems to do nothing
+    const on = ai ?? (await aiSoon.current);
+    if (mine !== turn.current) return;
+    if (ai === null) setAsking(null);
+    const withAi = on && (await mayUseAi(again));
     if (mine !== turn.current) return;
     setAnswer(null);
     setNote("");
@@ -98,7 +106,7 @@ export function useGuide(map: RepoMap, source: ProjectSource): Guide {
     setAsking(null);
     setAnswer(result ?? byMap());
     if (!result) setNote(`${problem || "The AI's answer couldn't be used."} Until then, here's what the map itself can tell.`);
-  }, [map, source, mayUseAi]);
+  }, [ai, map, source, mayUseAi]);
 
   const explain = useCallback(async (path: string) => {
     if (!(await mayUseAi(true))) return;
@@ -112,8 +120,8 @@ export function useGuide(map: RepoMap, source: ProjectSource): Guide {
   }, [map, source, mayUseAi]);
 
   return {
-    ai, names, asking, answer, note, explained, permission,
-    declined: ai && allowed === false,
+    ai: ai === true, names, asking, answer, note, explained, permission,
+    declined: ai === true && allowed === false,
     ask: (question) => ask(question),
     firstTour: () => void ask(FIRST_QUESTION, () => highlightsTour(map)),
     show: (ready, why = "") => { turn.current++; setAsking(null); setNote(why); setAnswer(ready); },

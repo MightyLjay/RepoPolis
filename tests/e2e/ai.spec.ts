@@ -34,6 +34,23 @@ test("an answer has a tour and a diagram, and its short link opens for someone e
   await expect(panel(page, "pay.js")).toBeVisible();
 });
 
+test("a click before the page knows about the AI still gets the AI's answer", async ({ page }) => {
+  // The page asks the server whether there's an AI. Here it only hears back after the click, as on a slow connection.
+  let hear = () => {};
+  const heard = new Promise<void>((go) => (hear = go));
+  await page.route("**/api/ai", async (route) => {
+    await heard;
+    await route.fallback();
+  });
+  await page.goto("/corner/shop");
+  await page.getByRole("button", { name: "Take a first tour" }).click();
+  const answer = panel(page, "How does this project work, from start to finish?");
+  await expect(answer).toContainText("Reading the files this is about.");
+  hear();
+  await expect(answer).toContainText("The shop charges the card first.");
+  await expect(answer).toContainText("Written by AI");
+});
+
 test.describe("when the AI is down", () => {
   test.use({ expected: /status of 502/ });
 
