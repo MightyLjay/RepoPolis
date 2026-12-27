@@ -1,5 +1,6 @@
 // The same site with an AI key and a database, both pretended (see pretend.ts).
 import { ask, copied, expect, expectCity, openCity, panel, pickFolder, test } from "./browser.ts";
+import type { Page } from "@playwright/test";
 import { SHOP } from "./project.ts";
 
 test("the AI names the districts, and explains a file", async ({ page }) => {
@@ -34,22 +35,66 @@ test("an answer has a tour and a diagram, and its short link opens for someone e
   await expect(panel(page, "pay.js")).toBeVisible();
 });
 
-test("a click before the page knows about the AI still gets the AI's answer", async ({ page }) => {
-  // The page asks the server whether there's an AI. Here it only hears back after the click, as on a slow connection.
+/** The page asks the server whether there's an AI. With this, it only hears back when the test says so, as on a slow connection. */
+async function hearLate(page: Page): Promise<() => void> {
   let hear = () => {};
   const heard = new Promise<void>((go) => (hear = go));
   await page.route("**/api/ai", async (route) => {
     await heard;
     await route.fallback();
   });
+  return hear;
+}
+const WAITING = "Reading the files this is about.";
+
+test("a click before the page knows about the AI still gets the AI's answer", async ({ page }) => {
+  const hear = await hearLate(page);
   await page.goto("/corner/shop");
   await page.getByRole("button", { name: "Take a first tour" }).click();
   const answer = panel(page, "How does this project work, from start to finish?");
-  await expect(answer).toContainText("Reading the files this is about.");
+  await expect(answer).toContainText(WAITING);
   hear();
   await expect(answer).toContainText("The shop charges the card first.");
   await expect(answer).toContainText("Written by AI");
 });
+
+test("a question that early takes the place of a shared tour", async ({ page }) => {
+  await openCity(page);
+  await ask(page, "How does a customer pay?");
+  await page.getByRole("button", { name: "Copy tour link" }).click();
+  await expect.poll(() => copied(page)).toContain("&tour=");
+  const link = (await copied(page))!;
+  await page.goto("about:blank");
+
+  const hear = await hearLate(page);
+  await page.goto(link);
+  await expect(panel(page, "How does a customer pay?")).toContainText("Someone asked this and shared the answer.");
+  await ask(page, "Where is the cart?");
+  await expect(panel(page, "Where is the cart?")).toContainText(WAITING);
+  await expect(panel(page, "How does a customer pay?")).toBeHidden();
+  hear();
+  await expect(panel(page, "Where is the cart?")).toContainText("Written by AI");
+});
+
+for (const choice of ["Send and use AI", "Keep it on my computer"]) {
+  test(`a question that early about a folder still asks first: ${choice}`, async ({ page }, info) => {
+    const sent: string[] = [];
+    page.on("request", (r) => void (r.method() === "POST" && sent.push(r.url())));
+    const hear = await hearLate(page);
+    await pickFolder(page, info.outputPath("shop"), SHOP);
+    const question = "How does a customer pay?";
+    await ask(page, question);
+    await expect(panel(page, question)).toContainText(WAITING);
+    hear();
+    const window = page.getByRole("dialog", { name: /Send parts of/ });
+    await expect(window).toBeVisible();
+    expect(sent).toEqual([]);
+    await window.getByRole("button", { name: choice }).click();
+    const withAi = choice === "Send and use AI";
+    await expect(panel(page, question)).toContainText(withAi ? "Written by AI" : "without AI");
+    expect(sent.length > 0).toBe(withAi);
+  });
+}
 
 test.describe("when the AI is down", () => {
   test.use({ expected: /status of 502/ });

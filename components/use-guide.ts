@@ -50,14 +50,18 @@ export function useGuide(map: RepoMap, source: ProjectSource): Guide {
   const [allowed, setAllowed] = useState<boolean | null>(source.kind === "github" ? true : null);
   const [permission, setPermission] = useState<Guide["permission"]>(null);
   const turn = useRef(0); // only the newest question may show its answer
-  const aiSoon = useRef<Promise<boolean>>(undefined); // for a question that comes before the server has said so
+  const dropQuestion = useCallback(() => void turn.current++, []);
+  const aiSoon = useRef<Promise<boolean>>(undefined); // the same, for a question that comes before that
 
   useEffect(() => {
     let current = true;
-    aiSoon.current = fetch("/api/ai", { signal: AbortSignal.timeout(AI_KNOWN_MS) }).then((r) => r.json()).then((r) => r.on === true).catch(() => false);
+    aiSoon.current = fetch("/api/ai").then((r) => r.json()).then((r) => r.on === true).catch(() => false);
     aiSoon.current.then((on) => current && setAi(on));
-    return () => { current = false; };
-  }, []);
+    return () => {
+      current = false;
+      dropQuestion(); // one that still waits isn't sent for a page that's gone
+    };
+  }, [dropQuestion]);
 
   useEffect(() => {
     if (!ai || allowed !== true) return;
@@ -81,15 +85,20 @@ export function useGuide(map: RepoMap, source: ProjectSource): Guide {
 
   const ask = useCallback(async (question: string, byMap = () => answerBySearch(map, question), again = false) => {
     const mine = ++turn.current;
-    if (ai === null) setAsking(question); // so a click never seems to do nothing
-    const on = ai ?? (await aiSoon.current);
+    if (ai === null) {
+      // Say so right away, or the click seems to do nothing.
+      setAnswer(null);
+      setNote("");
+      setAsking(question);
+    }
+    const on = ai ?? (await Promise.race([aiSoon.current, new Promise<false>((go) => setTimeout(go, AI_KNOWN_MS, false))]));
     if (mine !== turn.current) return;
-    if (ai === null) setAsking(null);
     const withAi = on && (await mayUseAi(again));
     if (mine !== turn.current) return;
     setAnswer(null);
     setNote("");
     if (!withAi) {
+      setAsking(null);
       setAnswer(byMap());
       return;
     }
