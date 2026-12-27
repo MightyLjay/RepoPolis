@@ -19,7 +19,7 @@ import { count, fileSize, nameOfFile } from "../lib/words.ts";
 import type { CameraHandle } from "./city/camera.tsx";
 import { lazyScene } from "./city/load-scene.ts";
 import { SceneGuard } from "./city/scene-guard.tsx";
-import { districtSigns, plainFolderName, shortPath, type Sign } from "../lib/city/signs.ts";
+import { districtSigns, plainFolderName, shortPath, SIGN_ABOVE_ROOF, stopSign, type Sign } from "../lib/city/signs.ts";
 import { CodeViewer } from "./code-viewer.tsx";
 import { Legend, type RoadLayer } from "./legend.tsx";
 import { ListView } from "./list-view.tsx";
@@ -31,6 +31,7 @@ import { Permission } from "./permission.tsx";
 import { ShareTour, ShareWindow } from "./share.tsx";
 import { TourBar } from "./tour-bar.tsx";
 import { openInAddress, useAddress, type Open } from "./use-address.ts";
+import { colourPage, savedNight, saveNight } from "../lib/time-of-day.ts";
 import { stopOf, type TourStop } from "../lib/tour.ts";
 import { useGuide } from "./use-guide.ts";
 import { useMedia } from "./use-media.ts";
@@ -60,7 +61,7 @@ export function Explorer({ map, source, shared = null }: Props) {
   const [missing, setMissing] = useState(fromLink?.note ?? "");
   const [hover, setHover] = useState<{ pick: NonNullable<Pick>; x: number; y: number } | null>(null);
   const [layer, setLayer] = useState<RoadLayer>("main");
-  const [nightChoice, setNightChoice] = useState<boolean | null>(null);
+  const [nightChoice, setNightChoice] = useState(savedNight);
   const [view, setView] = useState<"city" | "list">("city");
   const [code, setCode] = useState<{ path: string; from?: number; to?: number } | null>(null);
   const guide = useGuide(map, source);
@@ -87,8 +88,8 @@ export function Explorer({ map, source, shared = null }: Props) {
 
   const night = nightChoice ?? prefersDark;
   useEffect(() => {
-    document.documentElement.dataset.theme = night ? "night" : "day";
-    return () => { delete document.documentElement.dataset.theme; };
+    colourPage(night);
+    return () => colourPage(savedNight());
   }, [night]);
 
   const selected = place?.kind === "building" ? place.index : null;
@@ -137,11 +138,11 @@ export function Explorer({ map, source, shared = null }: Props) {
     }
     const tag = (index: number, text: string, kind: Sign["kind"], priority: number) => {
       const b = plan.buildings[index];
-      list.push({ key: `b:${b.file.path}`, x: b.x, y: b.h + 1, z: b.z, text, kind, priority });
+      list.push({ key: `b:${b.file.path}`, x: b.x, y: b.h + SIGN_ABOVE_ROOF, z: b.z, text, kind, priority });
     };
     answer?.stops.forEach((s, i) => {
       const index = plan.byPath.get(s.path);
-      if (index !== undefined && index !== selected) tag(index, `${i + 1}. ${s.title}`, i === stop ? "building" : "stop", i === stop ? 9000 : 5000 - i);
+      if (index !== undefined && index !== selected) tag(index, stopSign(i, s.title), i === stop ? "building" : "stop", i === stop ? 9000 : 5000 - i);
     });
     if (selected !== null) {
       tag(selected, nameOfFile(plan.buildings[selected].file.path), "building", 9500);
@@ -217,15 +218,26 @@ export function Explorer({ map, source, shared = null }: Props) {
       timeBefore.current = null;
     }
   }, [open]);
+  /** The visitor's own click. It's remembered for the next visit, and it stays when an answer closes. */
+  const chooseTime = () => {
+    setNightChoice(!night);
+    saveNight(!night);
+    if (timeBefore.current) timeBefore.current.night = !night;
+  };
+
+  /** The camera's view of all stops together. */
+  const tourShot = useMemo(() => answer && answerShot(plan, answer.stops), [answer, plan]);
+  const showAll = useCallback(() => {
+    if (tourShot) fly((c) => (tourShot.kind === "stops" ? c.showStops(tourShot.stops) : c.overview()));
+  }, [tourShot, fly]);
 
   useEffect(() => {
     setStop(null);
     if (!answer) return;
     setPlace(null);
     // An answer with no stops shows the whole city. Otherwise the camera would stay at the last answer's stop.
-    const shot = answerShot(plan, answer.stops.map((s) => s.path));
-    fly((c) => (shot.kind === "overview" ? c.overview() : c.showBuildings(shot.indexes)));
-  }, [answer, plan, fly, setStop]);
+    showAll();
+  }, [answer, showAll, setStop]);
 
   // A question can be asked with a file open. Close it, so the panel can say that the answer is coming.
   useEffect(() => {
@@ -241,7 +253,7 @@ export function Explorer({ map, source, shared = null }: Props) {
   }, [answer, plan, fly, setStop]);
   const finishTour = () => {
     setStop(null);
-    fly((c) => c.showBuildings([...litSet]));
+    showAll();
   };
 
   // A shared link opens with its tour.
@@ -327,7 +339,7 @@ export function Explorer({ map, source, shared = null }: Props) {
         <SearchBox map={map} onGo={onSearch} onAsk={guide.ask} onTour={canTour ? guide.firstTour : undefined} />
         <div className="top-actions">
           {source.kind === "github" && <button type="button" onClick={() => setSharing(true)}>Share</button>}
-          <button type="button" onClick={() => setNightChoice(!night)}>{night ? "Day" : "Night"}</button>
+          <button type="button" onClick={chooseTime}>{night ? "Day" : "Night"}</button>
           <button type="button" onClick={() => (showList ? start3D() : setView("list"))} disabled={has3D === false}>{showList ? "City" : "List"}</button>
         </div>
       </header>
@@ -358,7 +370,7 @@ export function Explorer({ map, source, shared = null }: Props) {
                 reducedMotion={reducedMotion}
                 paused={!!code || sharing || !!guide.permission}
                 camera={camera}
-                startAt={place ?? (litSet.size ? { kind: "buildings", indexes: [...litSet] } : null)}
+                startAt={place ?? (tourShot?.kind === "stops" ? tourShot : null)}
                 onHover={onHover}
                 onPick={onPick}
                 onSign={onSign}

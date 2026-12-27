@@ -3,7 +3,7 @@
 import { useFrame } from "@react-three/fiber";
 import { useRef, type MouseEvent, type RefObject } from "react";
 import { Vector3 } from "three";
-import type { Sign } from "../../lib/city/signs.ts";
+import { halfWidthOf, type Sign } from "../../lib/city/signs.ts";
 
 interface MoverProps {
   signs: Sign[];
@@ -61,8 +61,10 @@ export function SignMover({ signs, layer, covered, coveredBelow }: MoverProps) {
       const y = ((1 - at.current.y) / 2) * size.height;
       let show = at.current.z < 1 && x > -40 && x < size.width + 40 && y > 20 && y < size.height + 20;
       if (show) {
-        // Estimated from the text, because measuring the real size of 50 signs every frame is slow.
-        const half = Math.min(size.width * 0.35, Math.max(sign.text.length * 4.6, (sign.detail?.length ?? 0) * 3.4) + 14);
+        // Estimated from the text, because measuring the real size of 50 signs every frame is slow. The stops of an
+        // answer matter most, so they only make way for each other when they really touch.
+        const width = sign.kind === "district" ? Math.max(sign.text.length * 4.6, (sign.detail?.length ?? 0) * 3.4) + 14 : halfWidthOf(sign.text) + 3;
+        const half = Math.min(size.width * 0.35, width);
         const box = { l: x - half, r: x + half, t: y - (sign.detail ? 58 : 38), b: y };
         show = ![...taken, front].some((o) => box.l < o.r && box.r > o.l && box.t < o.b && box.b > o.t);
         if (show) taken.push(box);

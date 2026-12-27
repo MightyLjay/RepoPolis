@@ -6,7 +6,7 @@ import { useEffect, useImperativeHandle, useMemo, useRef, type Ref, type RefObje
 import { PerspectiveCamera, Raycaster, Vector2, Vector3 } from "three";
 import type { CityPlan } from "../../lib/city/layout.ts";
 import type { OpenPlace } from "../../lib/city/floors.ts";
-import { buildingShot, cornersOf, frame, type Point } from "../../lib/city/framing.ts";
+import { buildingShot, cornersOf, frame, stopsShot, type Point, type Stop } from "../../lib/city/framing.ts";
 import { blockedBy, distanceToCity, insideBuilding, type HeightNow } from "../../lib/city/picking.ts";
 
 const { ACTION } = CameraControlsImpl;
@@ -15,13 +15,13 @@ export interface CameraHandle {
   overview: (smooth?: boolean) => void;
   visitBuilding: (index: number) => void;
   visitDistrict: (index: number) => void;
-  /** Moves back just far enough to see all of these buildings. */
-  showBuildings: (indexes: number[]) => void;
+  /** Moves back just far enough to see all of these buildings, with their signs. */
+  showStops: (stops: Stop[]) => void;
   turn: (degrees: number) => void;
   zoom: (factor: number) => void;
 }
 
-export type StartAt = { kind: "building" | "district"; index: number } | { kind: "buildings"; indexes: number[] };
+export type StartAt = { kind: "building" | "district"; index: number } | { kind: "stops"; stops: Stop[] };
 
 interface Props {
   plan: CityPlan;
@@ -56,6 +56,8 @@ export function CameraRig({ plan, view, open, handle, covered, coveredBelow, red
   const narrow = size.width < 600;
   const namesNext = open && narrow ? size.width * 0.42 : 0;
   const free = { w: Math.max(narrow ? 150 : 240, size.width - Math.abs(covered) - namesNext), h: Math.max(200, size.height - coveredBelow) };
+
+  const screen = { w: free.w, h: free.h, height: size.height, fieldOfView: FIELD_OF_VIEW };
 
   /** Moves to where all of these points fit in the free part of the screen. */
   const show = (points: Point[], closest: number, smooth = true, turn = controls.current?.azimuthAngle ?? 0, tilt = 0.95) => {
@@ -152,7 +154,6 @@ export function CameraRig({ plan, view, open, handle, covered, coveredBelow, red
     visitBuilding: (index) => {
       heading.current = `file${index}`;
       if (open && heading.current === isOpen) return visitOpen(open);
-      const screen = { w: free.w, h: free.h, height: size.height, fieldOfView: FIELD_OF_VIEW };
       const { target, distance, turn, tilt } = buildingShot(plan, index, controls.current?.azimuthAngle ?? 0, screen, height);
       look(target.x, target.y, target.z, distance, true, turn, tilt);
     },
@@ -161,22 +162,11 @@ export function CameraRig({ plan, view, open, handle, covered, coveredBelow, red
       if (open && heading.current === isOpen) return visitOpen(open);
       show(cornersOf(plan.districts[index].buildings.map((i) => plan.buildings[i])), 18);
     },
-    showBuildings: (indexes) => {
+    showStops: (stops) => {
       heading.current = "";
-      const list = indexes.map((i) => plan.buildings[i]);
-      if (!list.length) return;
-      // The side from which most of them can be seen, close to where the camera already is.
-      const now = controls.current?.azimuthAngle ?? 0;
-      const corners = cornersOf(list);
-      let best = { turn: now, cost: Infinity };
-      for (let step = 0; step < 12; step++) {
-        const away = (step % 2 ? 1 : -1) * Math.ceil(step / 2) * (Math.PI / 6);
-        const { target, distance } = frame(corners, now + away, 0.9, 0.3, 0.3);
-        const eye = { x: target.x + Math.sin(now + away) * Math.sin(0.9) * distance, y: target.y + Math.cos(0.9) * distance, z: target.z + Math.cos(now + away) * Math.sin(0.9) * distance };
-        const hidden = list.reduce((sum, b) => sum + blockedBy(plan, eye, { x: b.x, y: b.h * 0.7, z: b.z }, b.index, height), 0);
-        if (hidden * 2 + Math.abs(away) < best.cost) best = { turn: now + away, cost: hidden * 2 + Math.abs(away) };
-      }
-      show(corners, 26, true, best.turn, 0.9);
+      if (!stops.length) return;
+      const { target, distance, turn, tilt } = stopsShot(plan, stops, controls.current?.azimuthAngle ?? 0, screen, height);
+      look(target.x, target.y, target.z, distance, true, turn, tilt);
     },
     turn: (degrees) => void controls.current?.rotate((degrees * Math.PI) / 180, 0, !reducedMotion),
     zoom: (factor) => zoomBy(1 / factor),
@@ -206,7 +196,7 @@ export function CameraRig({ plan, view, open, handle, covered, coveredBelow, red
     overview(false);
     if (startAt?.kind === "building") actions.visitBuilding(startAt.index);
     if (startAt?.kind === "district") actions.visitDistrict(startAt.index);
-    if (startAt?.kind === "buildings") actions.showBuildings(startAt.indexes);
+    if (startAt?.kind === "stops") actions.showStops(startAt.stops);
   }, [plan, showcase && size.width, showcase && size.height]);
 
   useFrame(({ camera }, seconds) => {

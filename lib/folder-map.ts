@@ -1,15 +1,17 @@
 // Maps a folder someone picked. It runs in a background thread (folder-worker.ts), so the page doesn't freeze
 // on big projects.
-import { buildRepoMap } from "./analyze.ts";
+import { buildRepoMap, type OnRead } from "./analyze.ts";
 import { mediaKind, toSourceFiles, type RawFile } from "./files.ts";
+import { languageOf } from "./languages.ts";
 import type { PickedFolder } from "./folder.ts";
 import type { CodeParser } from "./parser.ts";
 import { isProblem, Problem } from "./problem.ts";
 import type { RepoMap } from "./types.ts";
 
 /** A reason we can explain is shown as it is. Anything else is a surprise: a general message, details in the console. */
-export async function mapPickedFolder(folder: PickedFolder, parser: CodeParser): Promise<{ map: RepoMap } | { error: string }> {
+export async function mapPickedFolder(folder: PickedFolder, parser: CodeParser, onRead?: OnRead): Promise<{ map: RepoMap } | { error: string }> {
   try {
+    parser.prepare(new Set(folder.files.map((f) => languageOf(f.path))));
     const entries: RawFile[] = [];
     let unreadable = 0;
     for (const { path, file } of folder.files) {
@@ -29,6 +31,8 @@ export async function mapPickedFolder(folder: PickedFolder, parser: CodeParser):
         leftOut: folder.leftOut,
       },
       parser,
+      undefined,
+      onRead,
     );
     return { map };
   } catch (err) {
@@ -42,8 +46,8 @@ export async function mapPickedFolder(folder: PickedFolder, parser: CodeParser):
  * Maps the folder and posts the result to the page. Posting copies the map, which can fail when it's huge, and the
  * page would wait for ever: then it hears why instead.
  */
-export async function answerFolder(folder: PickedFolder, parser: CodeParser, post: (message: { map: RepoMap } | { error: string }) => void): Promise<void> {
-  const result = await mapPickedFolder(folder, parser);
+export async function answerFolder(folder: PickedFolder, parser: CodeParser, post: (message: { map: RepoMap } | { error: string }) => void, onRead?: OnRead): Promise<void> {
+  const result = await mapPickedFolder(folder, parser, onRead);
   try {
     post(result);
   } catch (err) {

@@ -1,5 +1,5 @@
 // Downloads a public GitHub repo as one .tar.gz and returns its text files.
-import { readTarGz } from "./tar.ts";
+import { readTarGz, TOO_BIG } from "./tar.ts";
 import { FIRST_BYTES, LIMITS, looksBinary, mediaKind, skipsFile, toSourceFiles, type LeftOut, type RawFile } from "./files.ts";
 import { chooseFiles, type Found } from "./folders.ts";
 import { possibleRefs, type RepoRef } from "./github-url.ts";
@@ -31,21 +31,46 @@ function download({ owner, name }: RepoRef, ref: string, signal: AbortSignal, to
   return fetch(url, { headers, redirect: "follow", signal });
 }
 
-/** GitHub doesn't say how big a download will be, so count while it arrives and stop at the limit. */
+/** Most downloads have ended by now. A far too big one would go on for half a minute before it reaches the limit. */
+const ASK_SIZE_MS = 2000;
+
+/**
+ * How many bytes of code the main branch holds, unpacked. With everything that isn't code it's always more.
+ * 0 when GitHub doesn't say. Without a token it only answers about 60 times an hour, so don't ask for every project.
+ */
+async function codeSize({ owner, name }: RepoRef, token?: string): Promise<number> {
+  try {
+    const res = await fetch(`https://api.github.com/repos/${owner}/${name}/languages`, {
+      headers: { "User-Agent": "RepoPolis", ...(token && { Authorization: `Bearer ${token}` }) },
+      signal: AbortSignal.timeout(6000),
+    });
+    const languages: Record<string, number> = res.ok ? await res.json() : {};
+    return Object.values(languages).reduce((sum, bytes) => sum + bytes, 0);
+  } catch {
+    return 0;
+  }
+}
+
+/** The download doesn't say how big it will be, so count while it arrives and stop at the limit. */
 async function readUpTo(res: Response, most: number): Promise<Buffer> {
   const parts: Uint8Array[] = [];
   let size = 0;
   // Leaving this loop early also stops the download.
   for await (const part of res.body as unknown as AsyncIterable<Uint8Array>) {
     size += part.length;
-    if (size > most) throw new Problem("This repo is too big for RepoPolis right now.", 422);
+    if (size > most) throw new Problem(TOO_BIG, 422);
     parts.push(part);
   }
   return Buffer.concat(parts);
 }
 
-async function downloadRepo(repo: RepoRef, token?: string): Promise<{ ref: string; gz: Buffer }> {
-  const signal = AbortSignal.timeout(DOWNLOAD_MS);
+async function downloadRepo(repo: RepoRef, newest: boolean, token?: string): Promise<{ ref: string; gz: Buffer }> {
+  const late = AbortSignal.timeout(DOWNLOAD_MS);
+  const tooBig = new AbortController();
+  const signal = AbortSignal.any([late, tooBig.signal]);
+  const asking = setTimeout(async () => {
+    if (newest && (await codeSize(repo, token)) > LIMITS.maxUnpackedBytes) tooBig.abort();
+  }, ASK_SIZE_MS);
   try {
     let res!: Response;
     let ref = "";
@@ -58,15 +83,21 @@ async function downloadRepo(repo: RepoRef, token?: string): Promise<{ ref: strin
     if (!res.ok) throw new Problem(`GitHub had a problem sending ${repo.owner}/${repo.name} (${res.status}). Try again in a moment.`, 502);
     return { ref, gz: await readUpTo(res, LIMITS.maxArchiveBytes) };
   } catch (err) {
-    if (signal.aborted) throw new Problem("Downloading this repo from GitHub took too long. Try again in a moment.", 504);
+    if (tooBig.signal.aborted) throw new Problem(TOO_BIG, 422);
+    if (late.aborted) throw new Problem("Downloading this repo from GitHub took too long. Try again in a moment.", 504);
     if (err instanceof TypeError) throw new Problem("GitHub couldn't be reached. Try again in a moment.", 502); // what fetch throws without a connection
     throw err;
+  } finally {
+    clearTimeout(asking);
   }
 }
 
-/** `token` raises GitHub's limits. Never use one that can read private repos: any visitor could map those. */
-export async function fetchGitHubRepo(repo: RepoRef, token = process.env.GITHUB_TOKEN): Promise<FetchedRepo> {
-  const { ref, gz } = await downloadRepo(repo, token);
+/**
+ * `newest` is true for the main branch, whose size GitHub knows. Another branch can be far smaller.
+ * `token` raises GitHub's limits. Never use one that can read private repos: any visitor could map those.
+ */
+export async function fetchGitHubRepo(repo: RepoRef, newest = !repo.ref, token = process.env.GITHUB_TOKEN): Promise<FetchedRepo> {
+  const { ref, gz } = await downloadRepo(repo, newest, token);
 
   // Go through the archive twice. First only the names and the start of each file, to choose what goes on the map.
   // Then the files we chose. This way a repo of 600 MB never sits in memory as a whole.

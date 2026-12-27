@@ -17,6 +17,15 @@ export interface Sign {
   beside?: { w: number; d: number; color: string };
 }
 
+/** How far above the roof the sign of a building starts. */
+export const SIGN_ABOVE_ROOF = 1;
+
+/** What the sign of a tour's stop says, counting from 0. */
+export const stopSign = (index: number, title: string) => `${index + 1}. ${title}`;
+
+/** Half the width of a stop's sign in pixels, estimated from its text: the camera sets off before the sign is there. */
+export const halfWidthOf = (sign: string) => sign.length * 3.4 + 11;
+
 export function districtSigns(plan: CityPlan, labels: Record<string, string>): Sign[] {
   return plan.districts.map(({ district, rect, mass, buildings }) => {
     const text = labels[district.path] || district.label || plainFolderName(district.path);

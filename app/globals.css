@@ -296,8 +296,9 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
 .list code { overflow-wrap: anywhere; }
 
 /* --- Start page --- */
-.start { position: relative; min-height: 100dvh; overflow: hidden; display: flex; align-items: center; }
-.start-card { position: relative; z-index: 2; width: 480px; max-width: calc(100vw - 32px); margin: 24px 16px 24px clamp(16px, 4vw, 64px); padding: 28px 30px 26px; display: grid; gap: 18px; background: var(--paper); border-radius: 18px; box-shadow: var(--shadow); }
+.start { position: relative; min-height: 100dvh; overflow: hidden; display: flex; align-items: flex-start; }
+/* In the middle of the screen, measured from the top: an error makes the card longer, and what you were about to click stays put. */
+.start-card { position: relative; z-index: 2; width: 480px; max-width: calc(100vw - 32px); margin: max(24px, 50dvh - 298px) 16px 24px clamp(16px, 4vw, 64px); padding: 28px 30px 26px; display: grid; gap: 18px; background: var(--paper); border-radius: 18px; box-shadow: var(--shadow); }
 .start-card h1 { font-size: clamp(38px, 4.4vw, 54px); line-height: 1; font-weight: 800; letter-spacing: -0.03em; text-wrap: balance; }
 .start-lead { font-size: 18px; line-height: 1.5; }
 .start-form { display: grid; gap: 6px; }
@@ -305,6 +306,8 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
 .start-form div { display: flex; gap: 8px; }
 .start-form input { flex: 1; min-width: 0; }
 .start-form .primary { min-height: 48px; flex: none; }
+/* There is always room for one line, so a short error moves nothing. */
+.start-form .error { display: block; min-height: 21px; margin-bottom: -15px; font-size: 15px; line-height: 21px; }
 .start-examples { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 15px; color: var(--muted); }
 .start-folder { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 14px; padding-top: 18px; border-top: 1px solid var(--line); }
 .start-folder button { min-height: 48px; }

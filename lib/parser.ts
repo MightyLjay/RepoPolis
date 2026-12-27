@@ -28,6 +28,11 @@ export interface FileRefs {
 }
 
 export interface CodeParser {
+  /**
+   * Starts loading the engine and what these languages need, all at the same time. `read` loads what's missing by
+   * itself, but one language after the other, and over the internet each one takes a moment.
+   */
+  prepare(languages: Iterable<string>): void;
   /** `quick` searches the text instead of working out its structure. */
   read(language: string, content: string, quick?: boolean): Promise<FileRefs>;
   /** Plain-English warning when tree-sitter isn't working properly. Shown on the map. */
@@ -56,6 +61,9 @@ interface Pattern {
 
 /** Languages that mix HTML tags with other code, which tree-sitter's HTML rules can't read. */
 const HAS_TAGS = new Set(["html", "php", "vue", "svelte", "astro"]);
+
+/** Pages with styles and scripts inside, which are read with these languages' own rules. */
+const INSIDE: Record<string, string[]> = { html: ["css", "javascript"], vue: ["css", "javascript"], svelte: ["css", "javascript"], astro: ["css", "javascript", "typescript"] };
 
 /** One running engine with the grammars loaded into it. If it crashes, all of this is replaced. */
 interface Running {
@@ -165,6 +173,12 @@ export function createParser(wasm: WasmSource): CodeParser {
   }
 
   return {
+    prepare(languages) {
+      // It may have failed because the internet was gone for a moment.
+      if (current().engineFailed) shared.treeSitter = undefined;
+      current();
+      for (const language of languages) for (const one of [language, ...(INSIDE[language] ?? [])]) void loadLanguage(one);
+    },
     async read(language, content, quick) {
       const refs = await readCode(language, content, quick);
       // CSS names files only inside url() and @import, and tree-sitter already read those.

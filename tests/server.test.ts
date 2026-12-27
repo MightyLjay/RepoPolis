@@ -16,6 +16,11 @@ let downloads: string[] = [];
 /** Downloads of repos called "slow…" wait until this is done, so the line of maps can be seen. */
 let gate = Promise.resolve();
 let slowOnes: string[] = [];
+/** Megabytes sent of repos called "giant…", whose download never ends, and which repos were asked for their size. */
+let sent = 0;
+let sizesAsked: string[] = [];
+/** Every time a download was asked for, also when it went wrong. */
+let tries = 0;
 let database: (method: string, key: string, body: string) => Response;
 const working: typeof database = (method, key, body) => {
   if (method !== "POST") return Response.json(rows.has(key) ? [{ data: rows.get(key) }] : []);
@@ -38,7 +43,13 @@ before(() => {
       if (repo === "empty.git") return new Response("0000"); // an empty repo has no branches
       return new Response(`0050${MAIN} HEAD symref-target:refs/heads/main\n003d${MAIN} refs/heads/main\n003d${DEV} refs/heads/Dev\n0000`);
     }
+    if (url.hostname === "api.github.com") {
+      sizesAsked.push(url.pathname);
+      if (url.pathname.includes("silent")) return Response.json({ message: "API rate limit exceeded" }, { status: 403 });
+      return Response.json({ C: 1_500_000_000, Assembly: 10_000_000 });
+    }
     if (url.hostname === "codeload.github.com") {
+      tries++;
       if (commit.startsWith("dead")) return new Response("Not Found", { status: 404 });
       // Every way a download can go wrong, by the repo's name.
       if (repo === "limited") return new Response("Too many requests", { status: 429 });
@@ -51,6 +62,18 @@ before(() => {
         await gate;
       }
       downloads.push(commit);
+      if (repo.startsWith("giant")) {
+        const megabyte = new Uint8Array(1_000_000);
+        return new Response(new ReadableStream({
+          start: (to) => init!.signal!.addEventListener("abort", () => to.error(init!.signal!.reason)),
+          async pull(to) {
+            // Slow enough to be asked about, and fast after that, or this test would take a while.
+            await new Promise((go) => setTimeout(go, commit === MAIN && !sizesAsked.length ? 50 : 0));
+            sent++;
+            if (!init!.signal!.aborted) to.enqueue(megabyte);
+          },
+        }));
+      }
       // Nothing that can be read: a lockfile, a binary file, and a PDF that is only listed by name.
       if (repo === "blank") return new Response(new Uint8Array(archive({ "package-lock.json": "{}", "data.bin": Buffer.alloc(100), "guide.pdf": "%PDF" }, commit)));
       if (repo === "pictures") return new Response(new Uint8Array(archive({ "logo.png": "png", "photos/beach.jpg": "jpg" }, commit)));
@@ -71,6 +94,9 @@ beforeEach(() => {
   rows.clear();
   downloads = [];
   slowOnes = [];
+  sent = 0;
+  sizesAsked = [];
+  tries = 0;
   database = working;
 });
 
@@ -129,6 +155,37 @@ test("files read for the AI can't push the maps out of memory either", async () 
 test("never downloads a private repo, even when the server has a key that could", async () => {
   for (const ref of ["", "main", MAIN]) await assert.rejects(getMap(repo(ref, "private-shop")), /Couldn't find corner\/private-shop/);
   assert.deepEqual(downloads, []);
+});
+
+test("a project that is far too big is refused early, and the second time without a download", async () => {
+  const tooBig = { message: "This repo is too big for RepoPolis right now.", status: 422 };
+  await assert.rejects(getMap(repo("", "giant")), tooBig);
+  assert.deepEqual(sizesAsked, ["/repos/corner/giant/languages"]);
+  assert.ok(sent < 60, `stopped after ${sent} MB of the 150 that are allowed`);
+  let asked = 0;
+  for (const ref of ["", "main", MAIN]) await assert.rejects(getMap(repo(ref, "giant"), () => void asked++), tooBig);
+  assert.deepEqual([downloads.length, asked], [1, 0], "trying again downloads nothing, and doesn't count as a new map");
+
+  // GitHub only knows the size of the main branch. Another one can be small, so it's judged by its download.
+  sizesAsked = [];
+  await assert.rejects(getMap(repo("Dev", "giant")), tooBig);
+  assert.deepEqual([sizesAsked, sent > 150], [[], true]);
+});
+
+test("a project that is too big is still refused when GitHub doesn't tell its size", async () => {
+  await assert.rejects(getMap(repo("", "giant-silent")), { message: /too big/, status: 422 });
+  assert.equal(sizesAsked.length, 1);
+  assert.ok(sent > 150 && sent < 160, `${sent} MB`);
+});
+
+test("only a problem with the project itself is remembered, not a bad moment of GitHub", async () => {
+  for (const name of ["broken", "garbled", "limited"]) {
+    await assert.rejects(getMap(repo("", name)));
+    await assert.rejects(getMap(repo("", name)));
+  }
+  assert.equal(tries, 6, "each of them was asked for both times");
+  await getMap(repo());
+  assert.deepEqual(sizesAsked, [], "and a project of a normal size isn't asked about");
 });
 
 test("a map that was made in a hurry is made again", async () => {

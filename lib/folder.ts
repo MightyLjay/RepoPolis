@@ -2,6 +2,7 @@
 // no file is sent to our server.
 import type { LeftOut } from "./files.ts";
 import { chooseFiles, walk, type Folder } from "./folders.ts";
+import type { OnRead } from "./analyze.ts";
 import type { RepoMap } from "./types.ts";
 
 export interface PickedFolder {
@@ -62,13 +63,27 @@ export async function readFileList(list: FileList | File[]): Promise<PickedFolde
   return { name: files[0]?.webkitRelativePath.split("/")[0] || "folder", ...chooseFiles(found, false) };
 }
 
+/** A background thread that waits for a folder. */
+let waiting: Worker | null = null;
+
+/** Loads the code reader while the visitor is still choosing a folder, so it's there when they have. */
+export function prepareReader(): void {
+  if (waiting) return;
+  const worker = new Worker(new URL("./folder-worker.ts", import.meta.url));
+  worker.onerror = () => void (waiting === worker && (waiting = null)); // so the folder gets a new one
+  waiting = worker;
+}
+
 /** Builds the map in a background thread. */
-export function mapFolder(folder: PickedFolder): Promise<RepoMap> {
+export function mapFolder(folder: PickedFolder, onRead: OnRead): Promise<RepoMap> {
   if (!folder.files.length) return Promise.reject(new Error("There's nothing to map in that folder. Pick one with code in it."));
   return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL("./folder-worker.ts", import.meta.url));
+    prepareReader();
+    const worker = waiting!;
+    waiting = null;
     const finish = () => worker.terminate();
-    worker.onmessage = ({ data }: MessageEvent<{ map?: RepoMap; error?: string }>) => {
+    worker.onmessage = ({ data }: MessageEvent<{ map?: RepoMap; error?: string; read?: number; of?: number }>) => {
+      if (data.of) return onRead(data.read!, data.of);
       finish();
       if (data.map) resolve(data.map);
       else reject(new Error(data.error));

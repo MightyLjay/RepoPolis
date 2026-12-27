@@ -6,6 +6,16 @@ What we're doing, what's finished, and what to improve. Tick a box when the work
 
 Nothing is half done. Next are the things only you can start: questions 1 to 3 below.
 
+## Finished: five things a visitor ran into
+
+Found by using the live site like someone who sees it for the first time.
+
+- [x] The sign of an answer's stop could be cut off at the edge of the screen. The camera left room for the buildings, not for their signs, which keep their size however far away it stands. Now it makes room for both, on a laptop and on a phone
+- [x] The first folder took 8 to 12 seconds with nothing but "Reading the folder…". The code reader now loads while you're still choosing, everything a folder needs loads at the same time, and the button counts the files. With the live site's delays copied on a local one, it takes 3 seconds after choosing
+- [x] The choice between day and night is remembered, also on the start page. The night that comes with an answer isn't
+- [x] An error on the start page pushed the whole card up, so the next click could miss. Each error now stands under what it's about, and nothing above it moves
+- [x] Linux was refused after 25 seconds, with a "Try again" that couldn't help. When a download takes more than 2 seconds, the server asks GitHub how much code there is, and refuses after 5 to 6. A second try is answered at once. GitHub answers that question about 60 times an hour, and after that it takes as long as before
+
 ## Finished: four small gaps
 
 - [x] Passwords inside a function call, like `login("me", "secret")` or `jwt.sign(data, "secret")`, are hidden from the AI too. 8 more ways of writing them are tested, and 10 normal lines that look like them are left alone

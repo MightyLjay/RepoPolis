@@ -74,7 +74,7 @@ test("the folder reader says what went wrong, not only that something did", asyn
   assert.deepEqual([some.map.files.map((f) => f.path), some.map.stats.skippedFiles], [["b.js"], 1]);
   // A surprise still gets the general message. Its details go to the browser's console.
   const logged = t.mock.method(console, "error", () => {});
-  const broken: CodeParser = { read: () => Promise.reject(new TypeError("x is undefined")), note: () => undefined };
+  const broken: CodeParser = { prepare: () => {}, read: () => Promise.reject(new TypeError("x is undefined")), note: () => undefined };
   assert.deepEqual(await mapPickedFolder(folder([good("c.js", "1")]), broken), { error: "Something went wrong while reading that folder. Please try again." });
   assert.equal(logged.mock.callCount(), 1);
 });
@@ -91,6 +91,23 @@ test("the terminal version carries on past a file it can't read", async (t) => {
   assert.deepEqual(folder.files.map((f) => f.path), ["a.js", "b.js"]);
   assert.deepEqual([folder.unread, folder.skipped], [["locked.js"], 1]);
   await assert.rejects(readLocalFolder(dir, busy), /^Error: None of the files in .+ could be read/);
+});
+
+test("the page hears how many files have been read, and the parser what is coming", async () => {
+  const files = ["a.js", "b.py", "c.html"].map((path) => ({ path, file: new File(["x"], path) }));
+  let coming: string[] = [];
+  const slow: CodeParser = {
+    prepare: (languages) => void (coming = [...languages]),
+    read: async () => {
+      await new Promise((done) => setTimeout(done, 70));
+      return { imports: [], urls: [], parsedBy: "none" };
+    },
+    note: () => undefined,
+  };
+  const heard: string[] = [];
+  await mapPickedFolder({ name: "site", files, skipped: 0, tooMany: 0, leftOut: [] }, slow, (read, of) => heard.push(`${read} of ${of}`));
+  assert.deepEqual(heard, ["1 of 3", "2 of 3"]);
+  assert.deepEqual(coming, ["javascript", "python", "html"]);
 });
 
 test("the page still hears back when the finished map can't be handed over", async (t) => {

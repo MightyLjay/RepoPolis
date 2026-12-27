@@ -1,6 +1,7 @@
 // Works out where the camera should stand so a set of points exactly fills the screen. Pure maths.
 import type { Building, CityPlan } from "./layout.ts";
 import { blockedBy, type HeightNow } from "./picking.ts";
+import { halfWidthOf, SIGN_ABOVE_ROOF, stopSign } from "./signs.ts";
 
 export interface Point {
   x: number;
@@ -16,15 +17,19 @@ export interface Shot {
 
 const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y + a.z * b.z;
 
+/** The camera's own directions: back towards the camera, to its right, and up on the screen. */
+const directions = (turn: number, tilt: number) => ({
+  back: { x: Math.sin(turn) * Math.sin(tilt), y: Math.cos(tilt), z: Math.cos(turn) * Math.sin(tilt) },
+  right: { x: Math.cos(turn), y: 0, z: -Math.sin(turn) },
+  up: { x: -Math.sin(turn) * Math.cos(tilt), y: Math.sin(tilt), z: -Math.cos(turn) * Math.cos(tilt) },
+});
+
 /**
  * `turn` is the direction around the city and `tilt` how far from straight above, both in radians.
  * `tanX` and `tanY` say how wide and tall the free part of the screen is.
  */
 export function frame(points: Point[], turn: number, tilt: number, tanX: number, tanY: number): Shot {
-  // The camera's own directions: back towards the camera, to its right, and up on the screen.
-  const back = { x: Math.sin(turn) * Math.sin(tilt), y: Math.cos(tilt), z: Math.cos(turn) * Math.sin(tilt) };
-  const right = { x: Math.cos(turn), y: 0, z: -Math.sin(turn) };
-  const up = { x: -Math.sin(turn) * Math.cos(tilt), y: Math.sin(tilt), z: -Math.cos(turn) * Math.cos(tilt) };
+  const { back, right, up } = directions(turn, tilt);
 
   // How far back each edge of the screen asks us to stand, if we looked straight at 0,0,0.
   let l = -Infinity, r = -Infinity, t = -Infinity, b = -Infinity;
@@ -42,6 +47,29 @@ export function frame(points: Point[], turn: number, tilt: number, tanX: number,
     target: { x: right.x * aside + up.x * above, y: right.y * aside + up.y * above, z: right.z * aside + up.z * above },
     distance: Math.max((r + l) / 2, (t + b) / 2),
   };
+}
+
+/** A sign standing on a point. `half` its width and its height `above` the point are measured like tanX and tanY. */
+interface StandingSign extends Point {
+  half: number;
+  above: number;
+}
+
+/** Like `frame`, with the signs in the picture too. A sign keeps its size on the screen, however far away the camera is. */
+function frameWithSigns(points: Point[], signs: StandingSign[], turn: number, tilt: number, tanX: number, tanY: number): Shot {
+  const { back, right, up } = directions(turn, tilt);
+  let shot = frame(points, turn, tilt, tanX, tanY);
+  // From further away a sign covers more of the city, which can ask for a few more steps back. Each round asks for
+  // less than the one before: on a narrow screen a sign counts for at most 0.6 of the room beside it.
+  for (let round = 0; round < 12; round++) {
+    const edges = signs.flatMap((sign) => {
+      const away = shot.distance - dot(sign, back);
+      const side = Math.min(sign.half, tanX * 0.6) * away, top = Math.min(sign.above, tanY * 0.6) * away;
+      return [-side, side].map((across) => ({ x: sign.x + right.x * across + up.x * top, y: sign.y + up.y * top, z: sign.z + right.z * across + up.z * top }));
+    });
+    shot = frame([...points, ...edges], turn, tilt, tanX, tanY);
+  }
+  return shot;
 }
 
 /** The corners of these buildings, on the ground and at the roof. */
@@ -99,10 +127,41 @@ export function buildingShot(plan: CityPlan, index: number, now: number, screen:
   return { target, distance, turn, tilt };
 }
 
-/** What the camera shows when an answer opens: all its stops, or the whole city when none of them is on the map. */
-export type AnswerShot = { kind: "buildings"; indexes: number[] } | { kind: "overview" };
+/** A building on a tour, and the text on its sign. */
+export interface Stop {
+  index: number;
+  sign: string;
+}
 
-export function answerShot(plan: CityPlan, paths: string[]): AnswerShot {
-  const indexes = paths.map((path) => plan.byPath.get(path)).filter((i) => i !== undefined);
-  return indexes.length ? { kind: "buildings", indexes } : { kind: "overview" };
+/** Where to stand to see all stops of a tour with their signs, close to the direction `now`. */
+export function stopsShot(plan: CityPlan, stops: Stop[], now: number, screen: Screen, height: HeightNow): BuildingShot {
+  const tilt = 0.9;
+  const list = stops.map((s) => plan.buildings[s.index]);
+  const corners = cornersOf(list);
+  // The side from which most of them can be seen.
+  let best = { turn: now, cost: Infinity };
+  for (let step = 0; step < 12; step++) {
+    const away = (step % 2 ? 1 : -1) * Math.ceil(step / 2) * (Math.PI / 6);
+    const { target, distance } = frame(corners, now + away, tilt, 0.3, 0.3);
+    const eye = { x: target.x + Math.sin(now + away) * Math.sin(tilt) * distance, y: target.y + Math.cos(tilt) * distance, z: target.z + Math.cos(now + away) * Math.sin(tilt) * distance };
+    const hidden = list.reduce((sum, b) => sum + blockedBy(plan, eye, { x: b.x, y: b.h * 0.7, z: b.z }, b.index, height), 0);
+    if (hidden * 2 + Math.abs(away) < best.cost) best = { turn: now + away, cost: hidden * 2 + Math.abs(away) };
+  }
+  const half = Math.tan((screen.fieldOfView / 2) * (Math.PI / 180));
+  const pixel = (2 * half) / screen.height;
+  const signs = stops.map(({ sign }, i) => ({ x: list[i].x, y: list[i].h + SIGN_ABOVE_ROOF, z: list[i].z, half: halfWidthOf(sign) * pixel, above: SIGN_ROOM * pixel }));
+  // 0.9 leaves a margin.
+  const { target, distance } = frameWithSigns(corners, signs, best.turn, tilt, half * 0.9 * (screen.w / screen.height), half * 0.9 * (screen.h / screen.height));
+  return { target, distance: Math.max(26, distance), turn: best.turn, tilt };
+}
+
+/** What the camera shows when an answer opens: all its stops, or the whole city when none of them is on the map. */
+export type AnswerShot = { kind: "stops"; stops: Stop[] } | { kind: "overview" };
+
+export function answerShot(plan: CityPlan, tour: { path: string; title: string }[]): AnswerShot {
+  const stops = tour.flatMap(({ path, title }, i) => {
+    const index = plan.byPath.get(path);
+    return index === undefined ? [] : [{ index, sign: stopSign(i, title) }];
+  });
+  return stops.length ? { kind: "stops", stops } : { kind: "overview" };
 }

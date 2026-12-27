@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { kindOfPasted } from "../lib/city/places.ts";
-import { loadMap, OLD_BROWSER } from "../lib/load-map.ts";
+import { loadMap, type NoMap } from "../lib/load-map.ts";
 import { openSharedTour, type SharedTour } from "../lib/share.ts";
 import { gitHubSource } from "../lib/source.ts";
 import type { RepoMap } from "../lib/types.ts";
@@ -33,20 +33,20 @@ interface Props {
 
 export function RepoPage({ owner, name, branch, tour }: Props) {
   const [opened, setOpened] = useState<{ map: RepoMap; shared: SharedTour | null } | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{ message: string; final?: boolean } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const title = `${owner}/${name}`;
 
   useEffect(() => {
     const stop = new AbortController();
-    setError("");
+    setError(null);
     (async () => {
       const map = await loadMap(`https://github.com/${title}${branch ? `/tree/${branch.split("/").map(encodeURIComponent).join("/")}` : ""}`, stop.signal);
       const shared = await openSharedTour(map, tour, window.location.hash);
       if (!stop.signal.aborted) openPastedPlace(map, branch);
       if (!stop.signal.aborted) setOpened({ map, shared });
-    })().catch((err: Error) => {
-      if (!stop.signal.aborted) setError(err.message);
+    })().catch((err: NoMap | Error) => {
+      if (!stop.signal.aborted) setError(err);
     });
     return () => stop.abort();
   }, [title, branch, tour, attempt]);
@@ -75,14 +75,14 @@ export function RepoPage({ owner, name, branch, tour }: Props) {
     <main className="waiting">
       <div className="road-sign" role="status">
         <h1>{title}</h1>
-        {error ? <p>{error}</p> : <p>{slow ? "Still working on it. A big project can take up to a minute." : "Downloading the code and drawing the streets. This takes a few seconds."}</p>}
+        {error ? <p>{error.message}</p> : <p>{slow ? "Still working on it. A big project can take up to a minute." : "Downloading the code and drawing the streets. This takes a few seconds."}</p>}
         {!error && <span className="dashes" aria-hidden />}
       </div>
       {error && (
         <div className="waiting-actions">
-          {/* Trying again won't help an old browser. */}
-          {error !== OLD_BROWSER && <button type="button" className="primary" onClick={() => setAttempt(attempt + 1)}>Try again</button>}
-          <Link href="/" className="button">Pick another project</Link>
+          {/* Not for an old browser or a project that's too big: it would end the same way. */}
+          {!error.final && <button type="button" className="primary" onClick={() => setAttempt(attempt + 1)}>Try again</button>}
+          <Link href="/" className={error.final ? "button primary" : "button"}>Pick another project</Link>
         </div>
       )}
     </main>

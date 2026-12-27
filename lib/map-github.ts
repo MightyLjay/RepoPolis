@@ -8,9 +8,10 @@ import type { RepoMap } from "./types.ts";
 const TOTAL_MS = process.env.VERCEL ? 40_000 : Infinity;
 const READING_MS = { least: 5_000, most: 25_000 };
 
-export async function mapGitHubRepo(ref: RepoRef): Promise<{ map: RepoMap; repo: FetchedRepo }> {
+/** `newest`: whether this is the main branch as it is now (see github.ts). */
+export async function mapGitHubRepo(ref: RepoRef, newest?: boolean): Promise<{ map: RepoMap; repo: FetchedRepo }> {
   const start = Date.now();
-  const repo = await fetchGitHubRepo(ref);
+  const repo = await fetchGitHubRepo(ref, newest);
   const { owner, name, commit, files, skipped, tooMany, leftOut } = repo;
   const left = TOTAL_MS - (Date.now() - start);
   const map = await buildRepoMap(

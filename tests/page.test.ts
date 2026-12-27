@@ -88,7 +88,7 @@ test("a browser too old to unpack a city is asked to update, before anything is 
   try {
     // Safari before 16.4 has no DecompressionStream.
     delete (globalThis as { DecompressionStream?: unknown }).DecompressionStream;
-    await assert.rejects(loadMap("https://github.com/a/b", new AbortController().signal), { message: OLD_BROWSER });
+    await assert.rejects(loadMap("https://github.com/a/b", new AbortController().signal), { message: OLD_BROWSER, final: true });
     assert.deepEqual(asked, []);
     // On an iPhone or iPad every browser is Safari underneath, so another browser there wouldn't help.
     assert.equal(OLD_BROWSER, "Your browser is too old to open this city. Please update it: Safari needs version 16.4 or newer, which comes with iOS 16.4 on an iPhone or iPad. Or open the link on a computer.");
@@ -102,13 +102,30 @@ test("a browser too old to unpack a city is asked to update, before anything is 
   }
 });
 
+test("the page knows when trying again can't help", async (t) => {
+  const real = globalThis.fetch;
+  t.after(() => void (globalThis.fetch = real));
+  const answer = async (status: number) => {
+    globalThis.fetch = async () => Response.json({ error: "What went wrong." }, { status });
+    return loadMap("https://github.com/a/b", new AbortController().signal).catch((err) => [err.message, err.final]);
+  };
+  assert.deepEqual(await answer(422), ["What went wrong.", true]); // too big, or nothing to map
+  for (const status of [404, 429, 500, 502, 503, 504]) assert.deepEqual(await answer(status), ["What went wrong.", false], String(status));
+});
+
 test("a new answer with no stops shows the whole city, not the old answer's last stop", async () => {
   const plan = planCity(await mapOf({ "src/app.ts": `import "./util.ts";`, "src/util.ts": "", "docs/guide.md": "# Guide" }));
   const at = (path: string) => plan.byPath.get(path)!;
-  assert.deepEqual(answerShot(plan, ["src/app.ts", "src/util.ts"]), { kind: "buildings", indexes: [at("src/app.ts"), at("src/util.ts")] });
+  const stop = (path: string) => ({ path, title: "The door" });
+  assert.deepEqual(answerShot(plan, [stop("src/app.ts"), stop("src/util.ts")]), {
+    kind: "stops",
+    stops: [{ index: at("src/app.ts"), sign: "1. The door" }, { index: at("src/util.ts"), sign: "2. The door" }],
+  });
+  // A stop that isn't on the map has no sign, but the others keep their number.
+  assert.deepEqual(answerShot(plan, [stop("src/gone.ts"), stop("src/util.ts")]), { kind: "stops", stops: [{ index: at("src/util.ts"), sign: "2. The door" }] });
   // "No file or function name matches your question" has no stops. The camera used to stay where the last tour left it.
   assert.deepEqual(answerShot(plan, []), { kind: "overview" });
-  assert.deepEqual(answerShot(plan, ["src/gone.ts"]), { kind: "overview" });
+  assert.deepEqual(answerShot(plan, [stop("src/gone.ts")]), { kind: "overview" });
 });
 
 test("a pasted GitHub link to a file that isn't on the map is still called a file", async () => {

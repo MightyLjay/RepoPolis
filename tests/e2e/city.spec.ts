@@ -80,6 +80,48 @@ test("a link to a file that isn't on the map says so", async ({ page }) => {
   await expect(page.getByText("That file isn't in this city")).toBeHidden();
 });
 
+test("night stays after a reload and on the start page, until the visitor chooses day", async ({ page }) => {
+  const time = () => page.evaluate(() => document.documentElement.dataset.theme);
+  await openCity(page);
+  expect(await time()).toBe("day");
+  // A question makes it night by itself. That's for the answer only.
+  await ask(page, "Where is the cart?");
+  await expect.poll(time).toBe("night");
+  await page.reload();
+  await expectCity(page);
+  expect(await time()).toBe("day");
+
+  await page.getByRole("button", { name: "Night" }).click();
+  await page.reload({ waitUntil: "commit" });
+  await page.waitForFunction(() => document.body); // before the city is there, so nothing flashes
+  expect(await time()).toBe("night");
+  await expect(page.getByRole("button", { name: "Day" })).toBeVisible();
+  await page.getByRole("link", { name: "RepoPolis start page" }).click();
+  await expect(page.getByRole("heading", { name: "See any codebase as a city" })).toBeVisible();
+  expect(await time()).toBe("night");
+
+  await page.goto("/corner/shop");
+  await page.getByRole("button", { name: "Day" }).click();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Night" })).toBeVisible();
+  expect(await time()).toBe("day");
+});
+
+test("an error on the start page doesn't move what you're about to click", async ({ page }) => {
+  for (const [width, height] of [[1366, 768], [1920, 1080], [412, 839], [844, 390]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    const places = () => Promise.all([page.getByLabel("GitHub link"), page.getByRole("button", { name: "Build the city" }), page.getByRole("button", { name: "pallets/flask" }), page.getByRole("button", { name: "Pick a folder" })].map((what) => what.boundingBox()));
+    const before = await places();
+    await page.getByRole("button", { name: "Build the city" }).click();
+    await expect(page.locator("#start-error")).toBeVisible();
+    expect(await places(), `at ${width}x${height}`).toEqual(before);
+  }
+  // The two errors stand under what they're about.
+  const [card, error] = await Promise.all([page.locator(".start-form").boundingBox(), page.locator("#start-error").boundingBox()]);
+  expect(error!.y + error!.height).toBeLessThanOrEqual(card!.y + card!.height + 16);
+});
+
 test("the list, day and night, and the share window work", async ({ page }) => {
   await openCity(page);
   await page.getByRole("button", { name: "Night" }).click();
@@ -108,6 +150,18 @@ test("an old browser is asked to update, before anything is downloaded", async (
   await expect(page.getByRole("status")).toContainText("Your browser is too old to open this city.");
   await expect(page.getByRole("button", { name: "Try again" })).toBeHidden();
   expect(asked).toEqual([]);
+});
+
+test.describe("a project that is too big", () => {
+  test.use({ expected: /status of 422/ });
+
+  test("is refused, with a way on instead of a second try", async ({ page }) => {
+    await page.goto("/corner/giant");
+    await expect(page.getByRole("status")).toContainText("This repo is too big for RepoPolis right now.");
+    await expect(page.getByRole("button", { name: "Try again" })).toBeHidden();
+    await page.getByRole("link", { name: "Pick another project" }).click();
+    await expect(page.getByLabel("GitHub link")).toBeVisible();
+  });
 });
 
 test.describe("things that aren't there", () => {

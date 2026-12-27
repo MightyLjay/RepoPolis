@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Overpass, Overpass_Mono } from "next/font/google";
 import type { ReactNode } from "react";
 import { OWN_REPO } from "../lib/source.ts";
+import { BEFORE_DRAWING } from "../lib/time-of-day.ts";
 import "./globals.css";
 
 // Overpass is drawn after the lettering on US road signs, which is what the labels in the city are.
@@ -28,7 +29,9 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${overpass.variable} ${overpassMono.variable}`}>
+    // The script adds an attribute that the server doesn't know about, which React would warn about.
+    <html lang="en" className={`${overpass.variable} ${overpassMono.variable}`} suppressHydrationWarning>
+      <head><script dangerouslySetInnerHTML={{ __html: BEFORE_DRAWING }} /></head>
       <body>{children}</body>
     </html>
   );

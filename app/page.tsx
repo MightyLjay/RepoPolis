@@ -13,9 +13,11 @@ import { canShow3D } from "../lib/city/webgl.ts";
 import { lazyScene } from "../components/city/load-scene.ts";
 import { SceneGuard } from "../components/city/scene-guard.tsx";
 import type { Pick } from "../lib/city/picking.ts";
-import { mapFolder, readDropped, readFileList, readHandle, type PickedFolder } from "../lib/folder.ts";
+import { mapFolder, prepareReader, readDropped, readFileList, readHandle, type PickedFolder } from "../lib/folder.ts";
 import { OWN_REPO, cityPath, rememberFolder } from "../lib/source.ts";
+import { savedNight } from "../lib/time-of-day.ts";
 import type { RepoMap } from "../lib/types.ts";
+import { count } from "../lib/words.ts";
 
 const Scene = lazyScene();
 
@@ -28,8 +30,11 @@ const folderPicker = () => (window as unknown as { showDirectoryPicker?: FolderP
 export default function Home() {
   const router = useRouter();
   const [url, setUrl] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  /** What's happening with the folder, or "" when nothing is. */
+  const [busy, setBusy] = useState("");
+  // Each error stands under what it's about.
+  const [linkError, setLinkError] = useState("");
+  const [folderError, setFolderError] = useState("");
   const [dragging, setDragging] = useState(false);
   const folderInput = useRef<HTMLInputElement>(null);
 
@@ -37,38 +42,45 @@ export default function Home() {
   useEffect(() => folderInput.current?.setAttribute("webkitdirectory", ""), []);
 
   function openRepo(link: string) {
-    if (!link.trim()) return setError("Paste a GitHub link first, or pick a folder.");
+    setFolderError("");
+    if (!link.trim()) return setLinkError("Paste a GitHub link first, or pick a folder.");
     try {
       const page = cityPath(link);
       // Without this, the browser would replace our page by its own message about the connection.
       if (!navigator.onLine) throw new Error("You're offline. Connect to the internet and try again. You can still look around in this city.");
       router.push(page);
     } catch (err) {
-      setError((err as Error).message);
+      setLinkError((err as Error).message);
     }
   }
 
   async function openFolder(read: () => Promise<PickedFolder>) {
-    setBusy(true);
-    setError("");
+    setBusy("Looking through the folder…");
+    setLinkError("");
+    setFolderError("");
+    router.prefetch("/folder");
     try {
       const folder = await read();
-      rememberFolder(await mapFolder(folder), folder.files);
+      setBusy(`Reading ${count(folder.files.length, "file")}…`);
+      const map = await mapFolder(folder, (done, of) => setBusy(`Read ${done.toLocaleString("en")} of ${count(of, "file")}…`));
+      setBusy("Opening the city…");
+      rememberFolder(map, folder.files);
       router.push("/folder");
     } catch (err) {
-      setError((err as Error).message);
-      setBusy(false);
+      setFolderError((err as Error).message);
+      setBusy("");
     }
   }
 
   async function pickFolder() {
+    prepareReader();
     const picker = folderPicker();
     if (!picker) return folderInput.current?.click();
     let handle: FileSystemDirectoryHandle;
     try {
       handle = await picker.call(window);
     } catch (err) {
-      if ((err as Error).name !== "AbortError") setError("Your browser wouldn't open that folder. Try dragging it onto the page.");
+      if ((err as Error).name !== "AbortError") setFolderError("Your browser wouldn't open that folder. Try dragging it onto the page.");
       return; // AbortError just means they closed the window
     }
     openFolder(() => readHandle(handle));
@@ -79,7 +91,7 @@ export default function Home() {
     setDragging(false);
     if (busy) return;
     const entry = e.dataTransfer.items[0]?.webkitGetAsEntry();
-    if (!entry?.isDirectory) return setError("Drop a whole folder, not a single file. If it's a zip, unzip it first.");
+    if (!entry?.isDirectory) return setFolderError("Drop a whole folder, not a single file. If it's a zip, unzip it first.");
     openFolder(() => readDropped(entry as FileSystemDirectoryEntry));
   }
 
@@ -89,6 +101,7 @@ export default function Home() {
       onDragOver={(e) => {
         e.preventDefault();
         setDragging(true);
+        if (!busy) prepareReader();
       }}
       onDragLeave={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false);
@@ -114,25 +127,26 @@ export default function Home() {
               value={url}
               onChange={(e) => {
                 setUrl(e.target.value);
-                setError("");
+                setLinkError("");
               }}
               placeholder="github.com/owner/repo"
               autoComplete="off"
               spellCheck={false}
-              aria-describedby={error ? "start-error" : undefined}
-              aria-invalid={!!error}
+              aria-describedby={linkError ? "start-error" : undefined}
+              aria-invalid={!!linkError}
             />
-            <button type="submit" className="primary" disabled={busy}>Build the city</button>
+            <button type="submit" className="primary" disabled={!!busy}>Build the city</button>
           </div>
+          <p id="start-error" className="error" role="alert">{linkError}</p>
         </form>
         <p className="start-examples">
           Or try{" "}
           {EXAMPLES.map((example) => (
-            <button key={example} type="button" className="link" disabled={busy} onClick={() => openRepo(example)}>{example}</button>
+            <button key={example} type="button" className="link" disabled={!!busy} onClick={() => openRepo(example)}>{example}</button>
           ))}
         </p>
         <div className="start-folder">
-          <button type="button" disabled={busy} onClick={pickFolder}>{busy ? "Reading the folder…" : "Pick a folder"}</button>
+          <button type="button" disabled={!!busy} onClick={pickFolder}>{busy || "Pick a folder"}</button>
           <p>Or drop one anywhere on this page. It&apos;s read in your browser and never uploaded.</p>
           <input
             ref={folderInput}
@@ -145,7 +159,7 @@ export default function Home() {
             }}
           />
         </div>
-        <p id="start-error" className="error" role="alert">{error}</p>
+        <p id="folder-error" className="error" role="alert">{folderError}</p>
       </div>
       {/* After the form, so the Tab key and screen readers get to the form first. It's drawn behind it. */}
       <DemoCity />
@@ -163,7 +177,8 @@ function DemoCity() {
   const [map, setMap] = useState<RepoMap | null>(null);
   const small = useMedia("(max-width: 820px)");
   const reducedMotion = useMedia("(prefers-reduced-motion: reduce)");
-  const night = useMedia("(prefers-color-scheme: dark)");
+  const prefersDark = useMedia("(prefers-color-scheme: dark)");
+  const [chosen] = useState(savedNight);
   const camera = useRef<CameraHandle>(null);
   useEffect(() => {
     if (!canShow3D()) return;
@@ -182,7 +197,7 @@ function DemoCity() {
     <SceneGuard onFail={() => setFailed(true)}>
       <Scene
         plan={plan}
-        night={night}
+        night={chosen ?? prefersDark}
         lit={NOTHING}
         selected={null}
         hovered={hovered}

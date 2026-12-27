@@ -6,7 +6,7 @@ import { isProblem, Problem } from "../problem.ts";
 
 const MOST = 300;
 const MOST_MAPS = 24; // a map can be a few megabytes
-// Where a branch is now. Small, but anyone can ask about made-up short commit numbers, 300 a minute.
+// Where a branch is now, and why a commit has no map. Small, but anyone can ask about made-up short commit numbers, 300 a minute.
 // Without a limit of their own they'd push every map and answer out of memory.
 const MOST_TIPS = 100;
 // Files read for the AI, a few at a time, limited by what each visitor may ask. Still kept apart, for the same reason.
@@ -122,11 +122,17 @@ export function remember(key: string, value: unknown, hours: number, saved = fal
   memory.values.delete(key);
   memory.values.set(key, { value, until: Date.now() + hours * HOUR, saved });
   // A Map keeps its order, so the first ones haven't been used for the longest time.
-  for (const [kinds, most] of [[["map:", "branch:"], MOST_MAPS], [["tip:"], MOST_TIPS], [["file:"], MOST_FILES]] as const) {
+  for (const [kinds, most] of [[["map:", "branch:"], MOST_MAPS], [["tip:", "refused:"], MOST_TIPS], [["file:"], MOST_FILES]] as const) {
     const keys = [...memory.values.keys()].filter((k) => kinds.some((kind) => k.startsWith(kind)));
     for (const old of keys.slice(0, Math.max(0, keys.length - most))) memory.values.delete(old);
   }
   while (memory.values.size > MOST) memory.values.delete(memory.values.keys().next().value!);
+}
+
+/** What memory holds under this key, while it's still good. */
+export function recall(key: string): unknown {
+  const hit = memory.values.get(key);
+  return hit && hit.until > Date.now() ? hit.value : undefined;
 }
 
 /** True when results are kept for good, which short tour links need. */

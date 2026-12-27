@@ -12,7 +12,8 @@ globalThis.fetch = async (input, init) => {
   switch (url.hostname) {
     case "localhost": return realFetch(input, init);
     case "github.com": return gitHub(url);
-    case "codeload.github.com": return new Response(new Uint8Array(archive(SHOP, COMMIT)));
+    case "codeload.github.com": return url.pathname.startsWith("/corner/giant/") ? endless(init!.signal!) : new Response(new Uint8Array(archive(SHOP, COMMIT)));
+    case "api.github.com": return Response.json({ C: 1_500_000_000 }); // how much code there is, only asked for a large download
     case "raw.githubusercontent.com": return file(url);
     case "generativelanguage.googleapis.com": return gemini(String(init?.body));
     case "database.example": return database(url, init);
@@ -24,6 +25,15 @@ function gitHub(url: URL): Response {
   if (url.pathname.startsWith("/nobody/")) return new Response("Repository not found.", { status: 401 });
   return new Response(`0050${COMMIT} HEAD symref-target:refs/heads/main\n003d${COMMIT} refs/heads/main\n0000`);
 }
+
+/** A download that never stops, like one of a far too big project. */
+const endless = (stop: AbortSignal) => new Response(new ReadableStream({
+  start: (to) => stop.addEventListener("abort", () => to.error(stop.reason)),
+  async pull(to) {
+    await new Promise((go) => setTimeout(go, 50));
+    if (!stop.aborted) to.enqueue(new Uint8Array(1_000_000));
+  },
+}));
 
 function file(url: URL): Response {
   const text = SHOP[url.pathname.split("/").slice(4).join("/")];

@@ -25,7 +25,10 @@ export interface AnalyzeInput {
 const READING_MS = 25_000;
 const SEARCHING_MS = 8_000;
 
-export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, readingMs = READING_MS): Promise<RepoMap> {
+/** Hears now and then how many files have been read, out of how many. */
+export type OnRead = (read: number, of: number) => void;
+
+export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, readingMs = READING_MS, onRead?: OnRead): Promise<RepoMap> {
   const sources = [...input.files].sort((a, b) => a.path.localeCompare(b.path));
   const resolver = new Resolver(sources);
   const leftOut = new Map((input.leftOut ?? []).map((f) => [f.path, f]));
@@ -48,6 +51,7 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
     const quick = spent >= readingMs;
     // Reading never really waits for anything, so without a pause other visitors would have to wait for all of it.
     if (Date.now() - pause > 50) {
+      onRead?.(read.length, sources.length);
       await new Promise((resume) => setTimeout(resume));
       pause = Date.now();
     }

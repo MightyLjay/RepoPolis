@@ -5,14 +5,16 @@ import { NotSent } from "../ai/context.ts";
 import { findTip } from "../branches.ts";
 import { mapGitHubRepo } from "../map-github.ts";
 import type { RepoRef } from "../github-url.ts";
-import { Problem } from "../problem.ts";
+import { isProblem, Problem } from "../problem.ts";
 import { rawFileUrl } from "../source.ts";
 import type { RepoMap } from "../types.ts";
-import { cached, LeftEarly, load, save } from "./cache.ts";
+import { cached, LeftEarly, load, recall, remember, save } from "./cache.ts";
 
 // Raise this when the map data changes shape or gets better, so old saved maps aren't used.
 const VERSION = 6;
 const MINUTES = 1 / 60; // in hours
+/** The status of a Problem with the repo itself, which trying again can't solve. */
+const CANT_BE_MAPPED = 422;
 const isCommit = (ref: string) => /^[0-9a-f]{40}$/.test(ref);
 
 /** A commit never changes, so its map is kept for good. Unless it was made in a hurry: next time may go better. */
@@ -31,10 +33,17 @@ export const officialKey = (repo: RepoRef, commit: string) => `official:${nameOf
 export async function getMap(repo: RepoRef, beforeMaking: () => void = () => {}, leaving?: AbortSignal): Promise<RepoMap> {
   // `gone` ends when everyone waiting for this map has left.
   const makeMap = async (from: RepoRef, about: Partial<RepoMap["repo"]>, gone: AbortSignal): Promise<RepoMap> => {
+    // Too big, or nothing to map. That can't change for a commit, so don't download it all again to say the same.
+    const refusal = `refused:${nameOf(from)}@${from.ref}`;
+    const why = recall(refusal);
+    if (typeof why === "string") throw new Problem(why, CANT_BE_MAPPED);
     // In this order, with nothing to wait for in between: a visitor who is told to come back hasn't used up a map.
     refuseWhenFull();
     beforeMaking();
-    const { map } = await inTurn(() => mapGitHubRepo(from), gone);
+    const { map } = await inTurn(() => mapGitHubRepo(from, !repo.ref), gone).catch((err) => {
+      if (isCommit(from.ref) && isProblem(err) && err.status === CANT_BE_MAPPED) remember(refusal, err.message, 24);
+      throw err;
+    });
     return { ...map, repo: { ...map.repo, ...about } };
   };
 
