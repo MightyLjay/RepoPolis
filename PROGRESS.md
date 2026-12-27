@@ -4,7 +4,15 @@ What we're doing, what's finished, and what to improve. Tick a box when the work
 
 ## Doing now
 
-Nothing is half done. Next are the things only you can start: questions 1 to 3 below.
+Nothing is half done. One step only you can take: run `supabase/schema.sql` once more in Supabase, which keeps saved maps under 300 MB.
+
+## Finished: phase 6, live
+
+The site is at https://repopolis-zeta.vercel.app. Everything was tried there, with the real Gemini and the real Supabase. Times and details: [docs/reports/phase-6-live.md](docs/reports/phase-6-live.md).
+
+- [x] "How does logging in work?" on Flask, the question the site itself suggests there, was answered with "the project doesn't show that". Flask has no login, but the app in its tutorial does. Such an example app is now found when the project's own code doesn't have what is asked
+- [x] An answer that found nothing was saved for everyone after. Now it isn't, and one that was saved before is asked again
+- [x] "Take a first tour", clicked in the first second, gave the plain tour without AI. The click now waits until the page knows whether there's an AI
 
 ## Finished: five things a visitor ran into
 
@@ -86,11 +94,11 @@ The page:
 
 ## Questions for you
 
-Saved up while you were away. Nothing waits on them, but some features only come alive after the first three.
+Saved up while you were away. Nothing waits on them.
 
 1. ~~**AI key:**~~ Answered: a free key from https://aistudio.google.com/apikey is in `.env.local`. With the real Gemini, Flash took 23 to 42 seconds per question, so the default is now Flash-Lite, at about 5 to 13 seconds.
-2. **Supabase:** can you make a free project, run `supabase/schema.sql` in it, and put its two settings in `.env.local`? It keeps results for good and makes tour links short. The code is tested with a pretend Supabase only.
-3. **Vercel:** can you connect the GitHub repo to a free Vercel project? I can't make accounts or handle your keys. All three are explained in [docs/deploy.md](docs/deploy.md).
+2. ~~**Supabase:**~~ Answered: a free project in Frankfurt keeps the maps and answers, and tour links are short.
+3. ~~**Vercel:**~~ Answered: the site is live, and every push to `main` updates it.
 4. ~~**Name:**~~ Answered: RepoPolis, the same as the GitHub repo. "Polis" is Greek for city.
 5. **Explain button:** a file is explained when you press "Explain in plain English", not on every click, to save the free limit. Keep it that way?
 6. **Look:** green highway signs, the island, the Overpass typeface. Do you like the direction?
@@ -143,7 +151,7 @@ Walked through by a script in Chrome, the way a visitor would use it. The last t
 - [x] A Share window with the picture, links and badge
 - [x] Tried on 9 more projects, from 23 to 5,082 files. Fixed what that showed: odd readmes, poor example questions, and huge repos being downloaded completely before they were refused
 - [x] A guide for putting it online ([docs/deploy.md](docs/deploy.md))
-- [ ] Put it online (questions 1 to 3)
+- [x] Put it online
 - [ ] Collect feedback from real users
 
 ## Finished: phase 3, names, explanations, questions and tours
@@ -205,7 +213,7 @@ Walked through by a script in Chrome, the way a visitor would use it. The last t
 ## To improve
 
 - [x] Find out why one run of the folder test got stuck. 78 more runs, up to 4 at a time, all finished. The old run was sharing the computer with two other tests and its messages were held back, so it was most likely slow
-- [ ] Try it on Vercel, with the real Gemini and the real Supabase (questions 1 to 3)
+- [x] Try it on Vercel, with the real Gemini and the real Supabase
 - [ ] Test the real folder window and dragging a folder in, in Chrome and Firefox (tested so far: everything after the window, with a folder made by a script)
 - [ ] Try the city in Firefox and Safari, and on a real phone (tested so far: Chrome, Edge, and Chrome pretending to be a phone, also a slow one)
 - [x] Update Next.js to 16.5, which removes the 2 security warnings. It uses a new bundler (the program that packs the code for the browser), so the production build was checked again: every page, picked folders, and AI with a pretend Gemini

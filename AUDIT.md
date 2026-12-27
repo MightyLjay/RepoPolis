@@ -203,8 +203,10 @@ references in this file, now corrected. Its random comparisons of the old and ne
 
 - **The real database.** Checked once, in phase 4 with the real key: one answer was saved and its short link opened
   in a fresh page. Another answer a minute before got a long link, because Supabase didn't answer within 5 seconds.
-  Saved maps were only checked with the pretend database in the tests.
-- **Vercel.** Limits per running copy, the 4.5 MB answer limit and timing were not checked there.
+  Saved maps were only checked with the pretend database in the tests. Since then checked on the live site, in phase 6:
+  saved maps and answers come back, and a short link opens in a private window.
+- **Vercel.** Limits per running copy were not checked there. The 4.5 MB answer limit and the times were, in phase 6: a
+  map of 6.5 MB arrives, because it's sent zipped.
 - **Firefox and Safari.** Every browser check ran in Chrome.
 - **The real folder dialog.** The browser checks hand the files to the page directly.
 - **Going offline** and then opening `/folder`.

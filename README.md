@@ -1,6 +1,10 @@
 # RepoPolis
 
+[![Explore this repo as a city](https://repopolis-zeta.vercel.app/badge/MightyLjay/RepoPolis.svg)](https://repopolis-zeta.vercel.app/MightyLjay/RepoPolis)
+
 Explore any codebase as a 3D city. Paste a GitHub link, or pick any code folder on your computer, and walk through it.
+
+**Try it: https://repopolis-zeta.vercel.app**
 
 ![This project drawn as a city at night: every file is a building, every folder a district](docs/city.png)
 
