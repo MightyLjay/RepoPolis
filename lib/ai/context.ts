@@ -66,7 +66,7 @@ export async function contextForQuestion(map: RepoMap, question: string, read: R
   const chosen = [...new Set([...matches, ...busiest, ...usable])].slice(0, MAX.files);
 
   // A general question ("How does this work?") matches no names. Then the readme and the busiest files say most.
-  const readme = usable.find((f) => /^readme/i.test(f.path));
+  const readme = usable.find(isMainReadme);
   const open = [...new Set([...matches.slice(0, MAX.excerpts), ...(matches.length < 2 && readme ? [readme] : []), ...busiest])].slice(0, MAX.excerpts);
   const words = wordsIn(question);
   const excerpts = await Promise.all(open.map(async (file) => {
@@ -90,8 +90,11 @@ export async function contextForFile(map: RepoMap, path: string, read: ReadFile)
   };
 }
 
+/** The readme in the top folder, and not "readme/.env" or "readme_picture.png". */
+const isMainReadme = (f: RepoFile) => /^readme[^/]*$/i.test(f.path) && !isUnread(f) && !isSecretFile(f.path);
+
 async function readmeOf(map: RepoMap, read: ReadFile): Promise<string> {
-  const readme = map.files.find((f) => /^readme/i.test(f.path));
+  const readme = map.files.find(isMainReadme);
   return hideSecrets(readme ? await read(readme.path).catch(() => "") : "").slice(0, MAX.readme);
 }
 

@@ -17,7 +17,7 @@ export function Permission({ folder, onChoice }: { folder: string; onChoice: (al
       <h2 id="permission-title">Send parts of &ldquo;{folder}&rdquo; to Google?</h2>
       <p>So far this folder never left your computer. The AI that explains code is Google&apos;s Gemini, so it has to see some of it.</p>
       <ul>
-        <li><strong>What is sent:</strong> file and function names, the readme, the first sentence of files, and the text of the few files you ask about.</li>
+        <li><strong>What is sent:</strong> file and function names, the readme, the first sentence of files, and the text of a file you want explained, or of up to 6 files that fit your question.</li>
         <li><strong>What is never sent:</strong> files that hold secrets, such as .env. Passwords and keys inside other files are taken out when we recognize them, but we can miss one.</li>
         <li><strong>What Google may do with it:</strong> on the free plan, use it to improve its products, and people may read it.</li>
       </ul>

@@ -268,6 +268,8 @@ test("two districts never get the same name, also not the top folder's", async (
   // A name that's refused leaves its district with its own plain name, which can be taken too.
   reply = { json: { project: "A shop", districts: [{ path: "src", name: "Tests", about: "" }, { path: "tests", name: "Tests", about: "" }] } };
   const second = await (await post(names, { context: await contextForNames(map, read), input: {} })).json();
+  assert.equal(plainFolderName("foo/constructor"), "Constructor");
+  assert.equal(plainFolderName("constructor/src"), "Constructor: main code");
   const shown = map.districts.map((d) => (second.districts[d.path]?.name ?? plainFolderName(d.path)).toLowerCase());
   assert.equal(new Set(shown).size, shown.length, JSON.stringify(shown));
 });
@@ -287,10 +289,11 @@ test("the AI says what the files of a folder are for, 40 at a time", async () =>
   await assert.rejects(contextForPurposes(map, folder, 9, read), /no files/);
 
   const [one, two] = all;
-  reply = { json: { files: [{ path: one, purpose: "Opens the shop." }, { path: two, purpose: "" }, { path: "src/made-up.ts", purpose: "Nothing." }, { path: all[2], purpose: "z".repeat(900) }] } };
+  const most = all.slice(3, 30);
+  reply = { json: { files: [{ path: one, purpose: "Opens the shop." }, { path: two, purpose: "" }, { path: "src/made-up.ts", purpose: "Nothing." }, { path: all[2], purpose: "z".repeat(900) }, ...most.map((path) => ({ path, purpose: "Sells bread." }))] } };
   const res = await post(purposes, { context: first, input: { folder, part: 0 } }, "4.4.4.4");
   const { files } = await res.json();
-  assert.deepEqual(Object.keys(files).sort(), [one, all[2]].sort());
+  assert.deepEqual(Object.keys(files).sort(), [one, all[2], ...most].sort());
   assert.equal(files[one], "Opens the shop.");
   assert.ok(files[all[2]].length <= 200);
   // What the browser sends is cleaned once more here.
@@ -298,8 +301,20 @@ test("the AI says what the files of a folder are for, 40 at a time", async () =>
   await post(purposes, { context: dirty, input: { folder, part: 0 } }, "4.4.4.4");
   assert.ok(!/hunter2|\.env/.test(received.at(-1)!));
   assert.equal((await post(purposes, { context: first, input: { folder } }, "4.4.4.4")).status, 400);
-  reply = { json: { files: [] } };
-  assert.equal((await post(purposes, { context: first, input: { folder, part: 0 } }, "4.4.4.4")).status, 502, "an empty answer isn't kept");
+  for (const few of [[], [{ path: one, purpose: "Opens the shop." }]]) {
+    reply = { json: { files: few } };
+    assert.equal((await post(purposes, { context: first, input: { folder, part: 0 } }, "4.4.4.5")).status, 502, "an answer without most of the files can be asked again");
+  }
+});
+
+test("only the project's own readme is sent as its readme", async () => {
+  for (const project of [{ "readme/.env": "KEY=hunter2222" }, { "readme.env": "KEY=hunter2222" }, { "readme_assets/two.png": "hunter2222" }] as Record<string, string>[]) {
+    const map = await mapOf({ ...project, "src/a.ts": "export const a = 1;" });
+    const from = async (path: string) => project[path] ?? "";
+    for (const context of [await contextForNames(map, from), await contextForPurposes(map, "src", 0, from), await contextForQuestion(map, "How does this work?", from)]) assert.doesNotMatch(JSON.stringify(context), /hunter2222/, Object.keys(project)[0]);
+  }
+  const map = await mapOf({ "README.md": "# The shop", "readme_assets/two.png": "", "src/a.ts": "" });
+  assert.equal((await contextForPurposes(map, "src", 0, async () => "# The shop")).readme, "# The shop");
 });
 
 test("wrong requests and AI problems give clear answers", async () => {

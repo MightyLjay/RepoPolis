@@ -42,7 +42,7 @@ function file(url: URL): Response {
 
 function gemini(body: string): Response {
   if (body.includes("Is the AI down?")) return Response.json({ error: { code: 503, message: "The model is overloaded.", status: "UNAVAILABLE" } }, { status: 503 });
-  const reply = body.includes("Give every folder") ? NAMES : body.includes("Say what each of these files is for") ? PURPOSES : body.includes("Explain this file") ? EXPLANATION : ANSWER;
+  const reply = body.includes("Give every folder") ? NAMES : body.includes("Say what each of these files is for") ? purposesFor(body) : body.includes("Explain this file") ? EXPLANATION : ANSWER;
   return Response.json({
     candidates: [{ content: { role: "model", parts: [{ text: JSON.stringify(reply) }] }, finishReason: "STOP", index: 0 }],
     usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1, totalTokenCount: 2 },
@@ -64,6 +64,12 @@ const NAMES = {
   project: "A shop that sells bread.",
   districts: [{ path: "src", name: "Shop floor", about: "Where customers fill their cart and pay." }],
 };
+
+/** A folder with many files gets a sentence for each one that was sent. */
+function purposesFor(body: string) {
+  const many = [...new Set(body.match(/src\/many\/p\d+\.js/g) ?? [])];
+  return many.length ? { files: many.map((path) => ({ path, purpose: `Sells number ${/\d+/.exec(path)![0]}.` })) } : PURPOSES;
+}
 
 const PURPOSES = {
   files: [

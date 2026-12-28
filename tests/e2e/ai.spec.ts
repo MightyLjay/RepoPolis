@@ -30,6 +30,29 @@ test("one click explains every file in a folder, in the city and in the guide", 
   await expect(guide).toContainText("Remembers what a customer wants to buy.");
   await guide.getByRole("searchbox").fill("customer's card");
   await expect(guide.getByRole("listitem")).toHaveCount(1);
+  // The note above the folder is gone while searching, so each sentence says it itself. So does the city.
+  await expect(guide.getByRole("listitem").getByText("AI", { exact: true })).toHaveAttribute("title", "Written by AI. It can be wrong.");
+  await guide.getByRole("searchbox").fill("open shop");
+  await expect(guide.getByRole("listitem").first()).toContainText("shop.js");
+  await expect(guide.getByRole("listitem").getByText("AI", { exact: true })).toHaveCount(0);
+});
+
+test("a folder with more than 40 files is explained in parts, until every file has its sentence", async ({ page }, info) => {
+  const many = Object.fromEntries(Array.from({ length: 45 }, (_, i) => [`src/many/p${i}.js`, "export const x = 1;\n"]));
+  const parts: number[] = [];
+  page.on("request", (r) => void (r.url().endsWith("/api/purposes") && parts.push(r.postDataJSON().input.part)));
+  await pickFolder(page, info.outputPath("shop"), { ...many, "README.md": "# Many" });
+  await expectCity(page);
+  await page.getByRole("button", { name: "What is each file for?" }).click();
+  const guide = page.getByRole("region", { name: "What each file is for" });
+  const folder = guide.getByRole("group").filter({ hasText: "45 files" });
+  await folder.getByRole("button", { name: "Explain these files in plain English" }).click();
+  await page.getByRole("dialog", { name: /Send parts of/ }).getByRole("button", { name: "Send and use AI" }).click();
+  await folder.getByRole("button", { name: "Explain the other 5" }).click();
+  await folder.getByRole("button", { name: "Show all 45" }).click();
+  await expect(folder.getByRole("listitem").filter({ hasText: /Sells number \d+\./ })).toHaveCount(45);
+  await expect(folder.getByRole("button", { name: /^Explain/ })).toHaveCount(0);
+  expect(parts).toEqual([0, 1]);
 });
 
 test("a folder's files are only explained by AI after a yes", async ({ page }, info) => {

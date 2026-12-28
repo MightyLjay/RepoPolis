@@ -1,4 +1,4 @@
-// What the three AI routes have in common: limits, checks, the cache, and clear errors.
+// What the AI routes have in common: limits, checks, the cache, and clear errors.
 import { createHash } from "node:crypto";
 import type { LanguageModel } from "ai";
 import { APICallError, RetryError } from "ai";

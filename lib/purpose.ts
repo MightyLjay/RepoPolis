@@ -16,6 +16,14 @@ export interface Purpose {
 }
 
 const PACKAGES = "Lists the outside packages this project needs";
+/** Names of documents. Code can start with the same word: "licenses.ts" is about something else. */
+const DOCUMENTS: [RegExp, string][] = [
+  [/^licen[sc]e|^copying|^unlicense/, "The licence: what others may do with this code."],
+  [/^contributing/, "How to help with this project."],
+  [/^code_of_conduct/, "How people should treat each other in this project."],
+  [/^(authors|contributors|maintainers|codeowners)(\.\w+)?$/, "The people who work on this project."],
+  [/^pull_request_template/, "The text people start from when they offer a change."],
+];
 /** Names that mean the same in every project. */
 const FAMOUS: [RegExp, string][] = [
   [/^package\.json$/, `${PACKAGES}, its name and its commands.`],
@@ -23,18 +31,13 @@ const FAMOUS: [RegExp, string][] = [
   [/^(pyproject\.toml|setup\.(py|cfg)|cargo\.toml)$/, `Says what this package is called, which outside packages it needs and how to build it.`],
   [/^(package-lock\.json|.+\.lock|.*-lock\.ya?ml|go\.sum)$/, "The exact version of every outside package. A tool writes it."],
   [/^(tsconfig|jsconfig).*\.json$/, "Settings for TypeScript, which checks the code for mistakes."],
-  [/^licen[sc]e|^copying|^unlicense/, "The licence: what others may do with this code."],
   [/^(changelog|changes|history|releases?|news)(\.(md|rst|txt))?$/, "What changed in each version."],
-  [/^contributing/, "How to help with this project."],
-  [/^code_of_conduct/, "How people should treat each other in this project."],
   [/^security\.(md|txt|rst)$/, "How to report a security problem."],
-  [/^(authors|contributors|maintainers|codeowners)(\.\w+)?$/, "The people who work on this project."],
   [/^agents\.md$/, "Instructions for coding assistants that work on this project."],
   [/^funding\.ya?ml$/, "Where people can give this project money."],
   [/^dependabot\.ya?ml$|^renovate\.json5?$/, "Settings for a tool that keeps the outside packages up to date."],
   [/^issue_template\.(md|ya?ml)$/, "The form for people who report something on GitHub."],
   [/^info\.plist$|\.(pbxproj|xcscheme|xcconfig|xcworkspacedata|entitlements)$|^ideworkspacechecks\.plist$/, "Settings for Xcode, the program that Apple apps are made with."],
-  [/^pull_request_template/, "The text people start from when they offer a change."],
   [/^\.gitignore$/, "Lists the files that git leaves out, such as downloads and secrets."],
   [/^\.gitattributes$/, "Tells git how to treat certain files."],
   [/^\.git-blame-ignore-revs$/, "Lists changes that only tidied the code, so git can skip them."],
@@ -42,7 +45,7 @@ const FAMOUS: [RegExp, string][] = [
   [/^\.editorconfig$|^\.vscode$/, "Settings for code editors, such as how wide a tab is."],
   [/^\.(nvmrc|node-version|python-version|ruby-version|tool-versions)$/, "Which version of the language to use."],
   [/^\.env\.(example|sample|template|dist)$|^example\.env$/, "Shows which secret settings the project needs, without the real ones."],
-  [/^\.?dockerfile|^containerfile$|\.dockerfile$/, "Steps to pack the project into a Docker box, so it runs the same everywhere."],
+  [/^\.?dockerfile(\.(?![jt]sx?$|py$|go$|rb$)[\w.-]+)?$|^containerfile$|\.dockerfile$/, "Steps to pack the project into a Docker box, so it runs the same everywhere."],
   [/^(docker-)?compose.*\.ya?ml$/, "Starts the project and what it needs together, with Docker."],
   [/^(gnu)?makefile$|^justfile$|^rakefile$|^taskfile\.ya?ml$/, "Short names for long commands, such as building and testing."],
   [/^cmakelists\.txt$|\.cmake$/, "Steps to build the project, for a tool called CMake."],
@@ -105,13 +108,17 @@ interface Around {
   from: RepoFile[];
   /** Code next to it with the same name, such as cart.tsx for cart.css. */
   twin?: RepoFile;
+  /** True in a folder "spec" that has tests in it. */
+  amongSpecs: boolean;
 }
 
 export function purposesOf(map: RepoMap): Map<string, Purpose> {
   const byPath = new Map(map.files.map((f) => [f.path, f]));
   const withoutEnding = (path: string) => path.slice(0, path.length - nameOfFile(path).length) + baseOf(path);
   const twins = new Map(map.files.filter((f) => f.parsedBy !== "none" && !isStyle(f)).map((f) => [withoutEnding(f.path), f]));
-  const roads = new Map<string, Around>(map.files.map((f) => [f.path, { to: [], from: [], twin: twins.get(withoutEnding(f.path)) }]));
+  const specs = new Set(map.files.filter((f) => isTestFile(f.path)).map((f) => specsFolder(f.path)));
+  specs.delete("");
+  const roads = new Map<string, Around>(map.files.map((f) => [f.path, { to: [], from: [], twin: twins.get(withoutEnding(f.path)), amongSpecs: specs.has(specsFolder(f.path)) }]));
   for (const e of map.edges) {
     const [from, to] = [byPath.get(e.from), byPath.get(e.to)];
     if (!from || !to) continue;
@@ -140,6 +147,19 @@ export function filesToExplain(map: RepoMap, folder: string): RepoFile[] {
 /** How many files the AI explains in one request. More would take too long and cost too much of the free limit. */
 export const TOGETHER = 40;
 
+/**
+ * Which 40 of these files to ask the AI about next. Files can be explained already, from a folder around this one or inside it.
+ * `asked` holds the parts that were asked before: a file the AI skipped then isn't asked again. null when nothing is left.
+ */
+export function nextToExplain(files: RepoFile[], isDone: (path: string) => boolean, asked: number[]): { part: number; fresh: number; left: number } | null {
+  const parts: { part: number; fresh: number }[] = [];
+  for (let part = 0; part * TOGETHER < files.length; part++) {
+    const fresh = asked.includes(part) ? 0 : files.slice(part * TOGETHER, (part + 1) * TOGETHER).filter((f) => !isDone(f.path)).length;
+    if (fresh) parts.push({ part, fresh });
+  }
+  return parts.length ? { ...parts[0], left: parts.reduce((sum, p) => sum + p.fresh, 0) } : null;
+}
+
 const isStyle = ({ language }: RepoFile) => ["css", "scss", "less"].includes(language);
 
 function purposeOf(file: RepoFile, roads: Around): Purpose {
@@ -150,20 +170,30 @@ function purposeOf(file: RepoFile, roads: Around): Purpose {
   return { text: byPlace(file, roads) ?? byContents(file, roads), by: "map" };
 }
 
-function byName({ path }: RepoFile): string | undefined {
+function byName({ path, language }: RepoFile): string | undefined {
   const name = nameOfFile(path).toLowerCase();
   if (isSecretFile(path)) return "Settings that can hold passwords or keys. RepoPolis never sends it to the AI.";
-  if (/^readme/.test(name)) return path.includes("/") ? "Introduces this folder: what's in it and how to use it." : "Introduces the project: what it is and how to run it. Start here.";
+  const isDocument = ["markdown", "text", "html", "other"].includes(language);
+  if (isDocument && /^readme/.test(name)) return path.includes("/") ? "Introduces this folder: what's in it and how to use it." : "Introduces the project: what it is and how to run it. Start here.";
+  if (WORKFLOW.test(path)) return undefined; // "playwright.yml" there runs the tests, it doesn't hold their settings
   const tool = /^\.?([a-z]+)(?:\.\w+)?(?:\.config\.\w+|rc(?:\.\w+)?|\.ya?ml)$/.exec(name)?.[1] ?? "";
   if (Object.hasOwn(TOOLS, tool)) return `Settings for ${TOOLS[tool]}.`;
-  return FAMOUS.find(([pattern]) => pattern.test(name))?.[1];
+  return [...(isDocument ? DOCUMENTS : []), ...FAMOUS].find(([pattern]) => pattern.test(name))?.[1];
 }
 
+const WORKFLOW = /(^|\/)\.github\/workflows\/[^/]+\.ya?ml$/;
+
 const isTestFile = (path: string) => /[._-](test|spec)s?\.\w+$|(^|\/)test_[^/]+$|(Test|Tests|Spec)\.\w+$/.test(path);
-const IN_TESTS = /(^|\/)(tests?|__tests__|specs?|e2e|testdata|fixtures?|__fixtures__|__mocks__|snapshots?|__snapshots__)\//i;
+const IN_TESTS = /(^|\/)(tests?|__tests__|e2e|testdata|fixtures?|__fixtures__|__mocks__|__snapshots__)\//i;
+/** A folder "spec" holds tests in some projects, and in others documents that say how something should work. */
+const IN_SPECS = /(^|\/)specs?\//i;
+const specsFolder = (path: string) => {
+  const found = IN_SPECS.exec(path);
+  return found ? path.slice(0, found.index + found[0].length) : "";
+};
 
 /** What the folder and the kind of file say. */
-function byPlace(file: RepoFile, { to, from, twin }: Around): string | undefined {
+function byPlace(file: RepoFile, { to, from, twin, amongSpecs }: Around): string | undefined {
   const { path, language } = file;
   const base = baseOf(path);
   const kind = mediaKind(path);
@@ -173,7 +203,7 @@ function byPlace(file: RepoFile, { to, from, twin }: Around): string | undefined
     return from.length ? `${what}, ${uses} ${listed(from.map((f) => nameOfFile(f.path)), 2)}.` : `${what}.`;
   }
   if (isUnread(file)) return `${language === "document" ? "A document to download" : "A file that a page links to"}${from.length ? `, from ${listed(from.map((f) => nameOfFile(f.path)), 2)}` : ""}.`;
-  if (/(^|\/)\.github\/workflows\//.test(path)) return `Runs by itself on GitHub: ${wordsOf(base)}.`;
+  if (WORKFLOW.test(path)) return `Runs by itself on GitHub: ${wordsOf(base)}.`;
   if (/(^|\/)\.github\/issue_template\//i.test(path)) return `The form for people who report something on GitHub: ${wordsOf(base)}.`;
 
   const isData = ["json", "yaml", "toml", "text", "other"].includes(language);
@@ -182,7 +212,7 @@ function byPlace(file: RepoFile, { to, from, twin }: Around): string | undefined
     const tested = whatItTests(base, to);
     return tested ? `Checks that ${shortName(tested)} works.` : `Checks that this works: ${wordsOf(base.replace(/^test_|[._-]?(tests?|spec)$/i, "")) || folderOf(path)}.`;
   }
-  if (IN_TESTS.test(path)) {
+  if (IN_TESTS.test(path) || amongSpecs) {
     if (isData || isPage || file.parsedBy === "none" || /(^|\/)(testdata|fixtures?|__fixtures__|snapshots?|__snapshots__|expectdata|examples?)\//i.test(path)) return "Sample data for the tests.";
     const helps = from.length > 0 || base === "__init__" || /(^|\/)(support|setup|mocks?|common|shared|config)|helper|util/i.test(path.replace(/^.*?(tests?|specs?|e2e)\//i, ""));
     return helps ? (file.symbols?.length ? `Helps the tests: ${inside(file)}.` : "Helps the tests.") : `Checks that this works: ${wordsOf(base)}.`;
@@ -192,7 +222,8 @@ function byPlace(file: RepoFile, { to, from, twin }: Around): string | undefined
     const step = wordsOf((/^(migration|up|down|index)$/.test(base) ? folderOf(path) : base).replace(/^[\dT_-]+/, "")).replace(/^auto \d.*$/, "");
     return `One step in building the database${step ? `: ${step}` : ""}.`;
   }
-  if (/(^|\/)(locales?|i18n|translations?|lang|langs|languages)\//i.test(path) && (isData || /^[a-z]{2}([-_]\w{2,4})?$/i.test(base))) {
+  // Code in "languages" is about programming languages more often: go.js, c.js.
+  if ((isData ? /(^|\/)(locales?|i18n|translations?|langs?|languages)\//i : /(^|\/)(locales?|i18n|translations?|langs?)\//i).test(path) && (isData || /^[a-z]{2}([-_]\w{2,4})?$/i.test(base))) {
     return `The app's texts in one language: ${/^[a-z]{2}([-_]\w{2,4})?$/i.test(base) ? base : folderOf(path)}.`;
   }
   if (language === "markdown") return file.about ? `A document: "${file.about}".` : `A document, judging by its name about: ${wordsOf(base)}.`;

@@ -90,7 +90,8 @@ export async function explainFolder(model: LanguageModel, context: PurposesConte
   const raw = await ask(model, purposesShape, `Say what each of these files is for. Every file gets its own sentence.\n\n${project(context.project, `Readme:\n${context.readme || "(none)"}\n\nFiles (path, lines, how many files use it, names inside, what it uses):\n${list}`)}`, 50);
   const known = new Set(context.files.map((f) => f.path));
   const files = Object.fromEntries(raw.files.map((f) => [f.path, clip(f.purpose, 200)]).filter(([path, purpose]) => known.has(path) && purpose));
-  if (!Object.keys(files).length) throw new Error("The AI explained none of the files.");
+  // Then the visitor can try again. A few that are missing keep the sentence they had.
+  if (Object.keys(files).length * 2 < context.files.length) throw new Error("The AI skipped most of the files.");
   return { files };
 }
 

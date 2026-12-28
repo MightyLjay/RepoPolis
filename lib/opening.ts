@@ -36,7 +36,10 @@ const OPENS = /^(import|from|use|using|package|namespace|module|require|require_
 
 const SMALL_PRINT = /copyright|\(c\) *\d{4}|©|licen[sc]ed? |@licen[sc]e|licen[sc]e\)|spdx-|all rights reserved|permission is hereby|created by .+ on /i;
 /** Notes for tools, and to the author. */
-const FOR_TOOLS = /^(\W*(es|js|ts|style|pretti|swift|bio|ox)(lint|hint|er|me)\b|prettier|istanbul|c8 |v8 |@?ts-|globals? |flake8|pylint|mypy|type:|noqa|vim?:|-\*-|(file)?encoding|coding[:=]|frozen_string|typed:|warn_indent|rubocop|shellcheck|nosec|webpack|@?jsx|<reference|#?(end)?region|(todo|fixme|hack|xxx|note)\b|syntax ?=|yaml-language|go:|\+build|source(mapping)?url|nolint|flow-typed|warning\b)/i;
+const FOR_TOOLS = /^(\W*(es|js|ts|style|pretti|swift|bio|ox)(lint|hint|er|me)\b|prettier|istanbul|c8 |v8 |@?ts-|globals? |flake8|pylint|mypy|type:|noqa|vim?:|-\*-|(file)?encoding|coding[:=]|frozen_string|typed:|warn_indent|rubocop|shellcheck|nosec|webpack|@?jsx|<reference|#?(end)?region|(todo|fixme|hack|xxx|note)\b|syntax ?=|yaml-language|go:|\+build|source(mapping)?url|nolint|flow-typed|warning\b|(this (file|code) (is|was|has been) )?(auto(matically)?[- ]?generated\b|generated (by|from|with|on|using)\b)|(revision id|revises|create date|author|date|version|file(name)?)\s*:)/i;
+/** "Exit when a command fails", right above "set -e", explains that line and not the script. */
+const SHELL_SETTING = /^set [-+]/;
+const ABOUT_SETTING = /\b(exit|stop|fail|abort|error|undefined|unset|echo|trace|debug)/i;
 
 /** The first sentence about this file, or undefined when its author didn't write one. */
 export function openingWords(path: string, content: string, symbols: CodeSymbol[] = []): string | undefined {
@@ -88,18 +91,38 @@ function fromTheTop(top: string, marks: Marks, name: string, main: CodeSymbol | 
       continue;
     }
     const comment = commentAt(lines, i, marks);
-    if (!comment) return undefined; // here the code starts
+    if (!comment) return belowImports(lines, i, marks, name); // here the code starts
     const isFirst = !seen;
     seen = true;
     i = comment.next;
     // Right above one of several functions, it's about that function only.
     const below = symbols.find((s) => s.line >= i + 1 && s.line <= i + 3 && lines.slice(i, s.line - 1).every(isDecoration));
     // And further down, a comment that touches a line of code is about that line.
-    const aboutALine = below ? below !== main : !isFirst && !!lines[i]?.trim() && !OPENS.test(lines[i].trim().slice(0, 200));
+    const aboutALine = below ? below !== main : (!isFirst || (SHELL_SETTING.test(lines[i] ?? "") && ABOUT_SETTING.test(comment.text[0]))) && !!lines[i]?.trim() && !OPENS.test(lines[i].trim().slice(0, 200));
     const about = aboutALine ? undefined : firstSentence(comment.text, name);
     if (about) return about;
   }
   return undefined;
+}
+
+/** Some authors describe the file below its imports, in a comment that stands on its own or above the first test. */
+function belowImports(lines: string[], at: number, marks: Marks, name: string): string | undefined {
+  let i = at;
+  while (i < lines.length) {
+    const line = lines[i].trim().slice(0, 200);
+    if (!line) i++;
+    else if (/^(import|from|use|using|#include)\b/.test(line)) {
+      // import {
+      //   one, two,
+      // } from "x";
+      if (/[{(]/.test(line) && !/[})]/.test(line)) while (i < lines.length - 1 && !/[})]/.test(lines[i])) i++;
+      i++;
+    } else break;
+  }
+  if (i === at || !lines[i]?.trim().startsWith("/**")) return undefined;
+  const comment = commentAt(lines, i, marks);
+  const next = comment && (lines[comment.next] ?? "").trim();
+  return comment && comment.next < lines.length && (!next || /^(test|it|describe)(\.\w+)?\(/.test(next)) ? firstSentence(comment.text, name) : undefined;
 }
 
 /** The comment that starts on this line, without its marks, and the line after it. */
@@ -149,10 +172,18 @@ function aboveSymbol(lines: string[], { line }: CodeSymbol, language: string, ma
   return comment ? firstSentence(comment.text, name) : undefined;
 }
 
+/** "password: hunter22", "the API key = …", "the password is hunter22" */
+const TELLS_A_SECRET = /\b(pass(word|wd|phrase|code)?|pwd|secret|token|(api|access|private|account|auth)[ _-]?key|credentials?)\b[^\p{L}\p{N}\s:=]{0,3}\s{0,5}([:=]|(is|are)\s{1,5}\S*\d)|\[hidden\]/iu;
+
+/** Nothing rather than half a password: this sentence is shown, and the AI may read it. */
+const tellsASecret = (text: string) => TELLS_A_SECRET.test(text) || hideSecrets(text) !== text;
+
 /** The first sentence that says something, from the lines of one comment. */
 function firstSentence(comment: string[], name: string): string | undefined {
-  const lines = comment.map((l) => l.slice(0, 1000).trim().replace(/^\*+(?!\*)\s?/, "").trim());
-  if (lines.some((l) => SMALL_PRINT.test(l))) return undefined;
+  const written = comment.map((l) => l.slice(0, 1000).trim().replace(/^\*+(?!\*)\s?/, "").trim());
+  if (written.some((l) => SMALL_PRINT.test(l) || /^<reference\b/.test(l))) return undefined;
+  // Here the quotes and marks around a password are still there, which is how it's recognized.
+  const lines = hideSecrets(written.join("\n")).split("\n");
   const paragraphs: string[] = [];
   let open = "";
   let inTag = false;
@@ -175,8 +206,9 @@ function firstSentence(comment: string[], name: string): string | undefined {
   for (const paragraph of paragraphs) {
     const text = plain(paragraph, name);
     if (FOR_TOOLS.test(text) || looksLikeCode(text) || !saysSomething(text)) continue;
-    const first = sentence(hideSecrets(text));
-    if (saysSomething(first)) return clip(first, LONGEST);
+    const first = sentence(text);
+    const shown = clip(first, LONGEST);
+    if (saysSomething(first) && !tellsASecret(shown) && hideSecrets(first) === first) return shown;
   }
   return undefined;
 }
@@ -197,17 +229,20 @@ function plain(text: string, name = ""): string {
   return name && tidy.toLowerCase().startsWith(name.toLowerCase()) ? tidy.slice(name.length).replace(/^\s*[-–—:]+\s*/, "").trim() : tidy;
 }
 
-const looksLikeCode = (text: string) => /[;{}]$|=>|\w:: |^[@$\w.]+\(.*\)$|^(import|const|let|var|return|function|def|class|public|private|using|if|for|while|SELECT|CREATE|DROP)\b.*[({=;]/.test(text);
-/** At least three words, or as much in a language that writes them without spaces. */
-const saysSomething = (text: string) => (text.match(/\p{L}{2,}/gu)?.length ?? 0) >= 3 && !/^https?:\S+$/.test(text) || /[\p{Lo}]{6,}/u.test(text);
+const looksLikeCode = (text: string) => /\b(the following|as follows)\s*([:.]|$)|^import .{0,300}["']|^from \S+ import |[;{}]$|=>|\w:: |^[@$\w.]+\(.*\)$|^(import|const|let|var|return|function|def|class|public|private|using|if|for|while|SELECT|CREATE|DROP)\b.*[({=;]/.test(text);
+/** At least three words, and not only an address or a path. Or as much in a language that writes them without spaces. */
+const saysSomething = (text: string) => text.split(/\s+/).filter((word) => /\p{L}{2}/u.test(word)).length >= 3 || /[\p{Lo}]{6,}/u.test(text);
 
 function sentence(text: string): string {
-  let end = text.length;
+  const ends = [];
   for (const stop of text.matchAll(/[.!?](?=\s+["'(]?[\p{Lu}\p{N}]|\s*$)|[。！？]/gu)) {
     if (/\b(e\.g|i\.e|etc|vs|approx|no|mr|ms|dr|st)$/i.test(text.slice(Math.max(0, stop.index - 7), stop.index))) continue;
-    end = stop.index + 1;
-    break;
+    if (ends.push(stop.index + 1) === 2) break;
   }
+  // "The outbox (see DESIGN.md)." is only a title. What it does comes after it.
+  const words = text.slice(0, ends[0]).replace(/\([^()]{0,100}\)/g, "").match(/\p{L}{2,}/gu)?.length ?? 0;
+  const isTitle = words > 0 && words <= 3 && !/\p{Lo}/u.test(text.slice(0, ends[0]));
+  const end = (isTitle ? ends[1] : ends[0]) ?? text.length;
   const whole = text.slice(0, end).trim().replace(/[\s:;,–—-]+$/, "");
   const first = /^\p{Ll}+(?= )/u.exec(whole)?.[0];
   const capital = first && !/^(npm|npx|pnpm|yarn)$/.test(first) ? whole[0].toUpperCase() + whole.slice(1) : whole;
@@ -229,11 +264,16 @@ function titleOfDocument(top: string): string | undefined {
     if (isCode) continue;
     if (inFront && !/^(#\s|<h1\b)/i.test(lines[i])) continue; // the title at the top says more than a heading halfway
     const heading = /^#{1,3}\s+(\S.*)$/.exec(lines[i])?.[1] ?? (/^<h1\b/i.test(lines[i]) ? lines[i] : /^(={4,}|~{4,})$/.test(lines[i + 1] ?? "") ? lines[i] : "");
-    const title = plain(heading.replace(/\s#+$/, ""));
-    if (/\p{L}/u.test(title)) return clip(hideSecrets(title), 90);
+    const title = titleFrom(heading.replace(/\s#+$/, ""));
+    if (title) return title;
   }
-  return /\p{L}/u.test(inFront) ? clip(hideSecrets(plain(inFront)), 90) : undefined;
+  return titleFrom(inFront);
 }
+
+const titleFrom = (written: string) => {
+  const title = plain(hideSecrets(written));
+  return /\p{L}/u.test(title) && !tellsASecret(title) ? clip(title, 90) : undefined;
+};
 
 const SIGNS: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&apos;": "'", "&nbsp;": " ", "&middot;": "·", "&ndash;": "–", "&mdash;": "—" };
 
@@ -245,5 +285,5 @@ function titleOfPage(top: string): string | undefined {
   const to = top.indexOf("</", from);
   if (!from || to < 0 || to - from > 400) return undefined;
   const title = top.slice(from, to).replace(/&(#39|\w{2,6});/g, (sign) => SIGNS[sign] ?? sign).replace(/\s+/g, " ").trim();
-  return /\p{L}/u.test(title) && !/[{}]/.test(title) ? clip(hideSecrets(title), 90) : undefined; // "{{ title }}" is filled in later
+  return /\p{L}/u.test(title) && !/[{}]/.test(title) && !tellsASecret(title) ? clip(title, 90) : undefined; // "{{ title }}" is filled in later
 }

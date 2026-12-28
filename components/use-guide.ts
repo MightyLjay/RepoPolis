@@ -4,6 +4,7 @@
 // site has a key (and, for a picked folder, when the visitor agreed). Otherwise it uses the map alone.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Explanation, Names, Purposes } from "../lib/ai/tasks.ts";
+import { filesToExplain, nextToExplain } from "../lib/purpose.ts";
 import { answerBySearch, highlightsTour } from "../lib/local-answer.ts";
 import type { ProjectSource } from "../lib/source.ts";
 import { checkAnswer, type Answer } from "../lib/tour.ts";
@@ -11,8 +12,8 @@ import type { RepoMap } from "../lib/types.ts";
 
 export type Explained = { status: "busy" } | { status: "done"; data: Explanation } | { status: "failed"; error: string };
 
-/** `parts` counts the requests that came back, 40 files each. */
-export type ExplainedFolder = { parts: number } & ({ status: "busy" | "done" } | { status: "failed"; error: string });
+/** `asked` holds the parts the AI answered, 40 files each. */
+export type ExplainedFolder = { asked: number[] } & ({ status: "busy" | "done" } | { status: "failed"; error: string });
 
 export interface Guide {
   /** True when the site has an AI key. */
@@ -139,18 +140,19 @@ export function useGuide(map: RepoMap, source: ProjectSource): Guide {
   }, [map, source, mayUseAi]);
 
   const explainFolder = useCallback(async (folder: string) => {
-    if (!(await mayUseAi(true))) return;
-    const parts = folders[folder]?.parts ?? 0;
+    const asked = folders[folder]?.asked ?? [];
+    const next = nextToExplain(filesToExplain(map, folder), (path) => Object.hasOwn(purposes, path), asked);
+    if (!next || !(await mayUseAi(true))) return;
     const set = (state: ExplainedFolder) => setFolders((all) => ({ ...all, [folder]: state }));
-    set({ status: "busy", parts });
+    set({ status: "busy", asked });
     try {
-      const { files } = await callAi<Purposes>("purposes", map, source, { folder, part: parts });
+      const { files } = await callAi<Purposes>("purposes", map, source, { folder, part: next.part });
       setPurposes((all) => ({ ...all, ...files }));
-      set({ status: "done", parts: parts + 1 });
+      set({ status: "done", asked: [...asked, next.part] });
     } catch (err) {
-      set({ status: "failed", error: (err as Error).message, parts });
+      set({ status: "failed", error: (err as Error).message, asked });
     }
-  }, [map, source, mayUseAi, folders]);
+  }, [map, source, mayUseAi, folders, purposes]);
 
   return {
     ai: ai === true, names, asking, answer, note, explained, purposes, folders, permission,

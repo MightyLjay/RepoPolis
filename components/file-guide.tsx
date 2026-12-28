@@ -8,6 +8,7 @@ import { foldersToRead, type Purpose } from "../lib/purpose.ts";
 import type { RepoFile, RepoMap } from "../lib/types.ts";
 import { count } from "../lib/words.ts";
 import { LongName } from "./long-name.tsx";
+import { PurposeText } from "./purpose-text.tsx";
 
 /** A project this small opens with every folder unfolded. */
 const SMALL = 60;
@@ -36,6 +37,7 @@ export function FileGuide({ map, labels, purposes, start, explainFolder, onGo }:
   }, [start]);
 
   const folders = useMemo(() => foldersToRead(map), [map]);
+  const byAi = useMemo(() => [...purposes.values()].some((p) => p.by === "ai"), [purposes]);
 
   const [typed, setTyped] = useState("");
   const wanted = useDeferredValue(typed.trim());
@@ -51,7 +53,7 @@ export function FileGuide({ map, labels, purposes, start, explainFolder, onGo }:
   return (
     <section className="file-guide" aria-labelledby="file-guide">
       <h3 id="file-guide" ref={heading} tabIndex={-1}>What each file is for</h3>
-      <p className="muted">One line per file, folder by folder. Where the author wrote it down, you read their own words. The rest is worked out from the file&apos;s name, what&apos;s inside it and what it&apos;s connected to.</p>
+      <p className="muted">One line per file, folder by folder. Where the author wrote it down, you read their own words. The rest is worked out from the file&apos;s name, what&apos;s inside it and what it&apos;s connected to.{byAi && " Lines marked AI are written by AI, and can be wrong."}</p>
       <input type="search" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Find a file by its name or its purpose" aria-label="Find a file by its name or its purpose" />
       <p className="muted small" role="status">{wanted && (found.length ? `${count(found.reduce((sum, f) => sum + f.files.length, 0), "file")} found.` : `No file has "${wanted}" in its name or purpose.`)}</p>
       {found.map(({ path, files }, i) => (
@@ -77,7 +79,7 @@ function Folder({ path, label, files, purposes, open: openAtFirst, explain, onGo
             {shown.map((f) => (
               <li key={f.path}>
                 <button type="button" className="link" onClick={() => onGo(f.path)} title={f.path}><code><LongName text={nameInFolder(f.path, path)} /></code></button>
-                <span>{purposes.get(f.path)?.text}</span>
+                <span><PurposeText purpose={purposes.get(f.path)} /></span>
               </li>
             ))}
           </ul>

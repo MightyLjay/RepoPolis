@@ -59,11 +59,11 @@ export function plainFolderName(path: string): string {
   if (path === "(root)") return "Town hall"; // the readme, the licence and the settings live here
   const parts = path.split("/");
   const last = parts[parts.length - 1];
-  const known = PLAIN[last.toLowerCase()];
+  const known = Object.hasOwn(PLAIN, last.toLowerCase()) && PLAIN[last.toLowerCase()]; // a folder can be called "constructor"
   if (known) {
     // "packages/ui/src" would be one of many "Main code" signs, so say which one it is.
     const parent = parts[parts.length - 2];
-    return parent && !PLAIN[parent.toLowerCase()] ? `${tidy(parent)}: ${known === known.toUpperCase() ? known : known.toLowerCase()}` : known;
+    return parent && !Object.hasOwn(PLAIN, parent.toLowerCase()) ? `${tidy(parent)}: ${known === known.toUpperCase() ? known : known.toLowerCase()}` : known;
   }
   return tidy(last);
 }

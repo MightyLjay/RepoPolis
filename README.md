@@ -17,6 +17,8 @@ Explore any codebase as a 3D city. Paste a GitHub link, or pick any code folder 
 
 **Look inside.** Click a folder's sign and its buildings make way for one open building, where every floor is a file. Click a floor to go into that file: now the floors are its functions and classes, or, in a web page, its parts (the header, each section, each form), and clicking one shows its code. In a very big folder, a floor can also be a subfolder, which opens the same way. The arrow keys work too, and the Back button closes what you opened. Scroll up to any building to see its doors, its window frames and the rooms behind the glass.
 
+**Know what every file is for.** Click "What is each file for?" and every file gets one plain sentence, folder by folder, with a box that finds a file by its purpose. Where the author wrote it at the top of the file, you read their own words. The rest is worked out from the file's name, what's inside it and what it's connected to. One more click lets the AI put a whole folder in plainer words. The same sentence shows when you point at a building or open it.
+
 **Ask it something.** Type "How does logging in work?" and night falls over the city. Only the buildings that matter stay lit, a diagram shows how they work together, and a guided tour flies you from one to the next with a caption at each stop. Any file can be explained in plain English, with a comparison from everyday life.
 
 **No 3D? No problem.** The list view shows the same map as text and simple bars, and opens the same files, answers and tours. Everything works with only a keyboard.
@@ -79,6 +81,7 @@ Each run saves `maps/<owner>-<repo>.json`.
 | `lib/resolve.ts` | Turns `"../utils"` or `app.models` into a real file in the repo, or an outside package name |
 | `lib/project.ts`, `lib/source-sets.ts` | Read a project's own settings, and know which Java and Kotlin folders see each other, so imports lead to the right file |
 | `lib/analyze.ts` | Builds the final map: files, districts, roads, stats |
+| `lib/opening.ts` | Finds what the author wrote at the top of a file about what it's for, and skips licences and notes for tools |
 | `lib/symbols.ts`, `lib/names.ts` | List the functions inside each file (and the parts of a web page), and connect files that use each other without an import |
 | `app/api/analyze/route.ts` | `POST /api/analyze` with `{ "url": "…" }` returns the map |
 | `lib/problem.ts` | The problems we can explain to a visitor, each with its own status. Anything else gets a general message, and the details go to the server's log |
@@ -104,6 +107,8 @@ Questions, explanations and tours:
 
 | File | Job |
 |---|---|
+| `lib/purpose.ts` | Says in one sentence what each file is for, without AI: the author's words first, then a well-known name, then what's inside |
+| `components/file-guide.tsx`, `components/explain-folder.tsx` | The list of all files with their purpose, and the button that lets the AI explain a folder |
 | `lib/relevant.ts`, `lib/local-answer.ts` | Find the files a question is about, and answer from the map alone when there's no AI |
 | `lib/ai/context.ts` | Picks the few parts of the code the AI gets to see. For a picked folder this runs in the browser |
 | `lib/secrets.ts` | Skips files that hold secrets, and takes passwords and keys out of the rest |

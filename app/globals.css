@@ -189,6 +189,7 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
 .floor .muted { flex: none; font-size: 12px; }
 .floor-about { flex: 0 0 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-bottom: 2px; font-size: 13.5px; line-height: 1.35; }
 .floor.inner code { padding-left: 14px; }
+.by-ai { margin-right: 6px; padding: 0 4px; border: 1px solid; border-radius: 4px; font-size: 11px; font-weight: 700; text-decoration: none; }
 
 .roads { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0 -8px; }
 .road { width: 100%; justify-content: flex-start; align-items: baseline; gap: 9px; min-height: 36px; padding: 7px 8px 5px; border: 0; font-weight: 400; text-align: left; }

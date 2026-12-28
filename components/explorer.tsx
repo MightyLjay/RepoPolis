@@ -11,11 +11,11 @@ import type { Pick } from "../lib/city/picking.ts";
 import { findFile, findFolder, findOpen, openFromLink, type Place } from "../lib/city/places.ts";
 import { canShow3D } from "../lib/city/webgl.ts";
 import { allRoads, highways, roadsBetween, roadsOfBuilding, tourRoute } from "../lib/city/roads.ts";
-import { filesToExplain, purposesOf, TOGETHER, type Purpose } from "../lib/purpose.ts";
+import { filesToExplain, nextToExplain, purposesOf, type Purpose } from "../lib/purpose.ts";
 import type { SearchHit } from "../lib/search.ts";
 import type { ProjectSource } from "../lib/source.ts";
 import type { SharedTour } from "../lib/share.ts";
-import type { RepoFile, RepoMap } from "../lib/types.ts";
+import type { RepoMap } from "../lib/types.ts";
 import { count, fileSize, nameOfFile } from "../lib/words.ts";
 import type { CameraHandle } from "./city/camera.tsx";
 import { lazyScene } from "./city/load-scene.ts";
@@ -25,6 +25,7 @@ import { CodeViewer } from "./code-viewer.tsx";
 import { Legend, type RoadLayer } from "./legend.tsx";
 import { ListView } from "./list-view.tsx";
 import { Mark } from "./mark.tsx";
+import { PurposeText } from "./purpose-text.tsx";
 import { FilePanel, FolderPanel } from "./place-panel.tsx";
 import { SearchBox } from "./search-box.tsx";
 import { AnswerPanel, WaitingPanel } from "./answer-panel.tsx";
@@ -81,9 +82,8 @@ export function Explorer({ map, source, shared = null }: Props) {
     if (!guide.ai) return null;
     const state = Object.hasOwn(guide.folders, folder) ? guide.folders[folder] : undefined; // a folder can be called "constructor"
     const files = filesToExplain(map, folder);
-    const isDone = (f: RepoFile) => Object.hasOwn(guide.purposes, f.path);
-    const left = files.slice((state?.parts ?? 0) * TOGETHER).filter((f) => !isDone(f)).length;
-    return <ExplainFolder state={state} byAi={files.some(isDone)} left={left} onExplain={() => void guide.explainFolder(folder)} />;
+    const isDone = (path: string) => Object.hasOwn(guide.purposes, path);
+    return <ExplainFolder state={state} byAi={files.some((f) => isDone(f.path))} next={nextToExplain(files, isDone, state?.asked ?? [])} onExplain={() => void guide.explainFolder(folder)} />;
   };
   // A folder of pictures has nothing to tour.
   const canTour = useMemo(() => hasFirstTour(map, guide.ai), [map, guide.ai]);
@@ -494,7 +494,7 @@ function Tooltip({ plan, hover, purposes }: { plan: ReturnType<typeof planCity>;
   return (
     <div className="tooltip" style={style}>
       <strong>{nameOfFile(file.path)}</strong>
-      <span className="tooltip-purpose">{purposes.get(file.path)?.text}</span>
+      <span className="tooltip-purpose"><PurposeText purpose={purposes.get(file.path)} /></span>
       <span>{isUnread(file) ? fileSize(file.bytes) : count(file.lines, "line")}{file.importedBy ? `, used by ${file.importedBy}` : ""}</span>
     </div>
   );

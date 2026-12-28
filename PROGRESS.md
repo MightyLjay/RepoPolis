@@ -8,6 +8,17 @@ Nothing is half done. The audit's 37 findings are fixed and its seven phases are
 
 One step only you can take: run `supabase/schema.sql` once more in Supabase, which keeps saved maps under 300 MB. On 28 December the site's log still asked for it.
 
+## Finished: what is each file for?
+
+A project has many files, and nobody wants to open them all. Now every file has one plain sentence that says what it's for.
+
+- [x] One click, "What is each file for?", lists all files folder by folder, in the order to read them: the top folder, the project's own code, then tests and documents. A box finds a file by its name or its purpose
+- [x] The sentence also shows when you point at a building, at the top of a file's panel, and under each floor of an open folder
+- [x] Where the author wrote the purpose at the top of the file, you read their own words, and the panel says so. Tried on 12 public projects with 2,589 files: every file got a sentence, 565 of them the author's
+- [x] It needs no AI. With a key, one click lets the AI explain a folder in plainer words, 40 files at a time, in about 4 seconds. It's sent names and connections, not code. For a folder on your computer it asks first
+- [x] 5,063 files (React) take under a tenth of a second
+- [x] The start page also downloaded the city page's code, for its logo alone. Now it doesn't: 206 kB instead of 233
+
 ## Finished: the audit and its seven phases
 
 [AUDIT.md](AUDIT.md) lists what was found on 22 and 23 December. (The phases 1 to 4 further down this page are the ones the app was built in, before that.)
@@ -196,7 +207,7 @@ Walked through by a script in Chrome, the way a visitor would use it. The last t
 - [x] Start page with a live city of this app's own code
 - [x] Every repo has its own address, like GitHub: `/pallets/flask`
 - [x] Works on a phone, with the keyboard only, with less motion, and as a list without 3D
-- [x] The first page download is 233 kB, zipped. The 3D code loads after it. `npm run size` measures it after a build
+- [x] The first page download is 206 kB, zipped. The 3D code loads after it. `npm run size` measures it after a build
 - [x] Fix: after the dev server reloaded, tree-sitter stopped working and every road became an estimate
 
 ## Finished: building phase 1, map data

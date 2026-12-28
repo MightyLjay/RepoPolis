@@ -11,6 +11,7 @@ import { rawFileUrl, type ProjectSource } from "../lib/source.ts";
 import type { CodeSymbol, Edge, RepoFile, RepoMap } from "../lib/types.ts";
 import { count, fileSize, nameOfFile } from "../lib/words.ts";
 import { LongName } from "./long-name.tsx";
+import { PurposeText } from "./purpose-text.tsx";
 
 interface PanelProps {
   title: string;
@@ -169,7 +170,7 @@ interface ListedFloor {
   detail: string;
   lines: number;
   /** What it's for, in one line. */
-  about?: string;
+  about?: Purpose;
   color?: string;
   inner?: boolean;
   onClick: () => void;
@@ -207,7 +208,7 @@ function FloorList({ floors, floor, onFloor }: Pick<FloorLink, "floor" | "onFloo
               <LongName text={f.name} />
             </code>
             <span className="muted">{f.detail}</span>
-            {f.about && <span className="floor-about">{f.about}</span>}
+            {f.about && <span className="floor-about"><PurposeText purpose={f.about} /></span>}
           </button>
         </li>
       ))}
@@ -303,7 +304,7 @@ export function FolderPanel({ path, entries, purposes, explain, above, onUp, lab
         </p>
         {explain}
         <FloorList
-          floors={shown.map((e) => ({ key: e.path, name: e.name, detail: e.detail, lines: e.lines, about: e.kind === "file" ? purposes.get(e.path)?.text : undefined, color: e.color, onClick: () => (e.kind === "folder" ? onGoFolder(e.path) : onGo(e.path)) }))}
+          floors={shown.map((e) => ({ key: e.path, name: e.name, detail: e.detail, lines: e.lines, about: e.kind === "file" ? purposes.get(e.path) : undefined, color: e.color, onClick: () => (e.kind === "folder" ? onGoFolder(e.path) : onGo(e.path)) }))}
           floor={floor}
           onFloor={onFloor}
         />
