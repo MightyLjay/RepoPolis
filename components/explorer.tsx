@@ -11,10 +11,11 @@ import type { Pick } from "../lib/city/picking.ts";
 import { findFile, findFolder, findOpen, openFromLink, type Place } from "../lib/city/places.ts";
 import { canShow3D } from "../lib/city/webgl.ts";
 import { allRoads, highways, roadsBetween, roadsOfBuilding, tourRoute } from "../lib/city/roads.ts";
+import { filesToExplain, purposesOf, TOGETHER, type Purpose } from "../lib/purpose.ts";
 import type { SearchHit } from "../lib/search.ts";
 import type { ProjectSource } from "../lib/source.ts";
 import type { SharedTour } from "../lib/share.ts";
-import type { RepoMap } from "../lib/types.ts";
+import type { RepoFile, RepoMap } from "../lib/types.ts";
 import { count, fileSize, nameOfFile } from "../lib/words.ts";
 import type { CameraHandle } from "./city/camera.tsx";
 import { lazyScene } from "./city/load-scene.ts";
@@ -26,6 +27,7 @@ import { ListView } from "./list-view.tsx";
 import { FilePanel, FolderPanel } from "./place-panel.tsx";
 import { SearchBox } from "./search-box.tsx";
 import { AnswerPanel, WaitingPanel } from "./answer-panel.tsx";
+import { ExplainFolder } from "./explain-folder.tsx";
 import { ExplanationView } from "./explanation.tsx";
 import { Permission } from "./permission.tsx";
 import { ShareTour, ShareWindow } from "./share.tsx";
@@ -63,8 +65,25 @@ export function Explorer({ map, source, shared = null }: Props) {
   const [layer, setLayer] = useState<RoadLayer>("main");
   const [nightChoice, setNightChoice] = useState(savedNight);
   const [view, setView] = useState<"city" | "list">("city");
+  /** True when the list was opened to read what each file is for. */
+  const [atGuide, setAtGuide] = useState(false);
+  const showListView = (guide = false) => {
+    setAtGuide(guide);
+    setView("list");
+  };
   const [code, setCode] = useState<{ path: string; from?: number; to?: number } | null>(null);
   const guide = useGuide(map, source);
+  const fromMap = useMemo(() => purposesOf(map), [map]);
+  /** What each file is for. The AI's sentence takes the place of ours, once someone asked for it. */
+  const purposes = useMemo(() => new Map([...fromMap, ...Object.entries(guide.purposes).map(([path, text]) => [path, { text, by: "ai" }] as [string, Purpose])]), [fromMap, guide.purposes]);
+  const explainFolder = (folder: string) => {
+    if (!guide.ai) return null;
+    const state = Object.hasOwn(guide.folders, folder) ? guide.folders[folder] : undefined; // a folder can be called "constructor"
+    const files = filesToExplain(map, folder);
+    const isDone = (f: RepoFile) => Object.hasOwn(guide.purposes, f.path);
+    const left = files.slice((state?.parts ?? 0) * TOGETHER).filter((f) => !isDone(f)).length;
+    return <ExplainFolder state={state} byAi={files.some(isDone)} left={left} onExplain={() => void guide.explainFolder(folder)} />;
+  };
   // A folder of pictures has nothing to tour.
   const canTour = useMemo(() => hasFirstTour(map, guide.ai), [map, guide.ai]);
   const answer = guide.answer;
@@ -340,7 +359,7 @@ export function Explorer({ map, source, shared = null }: Props) {
         <div className="top-actions">
           {source.kind === "github" && <button type="button" onClick={() => setSharing(true)}>Share</button>}
           <button type="button" onClick={chooseTime}>{night ? "Day" : "Night"}</button>
-          <button type="button" onClick={() => (showList ? start3D() : setView("list"))} disabled={has3D === false}>{showList ? "City" : "List"}</button>
+          <button type="button" onClick={() => (showList ? start3D() : showListView())} disabled={has3D === false}>{showList ? "City" : "List"}</button>
         </div>
       </header>
 
@@ -349,7 +368,7 @@ export function Explorer({ map, source, shared = null }: Props) {
           <div className="list-page">
             {has3D === false && <p className="note">Your browser can&apos;t show 3D, so here is the same map as a list.</p>}
             {trouble === "failed" && <p className="note">The 3D view couldn&apos;t start, so here is the same map as a list. Press &quot;City&quot; to try again.</p>}
-            <ListView map={map} labels={labels} onGo={(path) => (plan.byPath.has(path) ? goToFile(path) : goToFolder(path))} />
+            <ListView map={map} labels={labels} purposes={purposes} atGuide={atGuide} explainFolder={explainFolder} onGo={(path) => (plan.byPath.has(path) ? goToFile(path) : goToFolder(path))} />
           </div>
         ) : (
           <>
@@ -379,17 +398,18 @@ export function Explorer({ map, source, shared = null }: Props) {
               />
             </SceneGuard>
             <Legend map={map} layer={layer} onLayer={setLayer} camera={camera} quiet={open} />
-            {!open && !place && canTour && (
-              <button type="button" className="primary first-tour" onClick={guide.firstTour}>
-                Take a first tour
-              </button>
+            {!open && !place && (
+              <div className="city-start">
+                {canTour && <button type="button" className="primary" onClick={guide.firstTour}>Take a first tour</button>}
+                <button type="button" onClick={() => showListView(true)}>What is each file for?</button>
+              </div>
             )}
-            {hover && hover.pick.kind !== "floor" && <Tooltip plan={plan} hover={hover} />}
+            {hover && hover.pick.kind !== "floor" && <Tooltip plan={plan} hover={hover} purposes={purposes} />}
             {trouble === "lost" && (
               <div className="notice" role="alert">
                 <p>The 3D view stopped, most likely because the graphics card ran out of room.</p>
                 <button type="button" className="primary" onClick={() => start3D()}>Start it again</button>
-                <button type="button" onClick={() => setView("list")}>Show the list</button>
+                <button type="button" onClick={() => showListView()}>Show the list</button>
               </div>
             )}
           </>
@@ -398,6 +418,7 @@ export function Explorer({ map, source, shared = null }: Props) {
           <FilePanel
             map={map}
             file={plan.buildings[place.index].file}
+            purpose={purposes.get(plan.buildings[place.index].file.path)!}
             source={source}
             focus={!place.byClick}
             explanation={guide.ai && !isUnread(plan.buildings[place.index].file) ? <ExplanationView state={guide.explained[plan.buildings[place.index].file.path]} onExplain={() => guide.explain(plan.buildings[place.index].file.path)} /> : null}
@@ -416,8 +437,10 @@ export function Explorer({ map, source, shared = null }: Props) {
           <FolderPanel
             path={inside ?? plan.districts[place.index].district.path}
             entries={entries}
+            purposes={purposes}
             label={inside ? "" : labels[plan.districts[place.index].district.path] ?? ""}
             summary={inside ? "" : guide.names?.districts[plan.districts[place.index].district.path]?.about}
+            explain={explainFolder(inside ?? plan.districts[place.index].district.path)}
             above={above}
             onUp={goUp}
             focus={!place.byClick}
@@ -459,9 +482,9 @@ export function Explorer({ map, source, shared = null }: Props) {
   );
 }
 
-function Tooltip({ plan, hover }: { plan: ReturnType<typeof planCity>; hover: { pick: NonNullable<Pick>; x: number; y: number } }) {
+function Tooltip({ plan, hover, purposes }: { plan: ReturnType<typeof planCity>; hover: { pick: NonNullable<Pick>; x: number; y: number }; purposes: Map<string, Purpose> }) {
   const { pick, x, y } = hover;
-  const style = { transform: `translate(${Math.min(x + 14, window.innerWidth - 260)}px, ${Math.min(y + 14, window.innerHeight - 70)}px)` };
+  const style = { transform: `translate(${Math.min(x + 14, window.innerWidth - 300)}px, ${Math.min(y + 14, window.innerHeight - 130)}px)` };
   if (pick.kind === "district") {
     const { district } = plan.districts[pick.index];
     return <div className="tooltip" style={style}><strong>{district.path === "(root)" ? "Top folder" : `${district.path}/`}</strong><span>{count(district.files, "file")}</span></div>;
@@ -470,6 +493,7 @@ function Tooltip({ plan, hover }: { plan: ReturnType<typeof planCity>; hover: { 
   return (
     <div className="tooltip" style={style}>
       <strong>{nameOfFile(file.path)}</strong>
+      <span className="tooltip-purpose">{purposes.get(file.path)?.text}</span>
       <span>{isUnread(file) ? fileSize(file.bytes) : count(file.lines, "line")}{file.importedBy ? `, used by ${file.importedBy}` : ""}</span>
     </div>
   );

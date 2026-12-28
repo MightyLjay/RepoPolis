@@ -1,17 +1,30 @@
 "use client";
 
-import { useMemo, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useMemo, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { colorOf } from "../lib/city/colors.ts";
 import { plainFolderName } from "../lib/city/signs.ts";
 import { isUnread, mediaKind } from "../lib/files.ts";
+import type { Purpose } from "../lib/purpose.ts";
 import type { District, RepoFile, RepoMap } from "../lib/types.ts";
-import { count, fileSize, nameOfFile, partOnly } from "../lib/words.ts";
+import { count, fileSize, partOnly } from "../lib/words.ts";
+import { FileGuide } from "./file-guide.tsx";
 
 /** More bars than this get too thin to see. */
 const MAX_BARS = 80;
 
 /** The whole map as text and simple bars, for anyone who can't use or doesn't want the 3D view. */
-export function ListView({ map, labels, onGo }: { map: RepoMap; labels: Record<string, string>; onGo: (path: string) => void }) {
+interface Props {
+  map: RepoMap;
+  labels: Record<string, string>;
+  purposes: Map<string, Purpose>;
+  /** True when the visitor came to read what each file is for. */
+  atGuide: boolean;
+  /** The button that lets the AI explain the files of one folder. */
+  explainFolder: (folder: string) => ReactNode;
+  onGo: (path: string) => void;
+}
+
+export function ListView({ map, labels, purposes, atGuide, explainFolder, onGo }: Props) {
   const byDistrict = useMemo(() => {
     const groups = new Map<string, RepoFile[]>();
     for (const f of map.files) {
@@ -93,11 +106,13 @@ export function ListView({ map, labels, onGo }: { map: RepoMap; labels: Record<s
         </p>
       )}
 
+      <FileGuide map={map} labels={labels} purposes={purposes} start={atGuide} explainFolder={explainFolder} onGo={onGo} />
+
       <h3>Districts</h3>
       <p className="muted">Each bar is a file, and taller means more lines. Images and other media are the shortest bars. Point at or tap a bar to see which file it is.</p>
       <div className="districts">
         {map.districts.map((d) => (
-          <DistrictCard key={d.path} district={d} label={labels[d.path]} files={byDistrict.get(d.path) ?? []} maxLines={maxLines} onGo={onGo} />
+          <DistrictCard key={d.path} district={d} label={labels[d.path]} files={byDistrict.get(d.path) ?? []} maxLines={maxLines} />
         ))}
       </div>
 
@@ -140,10 +155,7 @@ export function ListView({ map, labels, onGo }: { map: RepoMap; labels: Record<s
   );
 }
 
-/** More file links than this would make the page slow. The search box finds the rest. */
-const MAX_LINKS = 150;
-
-function DistrictCard({ district, label, files, maxLines, onGo }: { district: District; label?: string; files: RepoFile[]; maxLines: number; onGo: (path: string) => void }) {
+function DistrictCard({ district, label, files, maxLines }: { district: District; label?: string; files: RepoFile[]; maxLines: number }) {
   const [picked, setPicked] = useState(-1);
   const bars = files.slice(0, MAX_BARS);
   const hidden = files.length - bars.length;
@@ -208,15 +220,6 @@ function DistrictCard({ district, label, files, maxLines, onGo }: { district: Di
           <span className="muted">{hidden > 0 ? `Showing the ${MAX_BARS} biggest. ${count(hidden, "smaller file")} not shown.` : ""}</span>
         )}
       </div>
-      <details>
-        <summary>Open a file<span className="visually-hidden"> in {name}</span></summary>
-        <ul>
-          {files.slice(0, MAX_LINKS).map((f) => (
-            <li key={f.path}><button type="button" className="link" onClick={() => onGo(f.path)} title={f.path}>{nameOfFile(f.path)}</button></li>
-          ))}
-        </ul>
-        {files.length > MAX_LINKS && <p className="muted small">The {MAX_LINKS} biggest. Use the search box for the others.</p>}
-      </details>
     </div>
   );
 }

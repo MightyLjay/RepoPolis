@@ -1,15 +1,18 @@
 "use client";
 
-// The city's guide: it names districts, explains files and answers questions. It uses AI when the
+// The city's guide: it names districts, says what files are for and answers questions. It uses AI when the
 // site has a key (and, for a picked folder, when the visitor agreed). Otherwise it uses the map alone.
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Explanation, Names } from "../lib/ai/tasks.ts";
+import type { Explanation, Names, Purposes } from "../lib/ai/tasks.ts";
 import { answerBySearch, highlightsTour } from "../lib/local-answer.ts";
 import type { ProjectSource } from "../lib/source.ts";
 import { checkAnswer, type Answer } from "../lib/tour.ts";
 import type { RepoMap } from "../lib/types.ts";
 
 export type Explained = { status: "busy" } | { status: "done"; data: Explanation } | { status: "failed"; error: string };
+
+/** `parts` counts the requests that came back, 40 files each. */
+export type ExplainedFolder = { parts: number } & ({ status: "busy" | "done" } | { status: "failed"; error: string });
 
 export interface Guide {
   /** True when the site has an AI key. */
@@ -21,6 +24,9 @@ export interface Guide {
   /** Why an answer came from a plain search although AI is available. */
   note: string;
   explained: Record<string, Explained>;
+  /** What the AI says each file is for, for the folders it was asked about. */
+  purposes: Record<string, string>;
+  folders: Record<string, ExplainedFolder>;
   /** Set while the permission window is open. Call it with the visitor's choice. */
   permission: ((allowed: boolean) => void) | null;
   /** True when the visitor said no to AI for this folder and may change their mind. */
@@ -29,6 +35,8 @@ export interface Guide {
   firstTour: () => void;
   show: (answer: Answer, note?: string) => void;
   explain: (path: string) => Promise<void>;
+  /** Says what each file in a district or folder is for. Asked again, it goes on with the next files. */
+  explainFolder: (folder: string) => Promise<void>;
   /** Opens the permission window again and, after a yes, answers the same question with AI. */
   askWithAi: () => void;
   close: () => void;
@@ -46,6 +54,8 @@ export function useGuide(map: RepoMap, source: ProjectSource): Guide {
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [note, setNote] = useState("");
   const [explained, setExplained] = useState<Record<string, Explained>>({});
+  const [purposes, setPurposes] = useState<Record<string, string>>({});
+  const [folders, setFolders] = useState<Record<string, ExplainedFolder>>({});
   // Public repos need no permission. A folder does, once.
   const [allowed, setAllowed] = useState<boolean | null>(source.kind === "github" ? true : null);
   const [permission, setPermission] = useState<Guide["permission"]>(null);
@@ -128,27 +138,45 @@ export function useGuide(map: RepoMap, source: ProjectSource): Guide {
     }
   }, [map, source, mayUseAi]);
 
+  const explainFolder = useCallback(async (folder: string) => {
+    if (!(await mayUseAi(true))) return;
+    const parts = folders[folder]?.parts ?? 0;
+    const set = (state: ExplainedFolder) => setFolders((all) => ({ ...all, [folder]: state }));
+    set({ status: "busy", parts });
+    try {
+      const { files } = await callAi<Purposes>("purposes", map, source, { folder, part: parts });
+      setPurposes((all) => ({ ...all, ...files }));
+      set({ status: "done", parts: parts + 1 });
+    } catch (err) {
+      set({ status: "failed", error: (err as Error).message, parts });
+    }
+  }, [map, source, mayUseAi, folders]);
+
   return {
-    ai: ai === true, names, asking, answer, note, explained, permission,
+    ai: ai === true, names, asking, answer, note, explained, purposes, folders, permission,
     declined: ai === true && allowed === false,
     ask: (question) => ask(question),
     firstTour: () => void ask(FIRST_QUESTION, () => highlightsTour(map)),
     show: (ready, why = "") => { turn.current++; setAsking(null); setNote(why); setAnswer(ready); },
     explain,
+    explainFolder,
     askWithAi: () => void (answer && ask(answer.question, () => answer, true)),
     close: () => { turn.current++; setAsking(null); setAnswer(null); setNote(""); },
   };
 }
 
-async function callAi<T>(task: "names" | "explain" | "ask", map: RepoMap, source: ProjectSource, input: { question?: string; path?: string }): Promise<T> {
+async function callAi<T>(task: "names" | "purposes" | "explain" | "ask", map: RepoMap, source: ProjectSource, input: { question?: string; path?: string; folder?: string; part?: number }): Promise<T> {
   const { owner, name, commit } = map.repo;
   let body: object;
   if (source.kind === "github" && owner && commit) {
     body = { repo: { owner, name, commit }, input }; // the server reads the public code itself
   } else {
     // Only loaded when it's needed. It picks the few parts to send and takes out passwords and keys.
-    const { contextForFile, contextForNames, contextForQuestion } = await import("../lib/ai/context.ts");
-    const context = task === "ask" ? contextForQuestion(map, input.question!, source.read) : task === "explain" ? contextForFile(map, input.path!, source.read) : contextForNames(map, source.read);
+    const { contextForFile, contextForNames, contextForPurposes, contextForQuestion } = await import("../lib/ai/context.ts");
+    const context = task === "ask" ? contextForQuestion(map, input.question!, source.read)
+      : task === "explain" ? contextForFile(map, input.path!, source.read)
+      : task === "purposes" ? contextForPurposes(map, input.folder!, input.part!, source.read)
+      : contextForNames(map, source.read);
     body = { context: await context, input };
   }
   const res = await fetch(`/api/${task}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => {

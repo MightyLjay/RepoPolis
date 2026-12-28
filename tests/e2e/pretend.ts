@@ -42,7 +42,7 @@ function file(url: URL): Response {
 
 function gemini(body: string): Response {
   if (body.includes("Is the AI down?")) return Response.json({ error: { code: 503, message: "The model is overloaded.", status: "UNAVAILABLE" } }, { status: 503 });
-  const reply = body.includes("Give every folder") ? NAMES : body.includes("Explain this file") ? EXPLANATION : ANSWER;
+  const reply = body.includes("Give every folder") ? NAMES : body.includes("Say what each of these files is for") ? PURPOSES : body.includes("Explain this file") ? EXPLANATION : ANSWER;
   return Response.json({
     candidates: [{ content: { role: "model", parts: [{ text: JSON.stringify(reply) }] }, finishReason: "STOP", index: 0 }],
     usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1, totalTokenCount: 2 },
@@ -63,6 +63,14 @@ function database(url: URL, init?: RequestInit): Response {
 const NAMES = {
   project: "A shop that sells bread.",
   districts: [{ path: "src", name: "Shop floor", about: "Where customers fill their cart and pay." }],
+};
+
+const PURPOSES = {
+  files: [
+    { path: "src/checkout/pay.js", purpose: "Charges the customer's card, then empties the cart." },
+    { path: "src/cart/cart.js", purpose: "Remembers what a customer wants to buy." },
+    { path: "src/made-up.js", purpose: "Not a real file." },
+  ],
 };
 
 const EXPLANATION = {

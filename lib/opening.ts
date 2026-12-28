@@ -1,6 +1,7 @@
 // What the author wrote about a file: the first sentence of the comment it opens with, or the title of a document.
 // A project can hold any text at all, so it's read line by line, only near the top, and comes out short and plain.
 import { languageOf } from "./languages.ts";
+import { isSupporting } from "./relevant.ts";
 import { hideSecrets, isSecretFile } from "./secrets.ts";
 import { clip } from "./tour.ts";
 import type { CodeSymbol } from "./types.ts";
@@ -35,7 +36,7 @@ const OPENS = /^(import|from|use|using|package|namespace|module|require|require_
 
 const SMALL_PRINT = /copyright|\(c\) *\d{4}|©|licen[sc]ed? |@licen[sc]e|licen[sc]e\)|spdx-|all rights reserved|permission is hereby|created by .+ on /i;
 /** Notes for tools, and to the author. */
-const FOR_TOOLS = /^(\W*(es|js|ts|style|pretti|swift|bio|ox)(lint|hint|er|me)\b|prettier|istanbul|c8 |v8 |@?ts-|globals? |flake8|pylint|mypy|type:|noqa|vim?:|-\*-|(file)?encoding|coding[:=]|frozen_string|typed:|warn_indent|rubocop|shellcheck|nosec|webpack|@?jsx|<reference|#?(end)?region|(todo|fixme|hack|xxx|note)\b|syntax ?=|yaml-language|go:|\+build|source(mapping)?url|nolint)/i;
+const FOR_TOOLS = /^(\W*(es|js|ts|style|pretti|swift|bio|ox)(lint|hint|er|me)\b|prettier|istanbul|c8 |v8 |@?ts-|globals? |flake8|pylint|mypy|type:|noqa|vim?:|-\*-|(file)?encoding|coding[:=]|frozen_string|typed:|warn_indent|rubocop|shellcheck|nosec|webpack|@?jsx|<reference|#?(end)?region|(todo|fixme|hack|xxx|note)\b|syntax ?=|yaml-language|go:|\+build|source(mapping)?url|nolint|flow-typed|warning\b)/i;
 
 /** The first sentence about this file, or undefined when its author didn't write one. */
 export function openingWords(path: string, content: string, symbols: CodeSymbol[] = []): string | undefined {
@@ -47,7 +48,11 @@ export function openingWords(path: string, content: string, symbols: CodeSymbol[
   if (title || !marks) return title;
   const name = path.slice(path.lastIndexOf("/") + 1);
   const main = mainSymbol(name, symbols);
-  return fromTheTop(content.slice(0, TOP), marks, name, main, symbols) ?? (main && aboveSymbol(content.split("\n"), main, language, marks, name));
+  const top = fromTheTop(content.slice(0, TOP), marks, name, main, symbols);
+  // A test's only function says what that one test does, in words that mean little without it.
+  const sameName = !!main && bare(main.name) === bareBase(name);
+  if (top || !main || (isSupporting(path) && !sameName)) return top;
+  return aboveSymbol(content.split("\n"), main, language, marks, name, sameName);
 }
 
 /** The class or function a file is about: the one it's named after, or the only one. */
@@ -56,12 +61,15 @@ export function mainSymbol(fileName: string, symbols: CodeSymbol[]): CodeSymbol 
   return outer.find((s) => bare(s.name) === bareBase(fileName)) ?? (outer.length === 1 ? outer[0] : undefined);
 }
 
+/** Never a real name. In code it can't read well, the parser sometimes takes one for a function. */
+const KEYWORD = /^(if|else|for|while|switch|case|catch|return|function|class|do|try|new|in|of)$/;
+
 const bare = (name: string) => name.replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
 const bareBase = (fileName: string) => bare(fileName.replace(/(?<=.)\.[^]*$/, ""));
 
 /** What a file holds at the top level. Ruby and C# wrap it in a module named after the project, so that one is opened. */
 export function outerSymbols(fileName: string, symbols: CodeSymbol[]): CodeSymbol[] {
-  let outer = symbols.filter((s) => !s.in);
+  let outer = symbols.filter((s) => !s.in && !KEYWORD.test(s.name));
   for (let deep = 0; deep < 5 && outer.length === 1 && bare(outer[0].name) !== bareBase(fileName); deep++) {
     const inner = symbols.filter((s) => s.in === outer[0].name && s !== outer[0] && s.kind !== "method" && s.kind !== "function");
     if (!inner.length) break;
@@ -120,7 +128,7 @@ const isDecoration = (line: string) => /^\s*(@|\[|#\[)/.test(line);
 const MOST_LINES = 80;
 
 /** The comment right above the main class or function. In Python it's the text right under it. */
-function aboveSymbol(lines: string[], { line }: CodeSymbol, language: string, marks: Marks, name: string): string | undefined {
+function aboveSymbol(lines: string[], { line }: CodeSymbol, language: string, marks: Marks, name: string, sameName: boolean): string | undefined {
   if (language === "python") {
     let i = line - 1;
     while (i < Math.min(lines.length, line + 10) && !/:\s*(#.*)?$/.test(lines[i].slice(-200))) i++;
@@ -135,6 +143,8 @@ function aboveSymbol(lines: string[], { line }: CodeSymbol, language: string, ma
   if (end > 0 && lines[end - 1].trimEnd().endsWith("*/")) {
     do start--; while (start > 0 && start > end - MOST_LINES && !lines[start].includes("/*"));
   } else while (start > 0 && start > end - MOST_LINES && isLine(start - 1)) start--;
+  // With another name than the file, only a real description counts, "/** … */" or "/// …". A loose note is about a detail.
+  if (!sameName && !["go", "ruby"].includes(language) && !/^\s*(\/\*\*|\/\/\/)/.test(lines[start] ?? "")) return undefined;
   const comment = start < end ? commentAt(lines.slice(start, end), 0, marks) : null;
   return comment ? firstSentence(comment.text, name) : undefined;
 }

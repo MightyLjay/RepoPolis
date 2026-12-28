@@ -12,6 +12,45 @@ test("the AI names the districts, and explains a file", async ({ page }) => {
   await expect(file).toContainText("Written by AI. It can be wrong.");
 });
 
+test("one click explains every file in a folder, in the city and in the guide", async ({ page }) => {
+  await openCity(page, "/corner/shop?folder=src");
+  const folder = page.getByRole("complementary");
+  await folder.getByRole("button", { name: "Explain these files in plain English" }).click();
+  await expect(folder).toContainText("Charges the customer's card, then empties the cart.");
+  await expect(folder).toContainText("Written by AI. It can be wrong.");
+  await expect(folder).not.toContainText("Not a real file");
+  await expect(folder.getByRole("listitem").filter({ hasText: "shop.js" }).first()).toContainText("What it does: open shop."); // the AI skipped it
+  await folder.getByRole("button", { name: /pay\.js/ }).click();
+  await expect(panel(page, "pay.js")).toContainText("Charges the customer's card, then empties the cart.");
+  await expect(panel(page, "pay.js")).toContainText("Written by AI. It can be wrong.");
+  await panel(page, "pay.js").getByRole("button", { name: "Close" }).click();
+
+  await page.getByRole("button", { name: "What is each file for?" }).click();
+  const guide = page.getByRole("region", { name: "What each file is for" });
+  await expect(guide).toContainText("Remembers what a customer wants to buy.");
+  await guide.getByRole("searchbox").fill("customer's card");
+  await expect(guide.getByRole("listitem")).toHaveCount(1);
+});
+
+test("a folder's files are only explained by AI after a yes", async ({ page }, info) => {
+  const sent: string[] = [];
+  page.on("request", (r) => void (r.method() === "POST" && sent.push(r.url())));
+  await pickFolder(page, info.outputPath("shop"), SHOP);
+  await expectCity(page);
+  await page.getByRole("button", { name: "What is each file for?" }).click();
+  const guide = page.getByRole("region", { name: "What each file is for" });
+  await guide.getByRole("button", { name: "Explain these files in plain English" }).first().click();
+  const window = page.getByRole("dialog", { name: /Send parts of/ });
+  await window.getByRole("button", { name: "Keep it on my computer" }).click();
+  expect(sent).toEqual([]);
+  await expect(guide).toContainText("What it does: open shop."); // the guide works without it
+  await guide.getByRole("group").filter({ hasText: "cart/cart.js" }).getByRole("button", { name: "Explain these files in plain English" }).click();
+  await window.getByRole("button", { name: "Send and use AI" }).click();
+  await expect(guide).toContainText("Written by AI. It can be wrong.");
+  await expect(guide).toContainText("Remembers what a customer wants to buy.");
+  expect(sent.some((url) => url.endsWith("/api/purposes"))).toBe(true);
+});
+
 test("an answer has a tour and a diagram, and its short link opens for someone else", async ({ page, browser, baseURL }) => {
   const question = "How does a customer pay?";
   await openCity(page);

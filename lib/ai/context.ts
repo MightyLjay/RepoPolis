@@ -4,6 +4,7 @@ import { z } from "zod";
 import { isSupporting, relevantFiles, wordsIn } from "../relevant.ts";
 import { isUnread } from "../files.ts";
 import { Problem } from "../problem.ts";
+import { filesToExplain, TOGETHER } from "../purpose.ts";
 import { hideSecrets, isSecretFile } from "../secrets.ts";
 import type { RepoFile, RepoMap } from "../types.ts";
 
@@ -46,9 +47,15 @@ export const namesContext = z.object({
   readme: z.string().max(MAX.readme + 200),
   districts: z.array(z.object({ path: z.string().max(400), files: z.number(), languages: z.array(z.string().max(40)).max(6), samples: z.array(z.string().max(400)).max(MAX.samples) })).max(MAX.districts),
 });
+export const purposesContext = z.object({
+  project: z.string().max(200),
+  readme: z.string().max(MAX.readme + 200),
+  files: z.array(fileFacts.extend({ about: z.string().max(300) })).min(1).max(TOGETHER),
+});
 export type AskContext = z.infer<typeof askContext>;
 export type ExplainContext = z.infer<typeof explainContext>;
 export type NamesContext = z.infer<typeof namesContext>;
+export type PurposesContext = z.infer<typeof purposesContext>;
 
 const projectName = (map: RepoMap) => (map.repo.owner ? `${map.repo.owner}/${map.repo.name}` : map.repo.name).slice(0, 200);
 
@@ -83,13 +90,27 @@ export async function contextForFile(map: RepoMap, path: string, read: ReadFile)
   };
 }
 
-export async function contextForNames(map: RepoMap, read: ReadFile): Promise<NamesContext> {
+async function readmeOf(map: RepoMap, read: ReadFile): Promise<string> {
   const readme = map.files.find((f) => /^readme/i.test(f.path));
-  const text = readme ? await read(readme.path).catch(() => "") : "";
+  return hideSecrets(readme ? await read(readme.path).catch(() => "") : "").slice(0, MAX.readme);
+}
+
+/** What the AI needs to say what each file in a folder is for: names and roads, not the code. `part` 1 is the next 40 files. */
+export async function contextForPurposes(map: RepoMap, folder: string, part: number, read: ReadFile): Promise<PurposesContext> {
+  const files = filesToExplain(map, folder).slice(part * TOGETHER, (part + 1) * TOGETHER);
+  if (!files.length) throw new NotSent("There are no files here that the AI can explain.");
+  return {
+    project: projectName(map),
+    readme: await readmeOf(map, read),
+    files: files.map((f) => ({ ...factsOf(map, f, 14), about: hideSecrets(f.about ?? "") })),
+  };
+}
+
+export async function contextForNames(map: RepoMap, read: ReadFile): Promise<NamesContext> {
   const biggest = [...map.districts].sort((a, b) => b.files - a.files).slice(0, MAX.districts);
   return {
     project: projectName(map),
-    readme: hideSecrets(text).slice(0, MAX.readme),
+    readme: await readmeOf(map, read),
     districts: biggest.map((d) => ({
       path: d.path,
       files: d.files,

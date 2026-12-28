@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { openingWords } from "../lib/opening.ts";
-import { purposesOf } from "../lib/purpose.ts";
+import { filesToExplain, foldersToRead, purposesOf } from "../lib/purpose.ts";
 import { mapOf } from "./helpers.ts";
 
 /** The purposes of a small made-up project, as { path: text }. */
@@ -50,10 +50,12 @@ test("a comment on the main class or function counts for a file that opens with 
     "Gson.java": "/* Copyright 2008 Google */\npackage a;\n\nimport b.C;\n\n/**\n * This is the main class for using {@link Gson}. It <b>turns</b> objects into text.\n *\n * @author Someone\n */\n@Fancy\npublic final class Gson {\n  void toJson() {}\n}\n",
     "Cache.cs": "using System;\nnamespace A {\n  /// <summary>\n  /// Remembers what was asked before.\n  /// </summary>\n  public class Cache { }\n}\n",
     "app.py": 'import os\n\nclass App(Base):\n    """The flask object starts everything. It does more."""\n\n    def run(self):\n        """Runs it."""\n',
+    "app.ts": "import a from 'a';\n\n// The cache is passed in by the server, so it can be cleared.\nexport function createApp() {}\n",
+    "geo.ts": "import a from 'a';\n\n/** The distance between two points in kilometres. */\nexport function haversine() {}\n",
     "two.js": "import a from 'a';\n\n// Adds one.\nexport function add() {}\n\n// Takes one away.\nexport function take() {}\n",
   });
   const about = Object.fromEntries(map.files.map((f) => [f.path, f.about]));
-  assert.deepEqual(about, { "Gson.java": "This is the main class for using Gson.", "Cache.cs": "Remembers what was asked before.", "app.py": "The flask object starts everything.", "two.js": undefined });
+  assert.deepEqual(about, { "Gson.java": "This is the main class for using Gson.", "Cache.cs": "Remembers what was asked before.", "app.py": "The flask object starts everything.", "app.ts": undefined, "geo.ts": "The distance between two points in kilometres.", "two.js": undefined });
 });
 
 test("the author's words are short, plain and without keys, whatever a project puts there", () => {
@@ -70,7 +72,7 @@ test("the author's words are short, plain and without keys, whatever a project p
 test("files that every project has are explained by their name", async () => {
   const is = await purposes({
     "README.md": "# Shop", "docs/README.md": "# Docs", "LICENSE": "MIT", "package.json": "{}", "tsconfig.json": "{}", ".gitignore": "x", "Dockerfile": "FROM x", "go.mod": "module x",
-    "requirements.txt": "flask", ".env.example": "KEY=", "next.config.ts": "export default {}", "CHANGELOG.md": "# 1.0", ".github/workflows/test.yml": "on: push", "Makefile": "all:",
+    "requirements.txt": "flask", ".env.example": "KEY=", "next.config.ts": "export default {}", "CHANGELOG.md": "# 1.0", ".github/workflows/test.yml": "on: push", "Makefile": "all:", ".oxlintrc.json": "{}",
   });
   assert.match(is["README.md"], /^Introduces the project/);
   assert.match(is["docs/README.md"], /^Introduces this folder/);
@@ -83,6 +85,7 @@ test("files that every project has are explained by their name", async () => {
   assert.match(is["requirements.txt"], /outside packages/);
   assert.match(is[".env.example"], /without the real/);
   assert.match(is["next.config.ts"], /^Settings for Next\.js/);
+  assert.match(is[".oxlintrc.json"], /^Settings for Oxlint/);
   assert.match(is["CHANGELOG.md"], /changed/);
   assert.match(is[".github/workflows/test.yml"], /GitHub/);
   assert.match(is["Makefile"], /commands/i);
@@ -149,6 +152,11 @@ test("what real projects do differently still gets a sentence that's true", asyn
     "src/formats.ts": "export function shortTime() {}\nexport function formatDay() {}\nexport function formatYear() {}\n",
     "views/hello.erb": "<p>Hi</p>",
     ".goreleaser.yaml": "a: 1",
+    // Flow's own way of writing types isn't JavaScript, so the parser takes an "if" for a function.
+    "src/stack.js": "// flow-typed signature: 1234\n\nclass if {}\n",
+    // What a test says about its one function isn't about the file, and a page that tests open isn't a test.
+    "tests/test_oven.py": 'def test_heat():\n    """If the door is open, heat() can be called by hand."""\n',
+    "tests/pages/bread_test.html": "<p>Hi</p>",
     "docs/next.mdx": "---\ntitle: Moving to Next\n---\n\n## What to expect\n",
   });
   assert.equal(is["test/retry.ts"], "Checks that this works: retry.");
@@ -163,7 +171,31 @@ test("what real projects do differently still gets a sentence that's true", asyn
   assert.equal(is["src/formats.ts"], "The code for formats. It can format day, format year and 1 more.");
   assert.equal(is["views/hello.erb"], "A template for a page: hello.");
   assert.equal(is[".goreleaser.yaml"], "Settings: goreleaser.");
+  assert.equal(is["src/stack.js"], "Judging by its name, it's about: stack.");
+  assert.equal(is["tests/test_oven.py"], "Checks that this works: oven.");
+  assert.equal(is["tests/pages/bread_test.html"], "Sample data for the tests.");
   assert.equal(is["docs/next.mdx"], 'A document: "Moving to Next".');
+});
+
+test("the guide starts with the top folder and the project's own code, not with its tests", async () => {
+  const project: Record<string, string> = { "README.md": "# Hi", "package.json": "{}\n".repeat(50) };
+  for (const [folder, files] of [["tests", 30], ["docs", 25], ["cart", 12], ["checkout", 20], ["examples", 14]] as const) {
+    for (let i = 0; i < files; i++) project[`${folder}/file${i}.ts`] = "export const x = 1;\n";
+  }
+  const folders = foldersToRead(await mapOf(project));
+  assert.deepEqual(folders.map((f) => f.path), ["(root)", "checkout", "cart", "tests", "docs", "examples"]);
+  assert.equal(folders[0].files[0].path, "README.md", "the readme comes first, also when nothing leads to it");
+  assert.equal(folders.reduce((sum, f) => sum + f.files.length, 0), Object.keys(project).length);
+});
+
+test("the AI is asked about the files of one folder, never about secrets or pictures", async () => {
+  const map = await mapOf({ ".env": "KEY=1", "README.md": "# Hi", "logo.png": "", "shop/a.ts": "export const a = 1;", "shop/b.ts": 'import "./a";', "shop/deep/c.ts": "", "shop/.env.local": "KEY=1", "shop/x.png": "", "shopping/d.ts": "" });
+  const asked = (folder: string) => filesToExplain(map, folder).map((f) => f.path).sort();
+  for (const { path } of map.districts) assert.ok(asked(path).every((p) => map.files.find((f) => f.path === p)!.district === path), path);
+  assert.deepEqual(asked("(root)").filter((p) => !p.includes("/")), ["README.md"]);
+  assert.deepEqual(asked("shop/deep"), ["shop/deep/c.ts"]);
+  assert.deepEqual(asked("nowhere"), []);
+  assert.ok(!map.districts.flatMap((d) => asked(d.path)).some((p) => /env|png/.test(p)));
 });
 
 test("a comment about one line of code isn't about the file", () => {

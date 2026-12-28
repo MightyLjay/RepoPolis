@@ -6,6 +6,7 @@ import { colorOf, languageName } from "../lib/city/colors.ts";
 import type { FolderEntry } from "../lib/city/floors.ts";
 import { plainFolderName } from "../lib/city/signs.ts";
 import { isUnread, mediaKind } from "../lib/files.ts";
+import type { Purpose } from "../lib/purpose.ts";
 import { rawFileUrl, type ProjectSource } from "../lib/source.ts";
 import type { CodeSymbol, Edge, RepoFile, RepoMap } from "../lib/types.ts";
 import { count, fileSize, nameOfFile } from "../lib/words.ts";
@@ -60,6 +61,7 @@ interface FloorLink {
 interface FileProps extends FloorLink {
   map: RepoMap;
   file: RepoFile;
+  purpose: Purpose;
   source: ProjectSource;
   focus: boolean;
   /** The AI explanation, when there is one. */
@@ -72,14 +74,18 @@ interface FileProps extends FloorLink {
   onClose: () => void;
 }
 
-export function FilePanel({ map, file, source, focus, explanation, floor, onFloor, inBuilding, allFloors, onGo, onGoFolder, onOpenFolder, onShowCode, onClose }: FileProps) {
+export function FilePanel({ map, file, purpose, source, focus, explanation, floor, onFloor, inBuilding, allFloors, onGo, onGoFolder, onOpenFolder, onShowCode, onClose }: FileProps) {
   const uses = useMemo(() => map.edges.filter((e) => e.from === file.path), [map, file]);
   const usedBy = useMemo(() => map.edges.filter((e) => e.to === file.path), [map, file]);
   const media = mediaKind(file.path);
 
   return (
     <Panel title={nameOfFile(file.path)} subtitle={file.path} color={colorOf(file.language)} focus={focus} onClose={onClose}>
-      <p className="lead">
+      <div>
+        <p className="lead purpose">{purpose.text}</p>
+        <p className="muted small">{purpose.by === "ai" ? "Written by AI. It can be wrong." : purpose.by === "author" ? "In the author's own words, from the file itself." : "Worked out from its name, what's inside and what it's connected to."}</p>
+      </div>
+      <p>
         {file.unread && !media ? `${file.language === "document" ? "Document" : `${languageName(file.language)} file`}, ${fileSize(file.bytes)}. A page links to it, so it's on the map, but RepoPolis doesn't read it.`
           : media ? `${languageName(file.language).replace(/s$/, "")} file, ${fileSize(file.bytes)}.` : `${languageName(file.language)}, ${count(file.lines, "line")}.`}{" "}
         {usedBy.length ? `${count(usedBy.length, "other file")} ${usedBy.length === 1 ? "uses" : "use"} it.` : "No other file in this project uses it directly."}
@@ -162,6 +168,8 @@ interface ListedFloor {
   name: string;
   detail: string;
   lines: number;
+  /** What it's for, in one line. */
+  about?: string;
   color?: string;
   inner?: boolean;
   onClick: () => void;
@@ -199,6 +207,7 @@ function FloorList({ floors, floor, onFloor }: Pick<FloorLink, "floor" | "onFloo
               <LongName text={f.name} />
             </code>
             <span className="muted">{f.detail}</span>
+            {f.about && <span className="floor-about">{f.about}</span>}
           </button>
         </li>
       ))}
@@ -249,6 +258,9 @@ interface FolderProps extends FloorLink {
   path: string;
   /** Everything that has a floor, also when there are more than fit in the building. */
   entries: FolderEntry[];
+  purposes: Map<string, Purpose>;
+  /** The button that lets the AI explain every file here, when there is an AI. */
+  explain?: ReactNode;
   /** The folder above this one, when we're inside a subfolder. */
   above: string | null;
   onUp: () => void;
@@ -260,7 +272,7 @@ interface FolderProps extends FloorLink {
   onClose: () => void;
 }
 
-export function FolderPanel({ path, entries, above, onUp, label, summary, focus, floor, onFloor, inBuilding, allFloors, onGo, onGoFolder, onClose }: FolderProps) {
+export function FolderPanel({ path, entries, purposes, explain, above, onUp, label, summary, focus, floor, onFloor, inBuilding, allFloors, onGo, onGoFolder, onClose }: FolderProps) {
   const files = useMemo(() => entries.flatMap((e) => e.files), [entries]);
   const [all, setAll] = useState(false);
   useEffect(() => setAll(allFloors), [entries, allFloors]);
@@ -289,8 +301,9 @@ export function FolderPanel({ path, entries, above, onUp, label, summary, focus,
           {grouped ? "A floor is a file, or a whole folder you can open. Folders come first, then the files that are used most." : "Every floor is a file. The top ones are used most by other files."} Click one to go inside.
           <span className="keys-hint"> The up and down keys work too.</span>
         </p>
+        {explain}
         <FloorList
-          floors={shown.map((e) => ({ key: e.path, name: e.name, detail: e.detail, lines: e.lines, color: e.color, onClick: () => (e.kind === "folder" ? onGoFolder(e.path) : onGo(e.path)) }))}
+          floors={shown.map((e) => ({ key: e.path, name: e.name, detail: e.detail, lines: e.lines, about: e.kind === "file" ? purposes.get(e.path)?.text : undefined, color: e.color, onClick: () => (e.kind === "folder" ? onGoFolder(e.path) : onGo(e.path)) }))}
           floor={floor}
           onFloor={onFloor}
         />

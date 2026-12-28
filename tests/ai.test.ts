@@ -4,7 +4,8 @@ import { after, before, test } from "node:test";
 import { POST as ask } from "../app/api/ask/route.ts";
 import { POST as explain } from "../app/api/explain/route.ts";
 import { POST as names } from "../app/api/names/route.ts";
-import { contextForFile, contextForNames, contextForQuestion } from "../lib/ai/context.ts";
+import { POST as purposes } from "../app/api/purposes/route.ts";
+import { contextForFile, contextForNames, contextForPurposes, contextForQuestion } from "../lib/ai/context.ts";
 import { answerBySearch, highlightsTour } from "../lib/local-answer.ts";
 import { relevantFiles, wordIndex } from "../lib/relevant.ts";
 import { plainFolderName } from "../lib/city/signs.ts";
@@ -269,6 +270,36 @@ test("two districts never get the same name, also not the top folder's", async (
   const second = await (await post(names, { context: await contextForNames(map, read), input: {} })).json();
   const shown = map.districts.map((d) => (second.districts[d.path]?.name ?? plainFolderName(d.path)).toLowerCase());
   assert.equal(new Set(shown).size, shown.length, JSON.stringify(shown));
+});
+
+test("the AI says what the files of a folder are for, 40 at a time", async () => {
+  const project: Record<string, string> = { ...SHOP, "src/a.ts": "// Uses password = \"hunter2hunter2\" to open the till every morning.\nexport const a = 1;\n" };
+  for (let i = 0; i < 50; i++) project[`src/part${i}.ts`] = "export const x = 1;";
+  const map = await mapOf(project);
+  const folder = map.files.find((f) => f.path === "src/a.ts")!.district;
+  const [first, second] = [await contextForPurposes(map, folder, 0, read), await contextForPurposes(map, folder, 1, read)];
+  assert.equal(first.files.length, 40);
+  const all = [...first.files, ...second.files].map((f) => f.path);
+  assert.equal(new Set(all).size, all.length, "no file twice");
+  assert.deepEqual([...all].sort(), map.files.filter((f) => f.district === folder && !f.path.endsWith(".env")).map((f) => f.path).sort());
+  assert.ok(!JSON.stringify([first, second]).match(/hunter2|sk_live|"\.env"/));
+  await assert.rejects(contextForPurposes(map, "nowhere", 0, read), /no files/);
+  await assert.rejects(contextForPurposes(map, folder, 9, read), /no files/);
+
+  const [one, two] = all;
+  reply = { json: { files: [{ path: one, purpose: "Opens the shop." }, { path: two, purpose: "" }, { path: "src/made-up.ts", purpose: "Nothing." }, { path: all[2], purpose: "z".repeat(900) }] } };
+  const res = await post(purposes, { context: first, input: { folder, part: 0 } }, "4.4.4.4");
+  const { files } = await res.json();
+  assert.deepEqual(Object.keys(files).sort(), [one, all[2]].sort());
+  assert.equal(files[one], "Opens the shop.");
+  assert.ok(files[all[2]].length <= 200);
+  // What the browser sends is cleaned once more here.
+  const dirty = { ...first, readme: 'password = "hunter2hunter2"', files: [{ ...first.files[0], about: 'password = "hunter2hunter2"' }, { ...first.files[0], path: ".env" }] };
+  await post(purposes, { context: dirty, input: { folder, part: 0 } }, "4.4.4.4");
+  assert.ok(!/hunter2|\.env/.test(received.at(-1)!));
+  assert.equal((await post(purposes, { context: first, input: { folder } }, "4.4.4.4")).status, 400);
+  reply = { json: { files: [] } };
+  assert.equal((await post(purposes, { context: first, input: { folder, part: 0 } }, "4.4.4.4")).status, 502, "an empty answer isn't kept");
 });
 
 test("wrong requests and AI problems give clear answers", async () => {

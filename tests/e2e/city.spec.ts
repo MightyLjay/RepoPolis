@@ -1,5 +1,6 @@
 // Walks through the site as a visitor would, on a server with no AI key and no database.
 import { ask, copied, expect, expectCity, openCity, panel, searchBox, test } from "./browser.ts";
+import { SHOP } from "./project.ts";
 
 test("the start page shows a city, and a link opens a project's own", async ({ page }) => {
   await page.goto("/");
@@ -120,6 +121,36 @@ test("an error on the start page doesn't move what you're about to click", async
   // The two errors stand under what they're about.
   const [card, error] = await Promise.all([page.locator(".start-form").boundingBox(), page.locator("#start-error").boundingBox()]);
   expect(error!.y + error!.height).toBeLessThanOrEqual(card!.y + card!.height + 16);
+});
+
+test("a file's panel and its folder say what each file is for", async ({ page }) => {
+  await openCity(page, "/corner/shop?file=src/cart/cart.js");
+  await expect(panel(page, "cart.js")).toContainText("What it does: add to cart and empty cart.");
+  await panel(page, "cart.js").getByRole("button", { name: "Open its folder" }).click();
+  const floors = page.getByRole("complementary").getByRole("listitem");
+  await expect(floors.filter({ hasText: /^shop\.js/ })).toContainText("What it does: open shop.");
+  await expect(floors.filter({ hasText: /^index\.js/ })).toContainText("Where the program starts. It leads to shop.js.");
+});
+
+test("one click shows what every file is for, and a word finds the right one", async ({ page }) => {
+  await openCity(page);
+  await page.getByRole("button", { name: "What is each file for?" }).click();
+  const guide = page.getByRole("region", { name: "What each file is for" });
+  await expect(guide).toBeInViewport();
+  const files = guide.getByRole("listitem");
+  await expect(files).toHaveCount(Object.keys(SHOP).length);
+  await expect(files.filter({ hasText: "package.json" })).toContainText("Lists the outside packages this project needs");
+  await expect(files.filter({ hasText: "logo.png" })).toContainText("A picture, shown by README.md.");
+
+  const filter = guide.getByRole("searchbox", { name: "Find a file by its name or its purpose" });
+  await filter.fill("PAY works");
+  await expect(files).toHaveCount(1);
+  await expect(files).toContainText("Checks that pay.js works.");
+  await filter.fill("zorblax");
+  await expect(guide).toContainText('No file has "zorblax" in its name or purpose.');
+  await filter.fill("add to cart");
+  await files.getByRole("button", { name: /cart\.js/ }).click();
+  await expect(panel(page, "cart.js")).toBeVisible();
 });
 
 test("the list, day and night, and the share window work", async ({ page }) => {

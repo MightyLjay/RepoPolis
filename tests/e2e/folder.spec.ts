@@ -33,6 +33,7 @@ test("a folder with only pictures gets a city, but no tour", async ({ page }, in
   await pickFolder(page, info.outputPath("photos"), { "a.png": SHOP["images/logo.png"], "trip/b.png": SHOP["images/logo.png"] });
   await expectCity(page);
   await expect(page.getByRole("button", { name: "Take a first tour" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "What is each file for?" })).toBeVisible();
   await ask(page, "How does this work?");
   await expect(panel(page, "How does this work?")).toContainText("there's no tour");
 });

@@ -2,6 +2,7 @@
 // project, without AI. Famous names come first, then the author's own words, then what the file's name, its
 // contents and its roads say.
 import { isUnread, mediaKind } from "./files.ts";
+import { filesByUse } from "./city/floors.ts";
 import { mainSymbol, outerSymbols } from "./opening.ts";
 import { isSupporting } from "./relevant.ts";
 import { isSecretFile } from "./secrets.ts";
@@ -10,8 +11,8 @@ import { nameOfFile } from "./words.ts";
 
 export interface Purpose {
   text: string;
-  /** Whose words they are: the author's, from the file itself, or ours, worked out from the map. */
-  by: "author" | "map";
+  /** Whose words they are: the author's, from the file itself, ours, worked out from the map, or the AI's. */
+  by: "author" | "map" | "ai";
 }
 
 const PACKAGES = "Lists the outside packages this project needs";
@@ -57,7 +58,7 @@ const FAMOUS: [RegExp, string][] = [
 /** Tools whose settings live in "<name>.config.js" or ".<name>rc". */
 const TOOLS: Record<string, string> = {
   next: "Next.js, which builds and runs the site", vite: "Vite, which builds the site", vitest: "Vitest, which runs the tests", jest: "Jest, which runs the tests", playwright: "Playwright, which tests the site in a real browser",
-  cypress: "Cypress, which tests the site in a real browser", eslint: "ESLint, which finds mistakes in the code", prettier: "Prettier, which keeps the code tidy", tailwind: "Tailwind, which styles the pages", postcss: "PostCSS, which prepares the styles",
+  cypress: "Cypress, which tests the site in a real browser", eslint: "ESLint, which finds mistakes in the code", oxlint: "Oxlint, which finds mistakes in the code", prettier: "Prettier, which keeps the code tidy", tailwind: "Tailwind, which styles the pages", postcss: "PostCSS, which prepares the styles",
   webpack: "webpack, which bundles the code", rollup: "Rollup, which bundles the code", tsup: "tsup, which bundles the code", babel: "Babel, which translates the code for older browsers", svelte: "Svelte", astro: "Astro, which builds the site", nuxt: "Nuxt, which builds the site",
   drizzle: "Drizzle, which talks to the database", stylelint: "Stylelint, which finds mistakes in the styles", rubocop: "RuboCop, which keeps the code tidy", metro: "Metro, which bundles the app", capacitor: "Capacitor, which turns the site into a phone app",
 };
@@ -120,6 +121,25 @@ export function purposesOf(map: RepoMap): Map<string, Purpose> {
   return new Map(map.files.map((f) => [f.path, purposeOf(f, roads.get(f.path)!)]));
 }
 
+/** Every folder with its files, in the order that's best to read: the top folder, then the project's own code, then tests, examples and documents. */
+export function foldersToRead(map: RepoMap): { path: string; files: RepoFile[] }[] {
+  const inside = new Map<string, RepoFile[]>(map.districts.map((d) => [d.path, []]));
+  const isReadme = (f: RepoFile) => /^readme/i.test(nameOfFile(f.path));
+  for (const f of filesByUse(map.files).sort((a, b) => Number(isReadme(b)) - Number(isReadme(a)))) inside.get(f.district)?.push(f);
+  const place = (path: string) => (path === "(root)" ? 0 : path.startsWith(".") ? 3 : isSupporting(`${path}/`) ? 2 : 1);
+  return [...inside].map(([path, files]) => ({ path, files })).sort((a, b) => place(a.path) - place(b.path) || b.files.length - a.files.length);
+}
+
+/** The files of a district or folder that the AI may explain, most used first. */
+export function filesToExplain(map: RepoMap, folder: string): RepoFile[] {
+  const own = map.files.filter((f) => f.district === folder);
+  const files = own.length ? own : map.files.filter((f) => f.path.startsWith(`${folder}/`));
+  return filesByUse(files.filter((f) => !isUnread(f) && !isSecretFile(f.path)));
+}
+
+/** How many files the AI explains in one request. More would take too long and cost too much of the free limit. */
+export const TOGETHER = 40;
+
 const isStyle = ({ language }: RepoFile) => ["css", "scss", "less"].includes(language);
 
 function purposeOf(file: RepoFile, roads: Around): Purpose {
@@ -158,7 +178,7 @@ function byPlace(file: RepoFile, { to, from, twin }: Around): string | undefined
 
   const isData = ["json", "yaml", "toml", "text", "other"].includes(language);
   const isPage = isStyle(file) || ["html", "markdown"].includes(language);
-  if (isTestFile(path) && file.parsedBy !== "none") {
+  if (isTestFile(path) && file.parsedBy !== "none" && !isPage) {
     const tested = whatItTests(base, to);
     return tested ? `Checks that ${shortName(tested)} works.` : `Checks that this works: ${wordsOf(base.replace(/^test_|[._-]?(tests?|spec)$/i, "")) || folderOf(path)}.`;
   }

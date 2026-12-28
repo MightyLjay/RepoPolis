@@ -1,10 +1,11 @@
-// The three jobs the AI has: name the districts, explain a file, and answer a question.
+// The four jobs the AI has: name the districts, say what each file in a folder is for, explain one file, and answer
+// a question.
 // Every answer has a fixed shape, and everything in it is checked before anyone sees it.
 import { generateText, Output, type LanguageModel } from "ai";
 import { z } from "zod";
 import { plainFolderName } from "../city/signs.ts";
 import { checkAnswer, clip, type Answer } from "../tour.ts";
-import type { AskContext, ExplainContext, FileFacts, NamesContext } from "./context.ts";
+import type { AskContext, ExplainContext, FileFacts, NamesContext, PurposesContext } from "./context.ts";
 
 const RULES = `You work inside RepoPolis, which shows a software project as a city: files are buildings, folders are districts, imports are roads.
 You explain the project to someone who has never written code.
@@ -69,6 +70,28 @@ export async function nameDistricts(model: LanguageModel, context: NamesContext)
   }
   const districts: Names["districts"] = Object.fromEntries(offered.map(({ path, name, about }) => [path, { name, about }]));
   return { project: clip(raw.project, 220), districts };
+}
+
+// --- What each file in a folder is for ---
+
+const purposesShape = z.object({
+  files: z.array(z.object({
+    path: z.string().describe("The file path, copied exactly"),
+    purpose: z.string().describe("One sentence of at most 18 words: what this file does for the project or the people using it. Start with a verb, like \"Takes the payment and empties the cart.\" Don't repeat the file name, and don't say that the file \"contains\" or \"defines\" things. No comparisons (\"like a cashier\"): in a long list they get in the way. When only the name gives a clue, start with \"Probably\"."),
+  })),
+});
+
+export interface Purposes {
+  files: Record<string, string>;
+}
+
+export async function explainFolder(model: LanguageModel, context: PurposesContext): Promise<Purposes> {
+  const list = context.files.map((f) => `${describe(f)}${f.about ? ` | its author wrote: ${f.about}` : ""}`).join("\n");
+  const raw = await ask(model, purposesShape, `Say what each of these files is for. Every file gets its own sentence.\n\n${project(context.project, `Readme:\n${context.readme || "(none)"}\n\nFiles (path, lines, how many files use it, names inside, what it uses):\n${list}`)}`, 50);
+  const known = new Set(context.files.map((f) => f.path));
+  const files = Object.fromEntries(raw.files.map((f) => [f.path, clip(f.purpose, 200)]).filter(([path, purpose]) => known.has(path) && purpose));
+  if (!Object.keys(files).length) throw new Error("The AI explained none of the files.");
+  return { files };
 }
 
 // --- One file, explained ---

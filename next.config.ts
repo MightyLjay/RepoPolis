@@ -25,6 +25,7 @@ const nextConfig: NextConfig = {
     // These routes make the map too, when no server has it in memory yet.
     "/picture/**": treeSitterFiles,
     "/api/names": treeSitterFiles,
+    "/api/purposes": treeSitterFiles,
     "/api/explain": treeSitterFiles,
     "/api/ask": treeSitterFiles,
   },
