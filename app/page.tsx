@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { districtSigns } from "../lib/city/signs.ts";
 import type { CameraHandle } from "../components/city/camera.tsx";
-import { Mark } from "../components/explorer.tsx";
+import { Mark } from "../components/mark.tsx";
 import { useMedia } from "../components/use-media.ts";
 import { planCity } from "../lib/city/layout.ts";
 import { highways } from "../lib/city/roads.ts";
