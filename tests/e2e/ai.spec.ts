@@ -32,6 +32,7 @@ test("one click explains every file in a folder, in the city and in the guide", 
   await expect(guide.getByRole("listitem")).toHaveCount(1);
   // The note above the folder is gone while searching, so each sentence says it itself. So does the city.
   await expect(guide.getByRole("listitem").getByText("AI", { exact: true })).toHaveAttribute("title", "Written by AI. It can be wrong.");
+  await expect(guide.getByRole("listitem")).toContainText("AI Charges the customer's card"); // a space, for copying and for screen readers
   await guide.getByRole("searchbox").fill("open shop");
   await expect(guide.getByRole("listitem").first()).toContainText("shop.js");
   await expect(guide.getByRole("listitem").getByText("AI", { exact: true })).toHaveCount(0);
