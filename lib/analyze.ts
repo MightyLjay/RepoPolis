@@ -5,6 +5,7 @@ import { mayBeLeftOut } from "./folders.ts";
 import { languageOf } from "./languages.ts";
 import { NameIndex, goAliases, type ReadFile, type ImportedFolder } from "./names.ts";
 import type { CodeParser } from "./parser.ts";
+import { openingWords } from "./opening.ts";
 import { Resolver } from "./resolve.ts";
 import type { District, Edge, RepoFile, RepoMap, SourceFile } from "./types.ts";
 
@@ -70,6 +71,7 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
     const found = findRoads(file, resolver, names, spare);
     edges.push(...found.roads);
     const { source, language, refs } = file;
+    const about = openingWords(source.path, source.content, refs.symbols);
     files.push({
       path: source.path,
       language,
@@ -80,6 +82,7 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
       imports: [...new Set([...refs.imports.filter((s) => !s.startsWith("mod:")), ...refs.urls.filter((u) => !u.link && !u.guess).map((u) => u.url)])],
       external: [...found.external].sort(),
       importedBy: 0,
+      ...(about ? { about } : {}),
       ...(refs.symbols ? { symbols: refs.symbols } : {}),
       ...(found.broken.size ? { broken: [...found.broken] } : {}),
     });

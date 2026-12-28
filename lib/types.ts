@@ -36,6 +36,8 @@ export interface RepoFile {
   external: string[];
   /** How many files in the repo import, link to or show this one. Busy roads lead here. */
   importedBy: number;
+  /** What its author wrote about it: the first sentence at the top of the file, or the title of a document. Missing when there's none. */
+  about?: string;
   /** Functions, classes and types in this file. Missing when we can't read them in this language yet. */
   symbols?: CodeSymbol[];
   /** True for a file we normally leave out, such as a PDF or a library in "vendor". It's here because a page links to it, and it's never opened. */

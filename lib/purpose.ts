@@ -1,0 +1,270 @@
+// One plain sentence for every file: what is it for? Made from the map alone, so it's there at once, for every
+// project, without AI. Famous names come first, then the author's own words, then what the file's name, its
+// contents and its roads say.
+import { isUnread, mediaKind } from "./files.ts";
+import { mainSymbol, outerSymbols } from "./opening.ts";
+import { isSupporting } from "./relevant.ts";
+import { isSecretFile } from "./secrets.ts";
+import type { CodeSymbol, RepoFile, RepoMap } from "./types.ts";
+import { nameOfFile } from "./words.ts";
+
+export interface Purpose {
+  text: string;
+  /** Whose words they are: the author's, from the file itself, or ours, worked out from the map. */
+  by: "author" | "map";
+}
+
+const PACKAGES = "Lists the outside packages this project needs";
+/** Names that mean the same in every project. */
+const FAMOUS: [RegExp, string][] = [
+  [/^package\.json$/, `${PACKAGES}, its name and its commands.`],
+  [/^(requirements.*\.txt|pipfile|go\.mod|gemfile|composer\.json|build\.gradle(\.kts)?|pom\.xml|package\.swift|podfile|pubspec\.yaml|mix\.exs|.+\.(csproj|fsproj|gemspec)|deno\.jsonc?|environment\.ya?ml)$/, `${PACKAGES}, and how to build it.`],
+  [/^(pyproject\.toml|setup\.(py|cfg)|cargo\.toml)$/, `Says what this package is called, which outside packages it needs and how to build it.`],
+  [/^(package-lock\.json|.+\.lock|.*-lock\.ya?ml|go\.sum)$/, "The exact version of every outside package. A tool writes it."],
+  [/^(tsconfig|jsconfig).*\.json$/, "Settings for TypeScript, which checks the code for mistakes."],
+  [/^licen[sc]e|^copying|^unlicense/, "The licence: what others may do with this code."],
+  [/^(changelog|changes|history|releases?|news)(\.(md|rst|txt))?$/, "What changed in each version."],
+  [/^contributing/, "How to help with this project."],
+  [/^code_of_conduct/, "How people should treat each other in this project."],
+  [/^security\.(md|txt|rst)$/, "How to report a security problem."],
+  [/^(authors|contributors|maintainers|codeowners)(\.\w+)?$/, "The people who work on this project."],
+  [/^agents\.md$/, "Instructions for coding assistants that work on this project."],
+  [/^funding\.ya?ml$/, "Where people can give this project money."],
+  [/^dependabot\.ya?ml$|^renovate\.json5?$/, "Settings for a tool that keeps the outside packages up to date."],
+  [/^issue_template\.(md|ya?ml)$/, "The form for people who report something on GitHub."],
+  [/^info\.plist$|\.(pbxproj|xcscheme|xcconfig|xcworkspacedata|entitlements)$|^ideworkspacechecks\.plist$/, "Settings for Xcode, the program that Apple apps are made with."],
+  [/^pull_request_template/, "The text people start from when they offer a change."],
+  [/^\.gitignore$/, "Lists the files that git leaves out, such as downloads and secrets."],
+  [/^\.gitattributes$/, "Tells git how to treat certain files."],
+  [/^\.git-blame-ignore-revs$/, "Lists changes that only tidied the code, so git can skip them."],
+  [/^\.(docker|npm|vercel|eslint|prettier|gcloud)ignore$/, "Lists the files that a tool should leave out."],
+  [/^\.editorconfig$|^\.vscode$/, "Settings for code editors, such as how wide a tab is."],
+  [/^\.(nvmrc|node-version|python-version|ruby-version|tool-versions)$/, "Which version of the language to use."],
+  [/^\.env\.(example|sample|template|dist)$|^example\.env$/, "Shows which secret settings the project needs, without the real ones."],
+  [/^\.?dockerfile|^containerfile$|\.dockerfile$/, "Steps to pack the project into a Docker box, so it runs the same everywhere."],
+  [/^(docker-)?compose.*\.ya?ml$/, "Starts the project and what it needs together, with Docker."],
+  [/^(gnu)?makefile$|^justfile$|^rakefile$|^taskfile\.ya?ml$/, "Short names for long commands, such as building and testing."],
+  [/^cmakelists\.txt$|\.cmake$/, "Steps to build the project, for a tool called CMake."],
+  [/^\.pre-commit-config\.ya?ml$/, "Checks that run by themselves before every commit."],
+  [/^robots\.txt$/, "Tells search engines which pages they may visit."],
+  [/^sitemap.*\.xml$/, "Lists the site's pages for search engines."],
+  [/^(manifest\.json|.+\.webmanifest)$/, "Says how the app is called and looks when it's installed."],
+  [/^vercel\.json$|^netlify\.toml$|^render\.ya?ml$|^fly\.toml$|^procfile$/, "Settings for the service that puts the project online."],
+  [/^conftest\.py$/, "Things that many tests share."],
+  [/^manage\.py$/, "Runs Django's commands, such as starting the site."],
+];
+
+/** Tools whose settings live in "<name>.config.js" or ".<name>rc". */
+const TOOLS: Record<string, string> = {
+  next: "Next.js, which builds and runs the site", vite: "Vite, which builds the site", vitest: "Vitest, which runs the tests", jest: "Jest, which runs the tests", playwright: "Playwright, which tests the site in a real browser",
+  cypress: "Cypress, which tests the site in a real browser", eslint: "ESLint, which finds mistakes in the code", prettier: "Prettier, which keeps the code tidy", tailwind: "Tailwind, which styles the pages", postcss: "PostCSS, which prepares the styles",
+  webpack: "webpack, which bundles the code", rollup: "Rollup, which bundles the code", tsup: "tsup, which bundles the code", babel: "Babel, which translates the code for older browsers", svelte: "Svelte", astro: "Astro, which builds the site", nuxt: "Nuxt, which builds the site",
+  drizzle: "Drizzle, which talks to the database", stylelint: "Stylelint, which finds mistakes in the styles", rubocop: "RuboCop, which keeps the code tidy", metro: "Metro, which bundles the app", capacitor: "Capacitor, which turns the site into a phone app",
+};
+
+// The first word of a function that does something. "addToCart" says more as "add to cart" than as a name.
+const DOING = new Set(("abort accept add allow animate append apply ask assert assign attach authenticate authorize begin bind block build calculate call cancel change check choose clean clear clip clone close collect combine compare compile compose compute configure confirm connect " +
+  "convert copy count create decode decrypt delete deploy deserialize destroy detect determine disable disconnect dispatch display dispose divide download draw dump edit emit empty enable encode encrypt end enqueue ensure enter escape estimate evaluate execute expand expect explain export extend extract " +
+  "fetch fill filter find finish fix flush fly focus follow forget format freeze gather generate get give go group guess handle hash hide highlight hydrate import include increment init initialize inject insert inspect install invalidate invoke join jump keep launch leave limit link list listen load lock log login logout look lookup " +
+  "make manage map mark match measure merge migrate mock monitor mount move navigate normalize notify observe offer open order pack paginate paint parse patch pause pay pick place plan play poll pop post prepare present print process promote publish pull purge push put query read receive record redirect reduce refresh refund refuse register reject release reload " +
+  "remember remove rename render reorder repair repeat replace reply report request require reserve reset resize resolve respond restart restore resume retrieve retry return revoke round route run sanitize save scan schedule score scroll search seed select send serialize serve set setup share shorten show shuffle shut sign simulate skip sleep sort split start stop store stream strip submit subscribe suggest summarize switch sync " +
+  "take tell test throw toggle touch track transform translate trigger trim truncate try turn undo unlock unmount unregister unsubscribe unwrap update upload upsert use validate verify visit wait walk warn watch wrap write zoom").split(" "));
+
+/** "parseGitHubURL" → "parse GitHub URL", "price-tag" → "price tag" */
+export function wordsOf(name: string): string {
+  return name
+    .replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, "$1 $2")
+    .replace(/(\p{Lu}+)(\p{Lu}\p{Ll})/gu, "$1 $2")
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+    .map((w) => (/^\p{Lu}[\p{Lu}\p{N}]+$/u.test(w) ? w : w.toLowerCase()))
+    .join(" ")
+    .replace(/\bgit hub\b/g, "GitHub");
+}
+
+/** "a", "a and b", "a, b and 4 more". Only the first `good` ones are worth showing. */
+function listed(names: string[], most = 4, good = names.length): string {
+  const all = [...new Set(names)].filter(Boolean);
+  const shown = all.slice(0, Math.min(good, all.length > most ? most - 1 : most));
+  const last = all.length > shown.length ? `${all.length - shown.length} more` : shown.length > 1 ? shown.pop()! : "";
+  return last ? `${shown.join(", ")} and ${last}` : shown.join("");
+}
+
+const baseOf = (path: string) => nameOfFile(path).replace(/(?<=.)\.[^]*$/, "");
+const folderOf = (path: string) => path.split("/").slice(-2, -1)[0] ?? "";
+
+/** "cart.js", and "shop/__init__.py" for a name that every folder has. */
+const shortName = ({ path }: RepoFile) => (/^(__init__|index|mod)\./.test(nameOfFile(path)) ? path.split("/").slice(-2).join("/") : nameOfFile(path));
+
+/** What's around a file. */
+interface Around {
+  /** The files it has roads to. */
+  to: RepoFile[];
+  /** The files with a road to it. */
+  from: RepoFile[];
+  /** Code next to it with the same name, such as cart.tsx for cart.css. */
+  twin?: RepoFile;
+}
+
+export function purposesOf(map: RepoMap): Map<string, Purpose> {
+  const byPath = new Map(map.files.map((f) => [f.path, f]));
+  const withoutEnding = (path: string) => path.slice(0, path.length - nameOfFile(path).length) + baseOf(path);
+  const twins = new Map(map.files.filter((f) => f.parsedBy !== "none" && !isStyle(f)).map((f) => [withoutEnding(f.path), f]));
+  const roads = new Map<string, Around>(map.files.map((f) => [f.path, { to: [], from: [], twin: twins.get(withoutEnding(f.path)) }]));
+  for (const e of map.edges) {
+    const [from, to] = [byPath.get(e.from), byPath.get(e.to)];
+    if (!from || !to) continue;
+    roads.get(e.from)!.to.push(to);
+    roads.get(e.to)!.from.push(from);
+  }
+  return new Map(map.files.map((f) => [f.path, purposeOf(f, roads.get(f.path)!)]));
+}
+
+const isStyle = ({ language }: RepoFile) => ["css", "scss", "less"].includes(language);
+
+function purposeOf(file: RepoFile, roads: Around): Purpose {
+  const famous = byName(file);
+  if (famous) return { text: famous, by: "map" };
+  // The title of a page or a document isn't a sentence, so it gets one around it.
+  if (file.about && file.language !== "markdown" && file.language !== "html") return { text: file.about, by: "author" };
+  return { text: byPlace(file, roads) ?? byContents(file, roads), by: "map" };
+}
+
+function byName({ path }: RepoFile): string | undefined {
+  const name = nameOfFile(path).toLowerCase();
+  if (isSecretFile(path)) return "Settings that can hold passwords or keys. RepoPolis never sends it to the AI.";
+  if (/^readme/.test(name)) return path.includes("/") ? "Introduces this folder: what's in it and how to use it." : "Introduces the project: what it is and how to run it. Start here.";
+  const tool = /^\.?([a-z]+)(?:\.\w+)?(?:\.config\.\w+|rc(?:\.\w+)?|\.ya?ml)$/.exec(name)?.[1] ?? "";
+  if (Object.hasOwn(TOOLS, tool)) return `Settings for ${TOOLS[tool]}.`;
+  return FAMOUS.find(([pattern]) => pattern.test(name))?.[1];
+}
+
+const isTestFile = (path: string) => /[._-](test|spec)s?\.\w+$|(^|\/)test_[^/]+$|(Test|Tests|Spec)\.\w+$/.test(path);
+const IN_TESTS = /(^|\/)(tests?|__tests__|specs?|e2e|testdata|fixtures?|__fixtures__|__mocks__|snapshots?|__snapshots__)\//i;
+
+/** What the folder and the kind of file say. */
+function byPlace(file: RepoFile, { to, from, twin }: Around): string | undefined {
+  const { path, language } = file;
+  const base = baseOf(path);
+  const kind = mediaKind(path);
+  if (kind) {
+    const what = kind === "font" ? "Letters (a font) for the pages" : kind === "image" ? (/icon|logo/i.test(base) && !from.length ? `A picture: ${wordsOf(base)}` : "A picture") : kind === "audio" ? "A sound" : "A video";
+    const uses = kind === "font" ? "used by" : "shown by";
+    return from.length ? `${what}, ${uses} ${listed(from.map((f) => nameOfFile(f.path)), 2)}.` : `${what}.`;
+  }
+  if (isUnread(file)) return `${language === "document" ? "A document to download" : "A file that a page links to"}${from.length ? `, from ${listed(from.map((f) => nameOfFile(f.path)), 2)}` : ""}.`;
+  if (/(^|\/)\.github\/workflows\//.test(path)) return `Runs by itself on GitHub: ${wordsOf(base)}.`;
+  if (/(^|\/)\.github\/issue_template\//i.test(path)) return `The form for people who report something on GitHub: ${wordsOf(base)}.`;
+
+  const isData = ["json", "yaml", "toml", "text", "other"].includes(language);
+  const isPage = isStyle(file) || ["html", "markdown"].includes(language);
+  if (isTestFile(path) && file.parsedBy !== "none") {
+    const tested = whatItTests(base, to);
+    return tested ? `Checks that ${shortName(tested)} works.` : `Checks that this works: ${wordsOf(base.replace(/^test_|[._-]?(tests?|spec)$/i, "")) || folderOf(path)}.`;
+  }
+  if (IN_TESTS.test(path)) {
+    if (isData || isPage || file.parsedBy === "none" || /(^|\/)(testdata|fixtures?|__fixtures__|snapshots?|__snapshots__|expectdata|examples?)\//i.test(path)) return "Sample data for the tests.";
+    const helps = from.length > 0 || base === "__init__" || /(^|\/)(support|setup|mocks?|common|shared|config)|helper|util/i.test(path.replace(/^.*?(tests?|specs?|e2e)\//i, ""));
+    return helps ? (file.symbols?.length ? `Helps the tests: ${inside(file)}.` : "Helps the tests.") : `Checks that this works: ${wordsOf(base)}.`;
+  }
+
+  if (/(^|\/)(migrations?|migrate)\//i.test(path) && !/^(__init__|env)$/.test(base)) {
+    const step = wordsOf((/^(migration|up|down|index)$/.test(base) ? folderOf(path) : base).replace(/^[\dT_-]+/, "")).replace(/^auto \d.*$/, "");
+    return `One step in building the database${step ? `: ${step}` : ""}.`;
+  }
+  if (/(^|\/)(locales?|i18n|translations?|lang|langs|languages)\//i.test(path) && (isData || /^[a-z]{2}([-_]\w{2,4})?$/i.test(base))) {
+    return `The app's texts in one language: ${/^[a-z]{2}([-_]\w{2,4})?$/i.test(base) ? base : folderOf(path)}.`;
+  }
+  if (language === "markdown") return file.about ? `A document: "${file.about}".` : `A document, judging by its name about: ${wordsOf(base)}.`;
+  if (language === "html") return file.about ? `The page "${file.about}".` : base === "index" ? "The first page visitors see." : `A page: ${wordsOf(base)}.`;
+  if (/\.(erb|haml|slim|hbs|ejs|pug|jinja2?|j2|tmpl|liquid|mustache|twig|gohtml|cshtml|razor)$/.test(path)) return `A template for a page: ${wordsOf(base)}.`;
+  if (isStyle(file)) {
+    return twin ? `How ${shortName(twin)} looks: its colours, sizes and layout.` : `How things look: colours, sizes and layout${/^(index|main|styles?|globals?|app)$/i.test(base) ? "" : `, for ${wordsOf(base)}`}.`;
+  }
+  return pageOfTheSite(path);
+}
+
+/** Next.js gives every page a folder, and files in it with fixed names. */
+function pageOfTheSite(path: string): string | undefined {
+  const [, folder, name] = /(?:^|\/)app\/(?:(.*)\/)?(page|layout|template|route|loading|error|global-error|not-found|default)\.[jt]sx?$/.exec(path) ?? [];
+  if (!name) return undefined;
+  const address = `/${(folder ?? "").split("/").filter((part) => part && !/^(\(.*\)|@.*)$/.test(part)).join("/")}`;
+  const home = address === "/";
+  switch (name) {
+    case "page": return home ? "The home page." : `The page at ${address}.`;
+    case "route": return `Answers requests to ${address}.`;
+    case "layout":
+    case "template": return `The frame around every page${home ? "" : ` in ${address}`}.`;
+    case "loading": return `What visitors see while ${home ? "a page" : address} loads.`;
+    case "not-found": return "What visitors see when a page doesn't exist.";
+    case "default": return undefined;
+    default: return "What visitors see when something goes wrong.";
+  }
+}
+
+function whatItTests(base: string, to: RepoFile[]): RepoFile | undefined {
+  const plain = (s: string) => s.toLowerCase().replace(/^test_|[._-]?(tests?|spec)$/, "").replace(/[^a-z0-9]/g, "");
+  return to.find((f) => f.parsedBy !== "none" && !isSupporting(f.path) && plain(baseOf(f.path)) === plain(base));
+}
+
+const STARTS = /^(main|index|app|server|cli|__main__|program|start|run)$/i;
+const HELPERS = /^(utils?|helpers?|common|shared|misc|tools?)$/i;
+
+/** What the functions, classes and roads say. */
+function byContents(file: RepoFile, { to, from }: Around): string {
+  const base = baseOf(file.path);
+  const folder = folderOf(file.path);
+  const outer = outerSymbols(nameOfFile(file.path), file.symbols ?? []);
+  const leads = to.filter((f) => !isUnread(f)).map(shortName);
+  /** What it's about, by its name. A file that's called "index" or "utils" is about its folder. */
+  const topic = wordsOf(/^(index|mod|lib|main|__init__|__main__|types?|constants?|utils?|helpers?)$/i.test(base) && folder ? folder : base) || nameOfFile(file.path);
+
+  if (STARTS.test(base) && !from.length && leads.length) return `Where the program starts. It leads to ${listed(leads, 3)}.`;
+  if (base === "__init__") return leads.length ? `The front door of the folder ${folder}. Behind it: ${listed(leads)}.` : `Makes the folder ${folder || "it's in"} a package that other Python code can use.`;
+  if (!outer.length) {
+    if (/^(index|mod|lib)$/.test(base) && leads.length) return `The front door of the folder ${folder || "it's in"}. Behind it: ${listed(leads)}.`;
+    if (["yaml", "toml"].includes(file.language) || (file.language === "json" && /config|settings?|options/i.test(file.path))) return `Settings: ${topic}.`;
+    if (file.language === "json") return `Facts for the code or a tool to read: ${topic}.`;
+    if (file.language === "sql") return `Commands for the database: ${topic}.`;
+    if (file.language === "shell") return `A script to run by hand: ${topic}.`;
+    if (isComponent(file)) return `Draws a part of the screen: ${topic}.`;
+    if (/^(constants?|config|settings|env)$/i.test(base)) return `Fixed values and settings${folder ? ` for ${wordsOf(folder)}` : ""}.`;
+    return `Judging by its name, it's about: ${topic}.${leads.length ? ` It leads to ${listed(leads, 3)}.` : ""}`;
+  }
+  const contents = inside(file);
+  const main = mainSymbol(nameOfFile(file.path), file.symbols ?? []);
+  const all = file.symbols ?? [];
+  if (outer.every((s) => s.kind === "type")) {
+    const mustDo = main && (/Interface$|Protocol$/.test(main.name) || all.some((s) => s.in === main.name && s.kind === "method"));
+    return mustDo ? `Describes what every ${wordsOf(main.name.replace(/(?<=.)(Interface|Protocol)$/, ""))} must be able to do.` : `Describes what the data looks like: ${contents}.`;
+  }
+  if (outer.every((s) => s.kind === "part")) return `Draws a page with these parts: ${contents}.`;
+  if (drawsOnScreen(file, outer)) return `Draws a part of the screen: ${contents}.`;
+  if (HELPERS.test(base)) return `Small helpers for other files: ${contents}.`;
+  if (outer.every((s) => s.kind === "function") && outer.some(isHook)) return `A React helper (a "hook") for: ${contents}.`;
+  if (outer.every((s) => s.kind === "function" && doesSomething(s))) return `What it does: ${contents}.`;
+
+  // A class can do what its methods do. Other files can do what their functions do.
+  const inMain = main?.kind === "class" ? all.filter((s) => s.in === main.name && !/^[_#]/.test(s.name)) : [];
+  const does = main?.kind === "class" ? inMain : outer.filter((s) => s.kind !== "type" && s !== main);
+  const can = does.filter(doesSomething);
+  const about = main ? wordsOf(main.name) : topic;
+  if (can.length * 3 >= does.length && can.length) return `The code for ${about}. It can ${listed([...can, ...does.filter((s) => !can.includes(s))].map((s) => wordsOf(s.name)), 4, can.length)}.`;
+  return main || !contents ? `The code for ${about}.` : `The code for ${about}, with ${contents}.`;
+}
+
+const isHook = (s: CodeSymbol) => /^use[A-Z]/.test(s.name);
+const doesSomething = ({ name }: CodeSymbol) => DOING.has(wordsOf(name).split(" ")[0]) && !/^(init|setup|run|main)$/i.test(name.replace(/^init.*/, "init")) || /^run$/i.test(name);
+const isComponent = ({ language }: RepoFile) => ["vue", "svelte", "astro", "tsx"].includes(language);
+const drawsOnScreen = (file: RepoFile, outer: CodeSymbol[]) => isComponent(file) && (file.language !== "tsx" || outer.some((s) => s.kind !== "type" && /^[A-Z]/.test(s.name)));
+
+/** The most telling names in a file, as words. Types say less than the code that uses them. */
+function inside(file: RepoFile): string {
+  const outer = outerSymbols(nameOfFile(file.path), file.symbols ?? []);
+  const code = outer.filter((s) => s.kind !== "type");
+  const draws = drawsOnScreen(file, outer);
+  const main = mainSymbol(nameOfFile(file.path), file.symbols ?? []);
+  const names = (code.length ? code : outer).filter((s) => !draws || /^[A-Z]/.test(s.name));
+  if (main) names.sort((a, b) => Number(b === main) - Number(a === main));
+  return listed((names.length ? names : outer).map((s) => (isHook(s) ? wordsOf(s.name.slice(3)) : wordsOf(s.name))));
+}
