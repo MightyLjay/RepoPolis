@@ -34,7 +34,7 @@ import { ExplanationView } from "./explanation.tsx";
 import { Permission } from "./permission.tsx";
 import { ShareTour, ShareWindow } from "./share.tsx";
 import { TourBar } from "./tour-bar.tsx";
-import { openInAddress, useAddress, type Open } from "./use-address.ts";
+import { openInAddress, useAddress, wasList, type Open } from "./use-address.ts";
 import { colourPage, savedNight, saveNight } from "../lib/time-of-day.ts";
 import { stopOf, type TourStop } from "../lib/tour.ts";
 import { useGuide } from "./use-guide.ts";
@@ -66,7 +66,7 @@ export function Explorer({ map, source, shared = null }: Props) {
   const [hover, setHover] = useState<{ pick: NonNullable<Pick>; x: number; y: number } | null>(null);
   const [layer, setLayer] = useState<RoadLayer>("main");
   const [nightChoice, setNightChoice] = useState(savedNight);
-  const [view, setView] = useState<"city" | "list">("city");
+  const [view, setView] = useState<"city" | "list">(() => (wasList() ? "list" : "city"));
   /** True when the list was opened to read what each file is for. */
   const [atGuide, setAtGuide] = useState(false);
   const showListView = (guide = false) => {
@@ -302,7 +302,8 @@ export function Explorer({ map, source, shared = null }: Props) {
     : touring ? "tour" : open ? "answer" : "";
   const last = useRef({ answer, note: "", stop: 0 });
   if (answer) last.current = { answer, note: guide.note, stop: stop ?? (last.current.answer === answer ? last.current.stop : 0) };
-  useAddress(openNow, (wanted) => {
+  useAddress({ open: openNow, list: view === "list" }, ({ open: wanted, list }) => {
+    setView(list ? "list" : "city");
     if (wanted.includes(":")) return visit(findOpen(plan, wanted));
     setPlace(null);
     if (wanted !== "tour") setStop(null);
@@ -328,6 +329,13 @@ export function Explorer({ map, source, shared = null }: Props) {
     const back = opener.current !== document.body && opener.current?.isConnected ? (opener.current as HTMLElement) : null;
     (heading ?? back ?? main.current)?.focus({ preventScroll: true });
   }, [layers]);
+
+  // Going between the city and the list takes away what had the focus too.
+  const viewBefore = useRef(view);
+  useEffect(() => {
+    if (viewBefore.current !== view && document.activeElement === document.body) main.current?.focus({ preventScroll: true });
+    viewBefore.current = view;
+  }, [view]);
 
   // Escape closes what's open, one thing at a time.
   useEffect(() => {

@@ -481,6 +481,37 @@ test("one click shows what every file is for, and a word finds the right one", a
   await expect(panel(page, "cart.js")).toBeVisible();
 });
 
+test("Back goes from the list to the city, and a reload stays in the list", async ({ page }) => {
+  await openCity(page);
+  await page.getByRole("button", { name: "What is each file for?" }).click();
+  const guide = page.getByRole("region", { name: "What each file is for" });
+  await expect(guide).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL("/corner/shop");
+  await expectCity(page);
+  await expect(guide).toBeHidden();
+  await expect(page.getByRole("main"), "the keyboard goes on from the city").toBeFocused();
+
+  // What you open from the list closes first.
+  await page.goForward();
+  await guide.getByRole("button", { name: /^cart\.js|\/cart\.js/ }).click();
+  await expect(panel(page, "cart.js")).toBeVisible();
+  await page.goBack();
+  await expect(panel(page, "cart.js")).toBeHidden();
+  await expect(guide).toBeVisible();
+  await page.reload();
+  await expect(guide).toBeVisible();
+
+  // Going to and fro with the button doesn't pile up steps to go back through.
+  for (const name of ["City", "List", "City", "List", "City"]) {
+    await page.getByRole("button", { name, exact: true }).click();
+    await expect.poll(() => page.evaluate(() => window.history.state?.list === true), "the browser's step is in place").toBe(name === "List");
+  }
+  await expectCity(page);
+  await page.goBack();
+  await expect(page).toHaveURL("about:blank");
+});
+
 test("the list, day and night, and the share window work", async ({ page }) => {
   await openCity(page);
   await page.getByRole("button", { name: "Night" }).click();
