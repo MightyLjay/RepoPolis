@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildingShot, cornersOf, frame, stopsShot, type Shot } from "../lib/city/framing.ts";
+import { buildingShot, cityShot, cornersOf, frame, stopsShot, type Shot } from "../lib/city/framing.ts";
 import { planCity, type CityPlan } from "../lib/city/layout.ts";
 import { allRoads, arch, highways, roadsOfBuilding } from "../lib/city/roads.ts";
-import { placeStops, touches } from "../lib/city/signs.ts";
+import { districtSigns, placeStops, touches } from "../lib/city/signs.ts";
 import { treemap, type Rect } from "../lib/city/treemap.ts";
 import { mapOf } from "./helpers.ts";
 
@@ -117,6 +117,23 @@ const landing = ({ target, distance, turn, tilt }: Shot & { turn: number; tilt: 
     return { x: screen.w / 2 + (across / away) * pixels, y: screen.h / 2 - (up / away) * pixels };
   };
 };
+
+test("the first view shows the signs of all folders, also in a project with a few small files", async () => {
+  const few = { "README.md": "# Hi\n", "index.html": "<p>Hi</p>\n", "styles.css": "p { color: red }\n" };
+  const projects = { "one file": await mapOf({ "README.md": "# Hi\n" }), "three files": await mapOf(few), "a few folders": await mapOf({ ...few, "docs/a.md": "# A\n", "docs/b.md": "# B\n", "src/a.ts": "export {};\n", "src/b.ts": "export {};\n" }) };
+  const cities = [...Object.entries(projects).map(([name, map]) => [name, planCity(map)] as const), ["a big project", await bigCity()] as const];
+  // A laptop, a big screen, a phone, a small phone and a phone on its side.
+  for (const [w, h] of [[1366, 704], [1920, 1016], [412, 732], [320, 460], [863, 311]]) {
+    const screen = { w, h, height: h };
+    for (const [name, plan] of cities) {
+      const onScreen = landing(cityShot(plan, { ...screen, fieldOfView }), screen);
+      for (const sign of districtSigns(plan, {})) {
+        const { x, y } = onScreen(sign);
+        assert.ok(y - 58 >= 0 && y <= h && x >= 0 && x <= w, `the sign "${sign.text}" of ${name} is cut off on a ${w}x${h} screen (its top is at ${Math.round(y - 58)})`);
+      }
+    }
+  }
+});
 
 test("visiting a building keeps it and its sign in the free part of the screen, wherever it stands", async () => {
   const plan = await bigCity();

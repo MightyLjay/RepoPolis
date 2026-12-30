@@ -1,7 +1,7 @@
 // Works out where the camera should stand so a set of points exactly fills the screen. Pure maths.
 import type { Building, CityPlan } from "./layout.ts";
 import { blockedBy, type HeightNow } from "./picking.ts";
-import { halfWidthOf, SIGN_ABOVE_ROOF, stopSign } from "./signs.ts";
+import { halfWidthOf, SIGN_ABOVE_ROOF, signPoint, stopSign } from "./signs.ts";
 
 export interface Point {
   x: number;
@@ -100,6 +100,26 @@ export interface BuildingShot extends Shot {
 
 /** A sign stands this many pixels tall above its point on the roof, with a little room to spare. */
 const SIGN_ROOM = 48;
+/** The same for the sign of a folder, which has two lines. */
+export const FOLDER_SIGN_ROOM = 62;
+
+/**
+ * Where to stand to see the whole city, with most of its shore, so it reads as an island. In a project with a few small
+ * files the signs stand far above the roofs, so they have to count too, or they would be cut off at the top.
+ */
+export function cityShot(plan: CityPlan, screen: Screen): BuildingShot {
+  const turn = 0.62, tilt = 0.98;
+  const x = plan.ground.x - 3.5, z = plan.ground.z - 3.5, w = plan.ground.w + 7, d = plan.ground.d + 7;
+  const points = [...cornersOf(plan.buildings), { x, y: 0, z }, { x: x + w, y: 0, z }, { x, y: 0, z: z + d }, { x: x + w, y: 0, z: z + d }];
+  const half = Math.tan((screen.fieldOfView / 2) * (Math.PI / 180));
+  const above = (FOLDER_SIGN_ROOM * 2 * half) / screen.height;
+  // 0.9 leaves a margin.
+  const tanX = half * 0.9 * (screen.w / screen.height), tanY = half * 0.9 * (screen.h / screen.height);
+  // Only their height: on a phone, room for the longest name at the side would make the whole city smaller.
+  const signs = plan.districts.map((plot) => ({ ...signPoint(plot), half: 0, above }));
+  const { target, distance } = frameWithSigns(points, signs, turn, tilt, tanX, tanY);
+  return { target, distance: Math.max(20, distance), turn, tilt };
+}
 
 /**
  * Where to stand to visit one building: the building, its sign and a bit of the streets around it in

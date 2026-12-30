@@ -2,11 +2,11 @@
 
 import { CameraControls, CameraControlsImpl } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useImperativeHandle, useMemo, useRef, type Ref, type RefObject } from "react";
+import { useEffect, useImperativeHandle, useRef, type Ref, type RefObject } from "react";
 import { PerspectiveCamera, Raycaster, Vector2, Vector3 } from "three";
 import type { CityPlan } from "../../lib/city/layout.ts";
 import type { OpenPlace } from "../../lib/city/floors.ts";
-import { buildingShot, cornersOf, frame, frameWithSigns, stopsShot, type Point, type StandingSign, type Stop } from "../../lib/city/framing.ts";
+import { buildingShot, cityShot, cornersOf, FOLDER_SIGN_ROOM, frame, frameWithSigns, stopsShot, type Point, type StandingSign, type Stop } from "../../lib/city/framing.ts";
 import { blockedBy, distanceToCity, insideBuilding, type HeightNow } from "../../lib/city/picking.ts";
 
 const { ACTION } = CameraControlsImpl;
@@ -80,20 +80,16 @@ export function CameraRig({ plan, view, open, handle, covered, coveredBelow, red
     c.setLookAt(x + Math.sin(angle) * flat, y + Math.cos(tilt) * distance, z + Math.cos(angle) * flat, x, y, z, smooth && !reducedMotion);
   };
 
-  const wholeCity = useMemo(() => {
-    // The city with most of its shore, so it reads as an island.
-    const x = plan.ground.x - 3.5, z = plan.ground.z - 3.5, w = plan.ground.w + 7, d = plan.ground.d + 7;
-    return [...cornersOf(plan.buildings), { x, y: 0, z }, { x: x + w, y: 0, z }, { x, y: 0, z: z + d }, { x: x + w, y: 0, z: z + d }];
-  }, [plan]);
-  /** Works out how far away the whole city fits on this screen. */
+  /** Works out where the whole city fits on this screen, and how far away that is. */
   const measureHome = () => {
-    const half = Math.tan((FIELD_OF_VIEW / 2) * (Math.PI / 180)) * 0.9;
-    home.current = frame(wholeCity, 0.62, 0.98, half * (free.w / size.height), half * (free.h / size.height)).distance;
+    const shot = cityShot(plan, screen);
+    home.current = shot.distance;
     controls.current!.maxDistance = home.current * 2.6;
+    return shot;
   };
   const overview = (smooth = true) => {
-    measureHome();
-    show(wholeCity, 20, smooth, 0.62, 0.98);
+    const { target, distance, turn, tilt } = measureHome();
+    look(target.x, target.y, target.z, distance, smooth, turn, tilt);
   };
 
   /** In front of the open building: all its floors in the picture, seen from the side that shows most. */
@@ -115,7 +111,7 @@ export function CameraRig({ plan, view, open, handle, covered, coveredBelow, red
     }
     // On a low screen the sign on the roof takes up a good part of the height. It keeps its size, so it's measured in pixels.
     const pixel = (2 * Math.tan((FIELD_OF_VIEW / 2) * (Math.PI / 180))) / size.height;
-    show(points, 13, true, best.turn, tilt, besideNames, { x: place.x, y: place.h + 1.2, z: place.z, half: 40 * pixel, above: (place.kind === "folder" ? 62 : 46) * pixel });
+    show(points, 13, true, best.turn, tilt, besideNames, { x: place.x, y: place.h + 1.2, z: place.z, half: 40 * pixel, above: (place.kind === "folder" ? FOLDER_SIGN_ROOM : 46) * pixel });
   };
 
   /**

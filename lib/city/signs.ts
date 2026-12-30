@@ -94,14 +94,16 @@ export function placeStops(stops: StopOnScreen[], from: number, to: number, take
   return placed;
 }
 
+/** The point above a folder's buildings that its sign stands on. */
+export const signPoint = ({ rect, mass }: CityPlan["districts"][number]) => ({ x: rect.x + rect.w / 2, y: mass + 2.2, z: rect.z + rect.d / 2 });
+
 export function districtSigns(plan: CityPlan, labels: Record<string, string>): Sign[] {
-  return plan.districts.map(({ district, rect, mass, buildings }) => {
+  return plan.districts.map((plot) => {
+    const { district, rect, buildings } = plot;
     const text = labels[district.path] || district.label || plainFolderName(district.path);
     return {
       key: `d:${district.path}`,
-      x: rect.x + rect.w / 2,
-      y: mass + 2.2,
-      z: rect.z + rect.d / 2,
+      ...signPoint(plot),
       text,
       detail: district.path === "(root)" ? "top folder" : shortPath(district.path),
       kind: "district",

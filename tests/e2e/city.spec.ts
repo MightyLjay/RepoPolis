@@ -639,6 +639,16 @@ test.describe("things that aren't there", () => {
   });
 });
 
+test("the first view of a very small project shows its whole sign", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await pickFolder(page, info.outputPath("tiny"), { "README.md": "# Tiny\n\nOne file.\n" });
+  await expectCity(page);
+  const sign = page.locator(".sign-district", { hasText: "Town hall" });
+  await expect(sign).not.toHaveClass(/gone/);
+  // How much room there is between the top of the picture and the top of the sign.
+  await expect.poll(async () => (await sign.boundingBox())!.y - (await page.locator(".scene").boundingBox())!.y).toBeGreaterThan(0);
+});
+
 /** The code for the 3D view is by far the biggest script. */
 const isSceneCode = (script: Buffer) => script.length > 500_000;
 
