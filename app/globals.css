@@ -152,7 +152,7 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
 
 .tooltip { position: fixed; top: 0; left: 0; z-index: 4; max-width: 280px; display: grid; padding: 7px 10px 5px; background: var(--ink); color: var(--paper); border-radius: 7px; font-size: 13px; line-height: 1.35; pointer-events: none; overflow-wrap: anywhere; }
 
-.tooltip-purpose { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.tooltip-purpose, .three-lines { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .tooltip > :last-child { opacity: 0.8; }
 
 .explorer:has(.panel) .list-page { padding-right: 410px; } /* the list stays readable beside the panel */
@@ -160,6 +160,9 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
 .panel-head { display: flex; justify-content: space-between; gap: 10px; padding: 16px 12px 12px 18px; border-bottom: 1px solid var(--line); }
 .panel-head h2 { font-size: 21px; line-height: 1.2; font-weight: 800; overflow-wrap: anywhere; }
 .panel-head .swatch { margin-right: 8px; }
+.panel-head .whole { min-height: 32px; font-size: 14px; }
+.panel-head:has(.whole) { padding-bottom: 6px; }
+.panel-head:has(.whole) .icon-button { align-self: start; }
 .icon-button { flex: none; width: 40px; padding: 0; border: 0; }
 .panel-body { flex: 1; overflow: auto; padding: 16px 18px 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-content: start; overscroll-behavior: contain; }
 .panel section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }

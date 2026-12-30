@@ -757,6 +757,32 @@ test.describe("a project that is too big", () => {
   });
 });
 
+for (const [device, width, height] of [["a phone", 412, 839], ["a laptop", 1366, 768]] as const) {
+  test(`on ${device}, a very long question leaves room for its answer`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height });
+    await pickFolder(page, info.outputPath("shop"), { "src/cart.ts": "export const cart = [];\n", "src/pay.ts": 'import { cart } from "./cart.ts";\nexport const pay = () => cart;\n' });
+    await expectCity(page);
+    const long = `I am new here and my teacher wants to know how the cart works, ${"and what happens after that, ".repeat(7)}so show me the cart.`;
+    await ask(page, long);
+    const answer = panel(page, long), title = answer.getByRole("heading", { level: 2 });
+    await expect(title).toBeFocused();
+    const share = async () => (await answer.locator(".panel-body").boundingBox())!.height / (await answer.boundingBox())!.height;
+    expect(await share(), "how much of the panel is for the answer").toBeGreaterThan(0.6);
+    // The rest of the question is one click away.
+    const hidden = () => title.evaluate((h) => h.scrollHeight - h.clientHeight);
+    expect(await hidden()).toBeGreaterThan(10);
+    await answer.getByRole("button", { name: "Show the whole question" }).click();
+    await expect.poll(hidden).toBeLessThan(2);
+    await answer.getByRole("button", { name: "Show less" }).click();
+    await expect.poll(hidden).toBeGreaterThan(10);
+    // The next question starts afresh, and a short one needs no button.
+    await answer.getByRole("button", { name: "Show the whole question" }).click();
+    await ask(page, "How does the cart work?");
+    await expect(panel(page, "How does the cart work?")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Show the whole question|Show less/ })).toHaveCount(0);
+  });
+}
+
 test("in a link to GitHub you can put this site in the place of github.com", async ({ page }) => {
   for (const [link, city, title] of [
     ["/corner/shop/blob/main/src/cart/cart.js#L3", "/corner/shop?ref=main&file=src/cart/cart.js", "cart.js"],

@@ -17,25 +17,38 @@ interface PanelProps {
   title: string;
   subtitle?: string;
   color?: string;
+  /** The title is something a visitor typed. It can be long, so it starts with three lines. */
+  isQuestion?: boolean;
   /** Move keyboard focus here, for people who arrived through search or a link instead of a click. */
   focus: boolean;
   onClose: () => void;
   children: ReactNode;
 }
 
-export function Panel({ title, subtitle, color, focus, onClose, children }: PanelProps) {
+export function Panel({ title, subtitle, color, isQuestion, focus, onClose, children }: PanelProps) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const [isCut, setIsCut] = useState(false);
+  const [showWhole, setShowWhole] = useState(false);
   useEffect(() => {
     if (focus) heading.current?.focus({ preventScroll: true });
   }, [focus, title, subtitle]);
+  // How many lines a question takes depends on the width, which changes when someone turns their phone.
+  useEffect(() => {
+    if (!isQuestion || showWhole) return;
+    const it = heading.current!;
+    const watch = new ResizeObserver(() => setIsCut(it.scrollHeight > it.clientHeight + 1));
+    watch.observe(it);
+    return () => watch.disconnect();
+  }, [isQuestion, showWhole]);
   return (
     <aside className="panel" aria-label={title}>
       <header className="panel-head">
         <div>
-          <h2 ref={heading} tabIndex={-1}>
+          <h2 ref={heading} tabIndex={-1} className={isQuestion && !showWhole ? "three-lines" : undefined}>
             {color && <span className="swatch" style={{ background: color }} aria-hidden />}
             <LongName text={title} />
           </h2>
+          {isCut && <button type="button" className="link whole" onClick={() => setShowWhole(!showWhole)}>{showWhole ? "Show less" : "Show the whole question"}</button>}
           {subtitle && <p className="path"><LongName text={subtitle} /></p>}
         </div>
         <button type="button" className="icon-button" onClick={onClose} aria-label="Close">

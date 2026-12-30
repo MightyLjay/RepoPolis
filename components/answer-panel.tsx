@@ -24,7 +24,7 @@ interface Props {
 
 export function AnswerPanel({ answer, note, night, stop, onStop, onGo, onClose, actions, onUseAi }: Props) {
   return (
-    <Panel title={answer.question} focus onClose={onClose}>
+    <Panel key={answer.question} title={answer.question} isQuestion focus onClose={onClose}>
       {note && <p className="note">{note}</p>}
       {answer.text.split(/\n+/).map((paragraph, i) => <p key={i} className="lead">{paragraph}</p>)}
       {answer.stops.length > 0 && (
@@ -63,7 +63,7 @@ export function AnswerPanel({ answer, note, night, stop, onStop, onGo, onClose, 
 
 export function WaitingPanel({ question, onClose }: { question: string; onClose: () => void }) {
   return (
-    <Panel title={question} focus onClose={onClose}>
+    <Panel title={question} isQuestion focus onClose={onClose}>
       <p className="lead" role="status">Reading the files this is about. It usually takes a few seconds.</p>
       <span className="dashes" aria-hidden />
     </Panel>
