@@ -37,8 +37,14 @@ const OPENS = /^(import|from|use|using|package|namespace|module|require|require_
 const SMALL_PRINT = /copyright|\(c\) *\d{4}|©|licen[sc]ed? |@licen[sc]e|licen[sc]e\)|spdx-|all rights reserved|permission is hereby|created by .+ on /i;
 /** Notes for tools, and to the author. */
 const FOR_TOOLS = /^(\W*(es|js|ts|style|pretti|swift|bio|ox)(lint|hint|er|me)\b|prettier|istanbul|c8 |v8 |@?ts-|globals? |flake8|pylint|mypy|type:|noqa|vim?:|-\*-|(file)?encoding|coding[:=]|frozen_string|typed:|warn_indent|rubocop|shellcheck|nosec|webpack|@?jsx|<reference|#?(end)?region|(todo|fixme|hack|xxx|note)\b|syntax ?=|yaml-language|go:|\+build|source(mapping)?url|nolint|flow-typed|warning\b|(this (file|code) (is|was|has been) )?(auto(matically)?[- ]?generated\b|generated (by|from|with|on|using)\b)|(revision id|revises|create date|author|date|version|file(name)?)\s*:)/i;
+/** What GitHub puts in the workflow files it makes for you. It's the same in every project. */
+const SAME_EVERYWHERE = /^(for most projects, this workflow file will not need|this workflow uses actions that are not certified)/i;
+/** What to do before you run an example. */
+const TO_DO_FIRST = /^(first,? )?install .{1,60} first\b/i;
 /** "Exit when a command fails", right above "set -e", explains that line and not the script. */
 const SHELL_SETTING = /^set [-+]/;
+/** One number, text or pattern with a name: `const SECONDS = 60;` */
+const ONE_VALUE = /^(?:export |public |private |static |final |readonly )*(?:const|let|var|val)\s+(?:\w+ )?(\w+)(?:\s*:\s*\w+)?\s*=\s*(?:[-+]?\d|["'`/])/;
 const ABOUT_SETTING = /\b(exit|stop|fail|abort|error|undefined|unset|echo|trace|debug)/i;
 
 /** The first sentence about this file, or undefined when its author didn't write one. */
@@ -98,11 +104,20 @@ function fromTheTop(top: string, marks: Marks, name: string, main: CodeSymbol | 
     // Right above one of several functions, it's about that function only.
     const below = symbols.find((s) => s.line >= i + 1 && s.line <= i + 3 && lines.slice(i, s.line - 1).every(isDecoration));
     // And further down, a comment that touches a line of code is about that line.
-    const aboutALine = below ? below !== main : (!isFirst || (SHELL_SETTING.test(lines[i] ?? "") && ABOUT_SETTING.test(comment.text[0]))) && !!lines[i]?.trim() && !OPENS.test(lines[i].trim().slice(0, 200));
+    // At the very top it can still be about the file, unless it names the value that the line sets.
+    const next = lines[i]?.trim().slice(0, 200) ?? "";
+    const aboutALine = below ? below !== main : (!isFirst || (SHELL_SETTING.test(next) && ABOUT_SETTING.test(comment.text[0]))) && !!next && !OPENS.test(next);
     const about = aboutALine ? undefined : firstSentence(comment.text, name);
-    if (about) return about;
+    if (about && !namesTheValue(about, next, name)) return about;
   }
   return undefined;
+}
+
+/** "Only read as an epoch from this second onwards", above `const thresholdSeconds = 1_000_000_000`. Words from the file's own name don't count. */
+function namesTheValue(about: string, line: string, fileName: string): boolean {
+  const value = ONE_VALUE.exec(line)?.[1] ?? "";
+  const words = value.replace(/(?<=[a-z\d])(?=[A-Z])/g, "_").toLowerCase().split("_").map((w) => w.replace(/s$/, ""));
+  return words.some((w) => w.length >= 5 && about.toLowerCase().includes(w) && !fileName.toLowerCase().includes(w));
 }
 
 /** Some authors describe the file below its imports, in a comment that stands on its own or above the first test. */
@@ -148,7 +163,9 @@ function commentAt(lines: string[], at: number, marks: Marks): { text: string[];
 }
 
 const isDecoration = (line: string) => /^\s*(@|\[|#\[)/.test(line);
+/** How much of a comment is read, and how far up its first line can be. */
 const MOST_LINES = 80;
+const FURTHEST = 500;
 
 /** The comment right above the main class or function. In Python it's the text right under it. */
 function aboveSymbol(lines: string[], { line }: CodeSymbol, language: string, marks: Marks, name: string, sameName: boolean): string | undefined {
@@ -161,15 +178,31 @@ function aboveSymbol(lines: string[], { line }: CodeSymbol, language: string, ma
   }
   let end = line - 1; // the line after the comment, counted from 0
   while (end > 0 && isDecoration(lines[end - 1])) end--;
-  let start = end;
+  const top = Math.max(0, end - FURTHEST);
   const isLine = (i: number) => !!marks.line?.test(lines[i].trim());
-  if (end > 0 && lines[end - 1].trimEnd().endsWith("*/")) {
-    do start--; while (start > 0 && start > end - MOST_LINES && !lines[start].includes("/*"));
-  } else while (start > 0 && start > end - MOST_LINES && isLine(start - 1)) start--;
-  // With another name than the file, only a real description counts, "/** … */" or "/// …". A loose note is about a detail.
-  if (!sameName && !["go", "ruby"].includes(language) && !/^\s*(\/\*\*|\/\/\/)/.test(lines[start] ?? "")) return undefined;
-  const comment = start < end ? commentAt(lines.slice(start, end), 0, marks) : null;
-  return comment ? firstSentence(comment.text, name) : undefined;
+  /** Where the comments above it start. There can be two in a row: the first describes the whole, the second adds a detail. */
+  const starts: number[] = [];
+  for (let at = end; at > top && starts.length < 3; at = starts[0]) {
+    let start = at;
+    if (lines[at - 1].trimEnd().endsWith("*/")) {
+      do start--; while (start > top && !lines[start].includes("/*"));
+      if (!/^\s*\/\*/.test(lines[start])) break; // it stands behind code, or goes on too long
+    } else if (!starts.length) while (start > top && isLine(start - 1)) start--;
+    if (start === at) break;
+    starts.unshift(start);
+  }
+  const declared = lines.slice(line - 1, line + 5).join(" ").slice(0, 600);
+  for (const start of starts) {
+    // With another name than the file, only a real description counts, "/** … */" or "/// …". A loose note is about a detail.
+    if (!sameName && !["go", "ruby"].includes(language) && !/^\s*(\/\*\*|\/\/\/)/.test(lines[start])) continue;
+    const comment = commentAt(lines.slice(start, Math.min(end, start + MOST_LINES)), 0, marks);
+    // "`cache` is passed in by the server" explains one of the things the function gets.
+    const subject = /^[\s*]*`(\w{1,60})`/.exec(comment?.text.find((l) => /\w/.test(l))?.slice(0, 200) ?? "")?.[1];
+    if (!comment || (subject && new RegExp(`\\(.*\\b${subject}\\b`).test(declared))) continue;
+    const about = firstSentence(comment.text, name);
+    if (about) return about;
+  }
+  return undefined;
 }
 
 /** "password: hunter22", "the API key = …", "the password is hunter22" */
@@ -197,7 +230,11 @@ function firstSentence(comment: string[], name: string): string | undefined {
     if (!/[\p{L}\p{N}]/u.test(text) || isTag) {
       close();
       inTag = isTag; // a tag such as "@param" goes on until the next empty line
+    } else if (/^\$ \S/.test(text)) {
+      close(); // a command to type, and often a line that leads to it: "then, with Node.js 22:"
+      if (/^[^.!?]*(\.\S[^.!?]*)*:$/.test(paragraphs.at(-1)?.slice(-200) ?? "")) paragraphs.pop();
     } else if (!inTag && open.length < 2000) {
+      if (/^[-*•] /.test(text)) close(); // every item of a list stands on its own
       open += ` ${text}`;
       if (text.endsWith(":")) close(); // an example or a list follows
     }
@@ -205,7 +242,8 @@ function firstSentence(comment: string[], name: string): string | undefined {
   close();
   for (const paragraph of paragraphs) {
     const text = plain(paragraph, name);
-    if (FOR_TOOLS.test(text) || looksLikeCode(text) || !saysSomething(text)) continue;
+    if (SAME_EVERYWHERE.test(text)) return undefined;
+    if (FOR_TOOLS.test(text) || TO_DO_FIRST.test(text) || looksLikeCode(text) || !saysSomething(text)) continue;
     const first = sentence(text);
     const shown = clip(first, LONGEST);
     if (saysSomething(first) && !tellsASecret(shown) && hideSecrets(first) === first) return shown;
@@ -221,15 +259,18 @@ function plain(text: string, name = ""): string {
     .replace(/\{@\w{1,12} ([^{}]{1,100})\}/g, "$1")
     .replace(/:\w{1,12}:`~?(?:[\w.]{0,80}\.)?([\w ]{1,60})`/g, "$1")
     .replace(/!?\[([^[\]]{0,120})\]\([^()\s]{0,200}\)/g, "$1")
+    .replace(/\{([^{}]{1,100})\}\[[^[\]\s]{1,200}\]/g, "$1") // Ruby's links: {the rules}[https://…]
     .replace(/[`]+|\*\*|__(?=\w)|(?<=\w)__/g, "")
+    .replace(/(?<![^\s("'])([*+])([\w.:?]{1,60})\1(?![^\s)"'.,:;])/g, "$2") // *not*, and Ruby's +name+
     .replace(/\s+/g, " ")
+    .replace(/ ([.,;])(?= |$)/g, "$1")
     .trim()
     .replace(/^[-=•]+ /, "");
   // "cart.js - keeps what you want to buy"
   return name && tidy.toLowerCase().startsWith(name.toLowerCase()) ? tidy.slice(name.length).replace(/^\s*[-–—:]+\s*/, "").trim() : tidy;
 }
 
-const looksLikeCode = (text: string) => /\b(the following|as follows)\s*([:.]|$)|^import .{0,300}["']|^from \S+ import |[;{}]$|=>|\w:: |^[@$\w.]+\(.*\)$|^(import|const|let|var|return|function|def|class|public|private|using|if|for|while|SELECT|CREATE|DROP)\b.*[({=;]/.test(text);
+const looksLikeCode = (text: string) => (text.match(/ --?[a-z]/g)?.length ?? 0) >= 3 || /\b(the following|as follows)\s*([:.]|$)|^(import|require) .{0,300}["']|^from \S+ import |[;{}]$|=>|\w:: |^[@$\w.]+\(.*\)$|^(import|const|let|var|return|function|def|class|public|private|using|if|for|while|SELECT|CREATE|DROP)\b.*[({=;]/.test(text);
 /** At least three words, and not only an address or a path. Or as much in a language that writes them without spaces. */
 const saysSomething = (text: string) => text.split(/\s+/).filter((word) => /\p{L}{2}/u.test(word)).length >= 3 || /[\p{Lo}]{6,}/u.test(text);
 

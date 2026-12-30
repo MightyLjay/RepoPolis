@@ -86,12 +86,19 @@ export function wordsOf(name: string): string {
     .replace(/\bgit hub\b/g, "GitHub");
 }
 
-/** "a", "a and b", "a, b and 4 more". Only the first `good` ones are worth showing. */
-function listed(names: string[], most = 4, good = names.length): string {
+/** "a", "a and b", "a, b and 4 more". */
+function listed(names: string[], most = 4): string {
   const all = [...new Set(names)].filter(Boolean);
-  const shown = all.slice(0, Math.min(good, all.length > most ? most - 1 : most));
+  const shown = all.slice(0, all.length > most ? most - 1 : most);
   const last = all.length > shown.length ? `${all.length - shown.length} more` : shown.length > 1 ? shown.pop()! : "";
   return last ? `${shown.join(", ")} and ${last}` : shown.join("");
+}
+
+/** "a", "a and b", "a, b, and more". For what a file can do: "and 1 more" makes no sense there. Only the first `good` are shown. */
+function listedLoosely(names: string[], good: number): string {
+  const all = [...new Set(names)].filter(Boolean);
+  const shown = Math.min(good, all.length > 4 ? 3 : 4);
+  return shown >= all.length ? listed(all) : `${all.slice(0, shown).join(", ")}, and more`;
 }
 
 const baseOf = (path: string) => nameOfFile(path).replace(/(?<=.)\.[^]*$/, "");
@@ -294,13 +301,14 @@ function byContents(file: RepoFile, { to, from }: Around): string {
   if (HELPERS.test(base)) return `Small helpers for other files: ${contents}.`;
   if (outer.every((s) => s.kind === "function") && outer.some(isHook)) return `A React helper (a "hook") for: ${contents}.`;
   if (outer.every((s) => s.kind === "function" && doesSomething(s))) return `What it does: ${contents}.`;
+  if (outer.every((s) => s.kind === "function" && /^(is|has|can|should)(?=[A-Z_])/.test(s.name))) return `Answers yes or no: ${contents}.`;
 
   // A class can do what its methods do. Other files can do what their functions do.
   const inMain = main?.kind === "class" ? all.filter((s) => s.in === main.name && !/^[_#]/.test(s.name)) : [];
   const does = main?.kind === "class" ? inMain : outer.filter((s) => s.kind !== "type" && s !== main);
-  const can = does.filter(doesSomething);
+  const can = does.filter((s) => s.kind !== "class" && doesSomething(s)); // a "RetryMarker" is a thing
   const about = main ? wordsOf(main.name) : topic;
-  if (can.length * 3 >= does.length && can.length) return `The code for ${about}. It can ${listed([...can, ...does.filter((s) => !can.includes(s))].map((s) => wordsOf(s.name)), 4, can.length)}.`;
+  if (can.length * 3 >= does.length && can.length) return `The code for ${about}. It can ${listedLoosely([...can, ...does.filter((s) => !can.includes(s))].map((s) => wordsOf(s.name)), can.length)}.`;
   return main || !contents ? `The code for ${about}.` : `The code for ${about}, with ${contents}.`;
 }
 
