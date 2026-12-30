@@ -57,7 +57,7 @@ export function CameraRig({ plan, view, open, handle, covered, coveredBelow, red
   const namesNext = open && narrow ? size.width * 0.42 : 0;
   // Only a view of the open building leaves that column free. When the camera sets off to somewhere else, the building is
   // often still open for a moment, and with a column kept free there as well, the city would end up tiny.
-  const free = { w: Math.max(narrow ? 150 : 240, size.width - Math.abs(covered)), h: Math.max(200, size.height - coveredBelow) };
+  const free = { w: Math.max(narrow ? 150 : 240, size.width - Math.abs(covered)), h: Math.max(110, size.height - coveredBelow) };
   const besideNames = Math.max(narrow ? 150 : 240, size.width - Math.abs(covered) - namesNext);
 
   const screen = { w: free.w, h: free.h, height: size.height, fieldOfView: FIELD_OF_VIEW };

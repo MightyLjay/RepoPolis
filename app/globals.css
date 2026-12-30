@@ -238,7 +238,7 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
 .tour-progress .done { background: var(--lamp); }
 .tour-title { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; font-size: 19px; }
 .tour-title strong { font-weight: 800; }
-.tour-caption { margin-top: 6px; font-size: 16px; }
+.tour-caption { margin-top: 6px; max-height: 26dvh; overflow-y: auto; font-size: 16px; } /* the building has to stay in sight above it */
 .tour-buttons { display: flex; gap: 8px; }
 .tour-buttons button { white-space: nowrap; }
 @media (max-width: 350px) { .tour-buttons button { padding-inline: 10px; } }
@@ -402,7 +402,7 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
   .explorer:has(.panel) .legend { display: none; }
   .camera-buttons button { height: 38px; }
   .tour-bar { bottom: 8px; gap: 6px; padding: 10px 14px; }
-  .tour-caption { margin-top: 2px; font-size: 14px; line-height: 1.35; }
+  .tour-caption { margin-top: 2px; max-height: 76px; font-size: 14px; line-height: 1.35; }
   .tour-title { font-size: 16px; }
   .explorer:has(.panel) .tour-bar { left: 8px; translate: none; width: calc(50vw - 24px); }
   .over-city { inset: 8px 12px 10px; }

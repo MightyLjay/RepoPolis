@@ -296,6 +296,7 @@ export function Explorer({ map, source, shared = null }: Props) {
 
   // Back, Forward, reload and copied links.
   const touring = answer !== null && stop !== null;
+  const [tourCovers, setTourCovers] = useState(190);
   const openNow: Open = place
     ? place.kind === "building" ? `file:${plan.buildings[place.index].file.path}` : `folder:${inside ?? plan.districts[place.index].district.path}`
     : touring ? "tour" : open ? "answer" : "";
@@ -395,7 +396,7 @@ export function Explorer({ map, source, shared = null }: Props) {
                 roadsKey={`${place ? `${place.kind}${place.index}` : ""}@${opened?.h ?? ""}|${lit.join()}|${layer}`}
                 signs={signs}
                 covered={!sheet && panelOpen ? panelWidth + 28 : 0}
-                coveredBelow={sheet && panelOpen ? window.innerHeight * 0.48 : touring ? 190 : 0}
+                coveredBelow={sheet && panelOpen ? window.innerHeight * 0.48 : touring && !place ? tourCovers : 0}
                 reducedMotion={reducedMotion}
                 paused={!!code || sharing || !!guide.permission}
                 camera={camera}
@@ -410,7 +411,8 @@ export function Explorer({ map, source, shared = null }: Props) {
             <Legend map={map} layer={layer} onLayer={setLayer} camera={camera} quiet={open} />
             {hover && hover.pick.kind !== "floor" && <Tooltip plan={plan} hover={hover} purposes={purposes} />}
             <div className="over-city">
-              {toKnow}
+              {/* On a phone the note would lie on top of the building you walk to, so it waits until the tour is over. */}
+              {!touring && toKnow}
               {trouble === "lost" && (
                 <div className="notice" role="alert">
                   <p>The 3D view stopped, most likely because the graphics card ran out of room.</p>
@@ -480,7 +482,7 @@ export function Explorer({ map, source, shared = null }: Props) {
             actions={source.kind === "github" && map.repo.commit ? <ShareTour map={map} answer={answer} /> : undefined}
           />
         )}
-        {touring && !place && <TourBar stops={answer.stops} current={stop} onStop={goToStop} onFinish={finishTour} onOpenFile={goToFile} />}
+        {touring && !place && <TourBar stops={answer.stops} current={stop} onStop={goToStop} onFinish={finishTour} onOpenFile={goToFile} onCover={setTourCovers} />}
       </main>
       {sharing && <ShareWindow map={map} onClose={() => setSharing(false)} />}
       {guide.permission && <Permission folder={map.repo.name} onChoice={guide.permission} />}

@@ -11,11 +11,12 @@ Small improvements made after the project was finished and online, one line per 
 4. **A note that covers nothing.** The yellow note about an exact version or a missing file covered half of the search box and both main buttons on a phone and a tablet, and the search results on a laptop. Now it stands below the search box with the buttons under it, the search results come over it, and in the list it's part of the page. On the smallest phones, the two main buttons no longer stick out of the screen. Tested with a new browser test on five screen sizes, four of which fail on the old version, and by looking at each size.
 5. **A diagram you can read.** In an answer's diagram, file names were cut in the middle of a word ("StaffDashboard.t" and "sx") and the letters could shrink to 8 pixels. Now names stay whole, the diagram turns from left to right when that fits better, and its letters never get smaller than 11 pixels. Tested with a new browser test that fails on the old version, and by looking at eight different diagrams, by day and by night, on a phone and a laptop.
 6. **A share window that says what it's doing.** Its picture takes a few seconds to draw, and until then you saw an empty dark box. When the picture couldn't be made, the box stayed empty. Now it says that the picture is being drawn, or that it isn't available and the links still work. Tested with a new browser test that fails on the old version, and by looking at all three states on a phone and a laptop. The same round checked ten screens for accessibility with axe, by day on a laptop and by night on a phone, and found no problems.
+7. **Every stop of a tour in sight, also on a phone.** The camera always kept 190 pixels free for the tour's card, but the card covers between 150 and 257. On a phone held sideways, the sign of a tall building was cut off at the top, and on a small phone a long caption hid the whole building. Now the camera uses the card's real height, and a very long caption scrolls inside the card. The yellow note, which also covered the building on a phone, waits until the tour is over. Tested with new browser tests on a small phone, a sideways phone and a laptop, a camera test with phone sizes, and by walking the Barangay tour on both phone sizes. The two phone faults and the note fail on the old version.
 
 ## Seen, not fixed yet
 
 - On the start page, an error message of two lines touches the line below it.
-- On a phone held sideways, the sign of the stop you're at can be cut off at the top during a tour. The city keeps 190 pixels free for the tour's card, which is only about 140 pixels high there.
+- During a tour, a green folder sign can hang in front of the building you're visiting.
 
 ## Ideas for you to decide
 

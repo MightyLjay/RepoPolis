@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type { Stop } from "../lib/tour.ts";
 import { nameOfFile } from "../lib/words.ts";
 import { LongName } from "./long-name.tsx";
@@ -11,10 +11,12 @@ interface Props {
   onStop: (index: number) => void;
   onFinish: () => void;
   onOpenFile: (path: string) => void;
+  /** Called with how many pixels of the city this card covers, counted from the bottom. */
+  onCover: (pixels: number) => void;
 }
 
 /** The caption at each stop, with buttons to walk on. The arrow keys work too. */
-export function TourBar({ stops, current, onStop, onFinish, onOpenFile }: Props) {
+export function TourBar({ stops, current, onStop, onFinish, onOpenFile, onCover }: Props) {
   const stop = stops[current];
   const last = current === stops.length - 1;
   const next = useRef<HTMLButtonElement>(null);
@@ -22,6 +24,17 @@ export function TourBar({ stops, current, onStop, onFinish, onOpenFile }: Props)
   useEffect(() => {
     next.current?.focus({ preventScroll: true });
   }, []);
+
+  // A long caption or a small screen makes the card higher. The camera has to know that before it flies to the stop.
+  const card = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const it = card.current!;
+    const measure = () => it.offsetParent && onCover(it.offsetParent.clientHeight - it.offsetTop);
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(it);
+    return () => watch.disconnect();
+  }, [current, onCover]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -35,7 +48,7 @@ export function TourBar({ stops, current, onStop, onFinish, onOpenFile }: Props)
   }, [current, last, onStop]);
 
   return (
-    <section className="tour-bar" aria-label="Guided tour">
+    <section className="tour-bar" aria-label="Guided tour" ref={card}>
       <div className="tour-progress" aria-hidden>
         {stops.map((s, i) => <span key={s.path} className={i <= current ? "done" : undefined} />)}
       </div>

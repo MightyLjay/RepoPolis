@@ -120,8 +120,9 @@ const landing = ({ target, distance, turn, tilt }: Shot & { turn: number; tilt: 
 
 test("visiting a building keeps it and its sign in the free part of the screen, wherever it stands", async () => {
   const plan = await bigCity();
-  // A laptop with the answer panel and the tour bar open, a big screen, and a narrow window.
-  for (const screen of [{ w: 620, h: 514, height: 704 }, { w: 1516, h: 826, height: 1016 }, { w: 300, h: 560, height: 760 }]) {
+  // A laptop with the answer panel and the tour bar open, a big screen, and a narrow window. Then the tour on a small phone
+  // and on a phone on its side, with the longest caption.
+  for (const screen of [{ w: 620, h: 514, height: 704 }, { w: 1516, h: 826, height: 1016 }, { w: 300, h: 560, height: 760 }, { w: 320, h: 160, height: 460 }, { w: 459, h: 125, height: 311 }]) {
     for (const b of plan.buildings) {
       for (const now of [0, 0.62, 2, -2.5]) {
         const onScreen = landing(buildingShot(plan, b.index, now, { ...screen, fieldOfView }, (x) => x.h), screen);

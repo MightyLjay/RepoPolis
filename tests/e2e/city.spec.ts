@@ -1,6 +1,8 @@
 // Walks through the site as a visitor would, on a server with no AI key and no database.
+import type { Page } from "@playwright/test";
 import { ask, copied, expect, expectCity, openCity, panel, pickFolder, searchBox, test } from "./browser.ts";
 import { SHOP } from "./project.ts";
+import { pack } from "../../lib/share.ts";
 
 test("the start page shows a city, and a link opens a project's own", async ({ page }) => {
   await page.goto("/");
@@ -95,6 +97,43 @@ test.describe("on a phone", () => {
   });
 });
 
+for (const [size, width, height] of [["a small phone", 320, 568], ["a phone on its side", 863, 360], ["a laptop", 1366, 768]] as const) {
+  test(`every stop's sign stays in sight above the tour's card, however long the caption is, on ${size}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const captions = ["It starts here.", "The cart keeps what a visitor wants to buy, adds up the prices, and tells the page to draw itself again. ", "This caption is as long as they get. ".repeat(12)];
+    const stops = ["src/index.js", "src/cart/cart.js", "src/checkout/pay.js"].map((path, i) => ({ path, title: `Stop number ${i}`, caption: captions[i] }));
+    await openCity(page, `/corner/shop#tour=${await pack({ question: "Where is the cart?", text: "In the cart.", stops, diagram: null, by: "ai" })}`);
+    await page.getByRole("button", { name: "Start the tour" }).click();
+    const card = page.getByRole("region", { name: "Guided tour" });
+    for (let i = 0; i < stops.length; i++) {
+      if (i) await card.getByRole("button", { name: "Next stop" }).click();
+      await expectStopInSight(page, `${i + 1}. Stop number ${i}`);
+    }
+  });
+}
+
+test("on a phone on its side, the sign of a tall building on a tour isn't cut off", async ({ page }, info) => {
+  await page.setViewportSize({ width: 863, height: 360 });
+  const files: Record<string, string> = { "town/tower.ts": "export const floor = 1;\n".repeat(2500) };
+  for (let i = 0; i < 40; i++) files[`town/street${i % 4}/house${i}.ts`] = "export const door = 1;\n".repeat(20 + i * 9);
+  await pickFolder(page, info.outputPath("town"), files);
+  await expectCity(page);
+  await ask(page, "Where is the tower?");
+  await page.getByRole("button", { name: "Start the tour" }).click();
+  await expectStopInSight(page, "1. tower.ts");
+});
+
+/** Waits until the camera has landed at this stop of a tour. Then its sign and building have to show above the tour's card. */
+async function expectStopInSight(page: Page, name: string): Promise<void> {
+  const sign = page.locator(".sign-building:not(.gone)").getByRole("button", { name });
+  let before = NaN;
+  const top = async () => Math.round((await sign.boundingBox())?.y ?? -1);
+  await expect.poll(async () => before === (before = await top()), { message: `the camera has landed at ${name}`, intervals: [500] }).toBe(true);
+  const [city, box, card] = await Promise.all([page.locator("canvas"), sign, page.getByRole("region", { name: "Guided tour" })].map((what) => what.boundingBox()));
+  expect(box!.y, `the sign "${name}" isn't cut off at the top`).toBeGreaterThanOrEqual(city!.y);
+  expect(card!.y - (box!.y + box!.height), `the building of "${name}" shows between its sign and the card`).toBeGreaterThan(25);
+}
+
 test("a tour link carries the whole tour when the server saves nothing", async ({ page }) => {
   await openCity(page);
   await ask(page, "Where is the cart?");
@@ -159,6 +198,14 @@ for (const [name, width, height] of [["a phone", 412, 839], ["a small phone", 32
     await searchBox(page).fill("cart");
     await page.getByRole("option", { name: /cart\.js/ }).first().click();
     await expect(panel(page, "cart.js")).toBeVisible();
+    // A tour needs the whole city, so the note waits until it's over.
+    await ask(page, "Where is the cart?");
+    await page.getByRole("button", { name: "Start the tour" }).click();
+    await expect(page.getByRole("region", { name: "Guided tour" })).toBeVisible();
+    await expect(note).toBeHidden();
+    while (await page.getByRole("button", { name: "Next stop" }).isVisible()) await page.getByRole("button", { name: "Next stop" }).click();
+    await page.getByRole("button", { name: "Finish" }).click();
+    await expect(note).toBeVisible();
   });
 }
 
