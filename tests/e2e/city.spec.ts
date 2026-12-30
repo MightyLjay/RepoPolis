@@ -262,6 +262,74 @@ test("with a file open, the camera buttons turn around its building and zoom in 
   }
 });
 
+/** A tower with many floors, because that's the hardest one to fit on a low screen, and a door.ts in every corner of the town. */
+const TOWN: Record<string, string> = { "town/tower.ts": Array.from({ length: 20 }, (_, i) => `export function floor${i}() {\n${"  work();\n".repeat(30)}}\n`).join("") };
+for (let i = 0; i < 48; i++) TOWN[`${["town", "docs", "web", "api", "shop", "mail"][i % 6]}/${i < 6 ? "door" : `f${i}`}.ts`] = "export const a = 1;\n".repeat(20 + i * 5);
+
+test("a phone turned on its side fits the view again, but leaves a view chosen by hand alone", async ({ page }, info) => {
+  const upright = { width: 412, height: 839 }, sideways = { width: 863, height: 360 };
+  /** Where the signs are on the screen, in tens of pixels. */
+  const signs = () => page.evaluate(() => [...document.querySelectorAll(".sign:not(.gone) button")].map((sign) => {
+    const { x, y } = sign.getBoundingClientRect();
+    return `${sign.textContent} ${Math.round(x / 10)},${Math.round(y / 10)}`;
+  }).sort());
+  const settled = async () => {
+    let before = "";
+    await expect.poll(async () => before === (before = (await signs()).join()), { message: "the camera stands still", intervals: [700] }).toBe(true);
+    return before;
+  };
+  const open = async () => {
+    await searchBox(page).fill("tower.ts");
+    await page.getByRole("option", { name: /^tower\.ts/ }).click();
+  };
+  await page.setViewportSize(upright);
+  await pickFolder(page, info.outputPath("town"), TOWN);
+  await expectCity(page);
+  await settled();
+  await page.setViewportSize(sideways);
+  const city = await settled();
+  await page.getByRole("button", { name: "Show the whole city" }).click();
+  expect(city, "the same as when you ask for the whole city now").toBe(await settled());
+
+  await page.setViewportSize(upright);
+  await open();
+  await settled();
+  await page.setViewportSize(sideways);
+  const file = await settled();
+  await open();
+  expect(file, "the same as when you open the file now").toBe(await settled());
+
+  // How high the sign stands on the screen says how close the camera is.
+  const height = async () => {
+    await settled();
+    return (await page.locator(".sign-building:not(.gone)").getByRole("button", { name: "tower.ts" }).boundingBox())!.y;
+  };
+  const fitted = await height();
+  await page.getByRole("button", { name: "Zoom out" }).click();
+  const chosen = await height();
+  expect(Math.abs(chosen - fitted)).toBeGreaterThan(15);
+  await page.setViewportSize({ ...sideways, width: sideways.width + 20 });
+  expect(Math.abs(await height() - chosen), "the visitor's own view stays").toBeLessThan(5);
+});
+
+test("on a phone on its side, the signs keep clear of the edge and the camera buttons", async ({ page }, info) => {
+  await page.setViewportSize({ width: 863, height: 360 });
+  await pickFolder(page, info.outputPath("town"), TOWN);
+  await expectCity(page);
+  await searchBox(page).fill("tower.ts");
+  await page.getByRole("option", { name: /^tower\.ts/ }).click();
+  const sign = page.locator(".sign-building:not(.gone)").getByRole("button", { name: "tower.ts" });
+  const top = (await page.locator("canvas").boundingBox())!.y;
+  await expect.poll(async () => (await sign.boundingBox())?.y ?? 0, { message: "the sign of the open file isn't cut off" }).toBeGreaterThanOrEqual(top);
+
+  await ask(page, "Where is the door?");
+  await expect(page.getByRole("button", { name: "Start the tour" })).toBeVisible();
+  const stops = page.locator(".sign-stop:not(.gone) button");
+  await expect(stops.first()).toBeVisible();
+  const edge = (await page.locator(".camera-buttons").boundingBox())!.x;
+  await expect.poll(() => stops.evaluateAll((all) => Math.max(...all.map((stop) => stop.getBoundingClientRect().right))), { message: "no stop's sign lies under the camera buttons" }).toBeLessThanOrEqual(edge);
+});
+
 test("night stays after a reload and on the start page, until the visitor chooses day", async ({ page }) => {
   const time = () => page.evaluate(() => document.documentElement.dataset.theme);
   await openCity(page);

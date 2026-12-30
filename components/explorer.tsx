@@ -348,6 +348,8 @@ export function Explorer({ map, source, shared = null }: Props) {
   // On a phone the caption bar replaces the panel during a tour, or there'd be no city left to see.
   const answerPanel = !place && open && !(sheet && touring);
   const panelOpen = !!place || answerPanel;
+  // The camera buttons stand beside the panel. On a low screen they take up that whole side, so the city makes room for them.
+  const besidePanel = low && (!touring || place) ? 66 : 28;
   const toKnow = (notice || missing) && (
     <div className="notice" role="status">
       <p>{[missing, notice].filter(Boolean).join(" ")}</p>
@@ -395,7 +397,7 @@ export function Explorer({ map, source, shared = null }: Props) {
                 roads={roads}
                 roadsKey={`${place ? `${place.kind}${place.index}` : ""}@${opened?.h ?? ""}|${lit.join()}|${layer}`}
                 signs={signs}
-                covered={!sheet && panelOpen ? panelWidth + 28 : 0}
+                covered={!sheet && panelOpen ? panelWidth + besidePanel : 0}
                 coveredBelow={sheet && panelOpen ? window.innerHeight * 0.48 : touring && !place ? tourCovers : 0}
                 reducedMotion={reducedMotion}
                 paused={!!code || sharing || !!guide.permission}

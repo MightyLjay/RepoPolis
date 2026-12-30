@@ -56,13 +56,13 @@ export function frame(points: Point[], turn: number, tilt: number, tanX: number,
 }
 
 /** A sign standing on a point. `half` its width and its height `above` the point are measured like tanX and tanY. */
-interface StandingSign extends Point {
+export interface StandingSign extends Point {
   half: number;
   above: number;
 }
 
 /** Like `frame`, with the signs in the picture too. A sign keeps its size on the screen, however far away the camera is. */
-function frameWithSigns(points: Point[], signs: StandingSign[], turn: number, tilt: number, tanX: number, tanY: number): Shot {
+export function frameWithSigns(points: Point[], signs: StandingSign[], turn: number, tilt: number, tanX: number, tanY: number): Shot {
   const { back, right, up } = directions(turn, tilt);
   let shot = frame(points, turn, tilt, tanX, tanY);
   // From further away a sign covers more of the city, which can ask for a few more steps back. Each round asks for

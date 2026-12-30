@@ -6,7 +6,7 @@ import { useEffect, useImperativeHandle, useMemo, useRef, type Ref, type RefObje
 import { PerspectiveCamera, Raycaster, Vector2, Vector3 } from "three";
 import type { CityPlan } from "../../lib/city/layout.ts";
 import type { OpenPlace } from "../../lib/city/floors.ts";
-import { buildingShot, cornersOf, frame, stopsShot, type Point, type Stop } from "../../lib/city/framing.ts";
+import { buildingShot, cornersOf, frame, frameWithSigns, stopsShot, type Point, type StandingSign, type Stop } from "../../lib/city/framing.ts";
 import { blockedBy, distanceToCity, insideBuilding, type HeightNow } from "../../lib/city/picking.ts";
 
 const { ACTION } = CameraControlsImpl;
@@ -51,6 +51,8 @@ export function CameraRig({ plan, view, open, handle, covered, coveredBelow, red
   // and pinch when your finger or mouse happens to be on a sign.
   const picture = canvas.closest<HTMLElement>(".scene") ?? canvas;
   const shift = useRef({ x: 0, y: 0 });
+  /** What the camera went to show. null once the visitor moved it by hand. */
+  const showing = useRef<((camera: CameraHandle) => void) | null>(null);
   const lastFree = useRef({ x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, known: false });
   // On a phone the name tags would lie on top of the open building, so it moves over to leave them a column.
   const narrow = size.width < 600;
@@ -62,12 +64,12 @@ export function CameraRig({ plan, view, open, handle, covered, coveredBelow, red
 
   const screen = { w: free.w, h: free.h, height: size.height, fieldOfView: FIELD_OF_VIEW };
 
-  /** Moves to where all of these points fit in the free part of the screen. */
-  const show = (points: Point[], closest: number, smooth = true, turn = controls.current?.azimuthAngle ?? 0, tilt = 0.95, width = free.w) => {
+  /** Moves to where all of these points, and a sign if there is one, fit in the free part of the screen. */
+  const show = (points: Point[], closest: number, smooth = true, turn = controls.current?.azimuthAngle ?? 0, tilt = 0.95, width = free.w, sign?: StandingSign) => {
     const half = Math.tan((FIELD_OF_VIEW / 2) * (Math.PI / 180)) * 0.9; // 0.9 leaves a margin
-    const { target, distance } = frame(points, turn, tilt, half * (width / size.height), half * (free.h / size.height));
+    const tanX = half * (width / size.height), tanY = half * (free.h / size.height);
+    const { target, distance } = sign ? frameWithSigns(points, [sign], turn, tilt, tanX, tanY) : frame(points, turn, tilt, tanX, tanY);
     look(target.x, target.y, target.z, Math.max(closest, distance), smooth, turn, tilt);
-    return distance;
   };
 
   const look = (x: number, y: number, z: number, distance: number, smooth = true, turn?: number, tilt = 0.95) => {
@@ -83,9 +85,15 @@ export function CameraRig({ plan, view, open, handle, covered, coveredBelow, red
     const x = plan.ground.x - 3.5, z = plan.ground.z - 3.5, w = plan.ground.w + 7, d = plan.ground.d + 7;
     return [...cornersOf(plan.buildings), { x, y: 0, z }, { x: x + w, y: 0, z }, { x, y: 0, z: z + d }, { x: x + w, y: 0, z: z + d }];
   }, [plan]);
-  const overview = (smooth = true) => {
-    home.current = show(wholeCity, 20, smooth, 0.62, 0.98);
+  /** Works out how far away the whole city fits on this screen. */
+  const measureHome = () => {
+    const half = Math.tan((FIELD_OF_VIEW / 2) * (Math.PI / 180)) * 0.9;
+    home.current = frame(wholeCity, 0.62, 0.98, half * (free.w / size.height), half * (free.h / size.height)).distance;
     controls.current!.maxDistance = home.current * 2.6;
+  };
+  const overview = (smooth = true) => {
+    measureHome();
+    show(wholeCity, 20, smooth, 0.62, 0.98);
   };
 
   /** In front of the open building: all its floors in the picture, seen from the side that shows most. */
@@ -105,7 +113,9 @@ export function CameraRig({ plan, view, open, handle, covered, coveredBelow, red
       const cost = hidden * 3 + Math.abs(away) * 0.5 + Math.abs(Math.cos(2 * turn)) * 0.9;
       if (cost < best.cost) best = { turn, cost };
     }
-    show(points, 13, true, best.turn, tilt, besideNames);
+    // On a low screen the sign on the roof takes up a good part of the height. It keeps its size, so it's measured in pixels.
+    const pixel = (2 * Math.tan((FIELD_OF_VIEW / 2) * (Math.PI / 180))) / size.height;
+    show(points, 13, true, best.turn, tilt, besideNames, { x: place.x, y: place.h + 1.2, z: place.z, half: 40 * pixel, above: (place.kind === "folder" ? 62 : 46) * pixel });
   };
 
   /**
@@ -116,6 +126,7 @@ export function CameraRig({ plan, view, open, handle, covered, coveredBelow, red
   const zoomBy = (factor: number, x = 0, y = 0) => {
     const c = controls.current;
     if (!c) return;
+    showing.current = null;
     TOOLS.caster.setFromCamera(TOOLS.pointer.set(x, y), camera);
     const { ray } = TOOLS.caster;
     const eye = c.getPosition(TOOLS.eye), target = c.getTarget(TOOLS.target);
@@ -153,25 +164,34 @@ export function CameraRig({ plan, view, open, handle, covered, coveredBelow, red
   }, [open]);
 
   const actions: CameraHandle = {
-    overview,
+    overview: (smooth) => {
+      showing.current = (camera) => camera.overview();
+      overview(smooth);
+    },
     visitBuilding: (index) => {
+      showing.current = (camera) => camera.visitBuilding(index);
       heading.current = `file${index}`;
       if (open && heading.current === isOpen) return visitOpen(open);
       const { target, distance, turn, tilt } = buildingShot(plan, index, controls.current?.azimuthAngle ?? 0, screen, height);
       look(target.x, target.y, target.z, distance, true, turn, tilt);
     },
     visitDistrict: (index) => {
+      showing.current = (camera) => camera.visitDistrict(index);
       heading.current = `folder${index}`;
       if (open && heading.current === isOpen) return visitOpen(open);
       show(cornersOf(plan.districts[index].buildings.map((i) => plan.buildings[i])), 18);
     },
     showStops: (stops) => {
+      showing.current = (camera) => camera.showStops(stops);
       heading.current = "";
       if (!stops.length) return;
       const { target, distance, turn, tilt } = stopsShot(plan, stops, controls.current?.azimuthAngle ?? 0, screen, height);
       look(target.x, target.y, target.z, distance, true, turn, tilt);
     },
-    turn: (degrees) => void controls.current?.rotate((degrees * Math.PI) / 180, 0, !reducedMotion),
+    turn: (degrees) => {
+      showing.current = null;
+      void controls.current?.rotate((degrees * Math.PI) / 180, 0, !reducedMotion);
+    },
     // Towards the middle of the free part of the screen, not of the whole screen: a panel can cover that.
     zoom: (factor) => zoomBy(1 / factor, (-2 * shift.current.x) / size.width, (2 * shift.current.y) / size.height),
   };
@@ -197,11 +217,29 @@ export function CameraRig({ plan, view, open, handle, covered, coveredBelow, red
   // The first view of a new city, and again when the window or panels change the space on the start page.
   useEffect(() => {
     controls.current!.maxDistance = Infinity;
-    overview(false);
+    actions.overview(false);
     if (startAt?.kind === "building") actions.visitBuilding(startAt.index);
     if (startAt?.kind === "district") actions.visitDistrict(startAt.index);
     if (startAt?.kind === "stops") actions.showStops(startAt.stops);
   }, [plan, showcase && size.width, showcase && size.height]);
+
+  // A phone turned on its side, or a window that changed size: the same view again, made to fit. A view that the visitor
+  // chose by hand stays as it is.
+  const refit = useRef(() => {});
+  refit.current = () => {
+    measureHome();
+    showing.current?.(actions);
+  };
+  const fitted = useRef(size);
+  useEffect(() => {
+    if (showcase || (fitted.current.width === size.width && fitted.current.height === size.height)) return;
+    // Not at every step while someone drags the window's edge. The tour's card needs a moment too, to say how much it covers.
+    const timer = setTimeout(() => {
+      fitted.current = size;
+      refit.current();
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [size.width, size.height, showcase]);
 
   useFrame(({ camera }, seconds) => {
     if (showcase && !reducedMotion) controls.current?.rotate(seconds * 0.035, 0, false);
@@ -223,7 +261,7 @@ export function CameraRig({ plan, view, open, handle, covered, coveredBelow, red
     (camera as PerspectiveCamera).setViewOffset(size.width, size.height, shift.current.x, shift.current.y, size.width, size.height);
   });
 
-  return <CameraControls ref={controls} domElement={picture} makeDefault />;
+  return <CameraControls ref={controls} domElement={picture} makeDefault onControl={() => void (showing.current = null)} />;
 }
 
 /** How close to a wall or the street you can get. */
