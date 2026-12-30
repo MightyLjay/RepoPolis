@@ -10,12 +10,12 @@ Small improvements made after the project was finished and online, one line per 
 3. **What a file is for.** A comment about one detail could be shown as the author's description of the whole file: `app.ts` in the demo project said "bootstrapCache is passed in by the server…" and now says "Builds the Express app without starting it." Commands, lists and GitHub's standard notes no longer count as a description either, a long comment is read from its first line, and "It can create and 1 more" became "It can create, and more". Tested with three new unit tests that fail on the old version, and by comparing the sentences of 2,440 files in ten real projects before and after.
 4. **A note that covers nothing.** The yellow note about an exact version or a missing file covered half of the search box and both main buttons on a phone and a tablet, and the search results on a laptop. Now it stands below the search box with the buttons under it, the search results come over it, and in the list it's part of the page. On the smallest phones, the two main buttons no longer stick out of the screen. Tested with a new browser test on five screen sizes, four of which fail on the old version, and by looking at each size.
 5. **A diagram you can read.** In an answer's diagram, file names were cut in the middle of a word ("StaffDashboard.t" and "sx") and the letters could shrink to 8 pixels. Now names stay whole, the diagram turns from left to right when that fits better, and its letters never get smaller than 11 pixels. Tested with a new browser test that fails on the old version, and by looking at eight different diagrams, by day and by night, on a phone and a laptop.
+6. **A share window that says what it's doing.** Its picture takes a few seconds to draw, and until then you saw an empty dark box. When the picture couldn't be made, the box stayed empty. Now it says that the picture is being drawn, or that it isn't available and the links still work. Tested with a new browser test that fails on the old version, and by looking at all three states on a phone and a laptop. The same round checked ten screens for accessibility with axe, by day on a laptop and by night on a phone, and found no problems.
 
 ## Seen, not fixed yet
 
-- The share window starts with an empty dark box while its picture is still being made.
 - On the start page, an error message of two lines touches the line below it.
-- On a phone held sideways, the sign of the stop you're at can be cut off at the top during a tour.
+- On a phone held sideways, the sign of the stop you're at can be cut off at the top during a tour. The city keeps 190 pixels free for the tour's card, which is only about 140 pixels high there.
 
 ## Ideas for you to decide
 

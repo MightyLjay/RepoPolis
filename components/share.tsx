@@ -52,6 +52,8 @@ export function ShareWindow({ map, onClose }: { map: RepoMap; onClose: () => voi
   const origin = window.location.origin;
   const { owner, name, commit } = map.repo;
   const badge = badgeMarkdown(origin, map.repo);
+  // The server draws the picture when someone first asks for it, which takes a few seconds.
+  const [picture, setPicture] = useState<"drawing" | "ready" | "failed">("drawing");
   return (
     <dialog ref={dialog} className="window" aria-labelledby="share-title" onClose={onClose} onClick={(e) => e.target === dialog.current && dialog.current.close()}>
       <div className="window-body">
@@ -61,8 +63,18 @@ export function ShareWindow({ map, onClose }: { map: RepoMap; onClose: () => voi
             <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden><path d="M4 4l12 12M16 4L4 16" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg>
           </button>
         </header>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className="share-picture" src={`/picture/${owner}/${name}${commit ? `?ref=${commit}` : ""}`} width={1200} height={630} alt={`The city of ${owner}/${name} at night`} />
+        <div className={`share-picture ${picture}`}>
+          {picture !== "failed" && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={`/picture/${owner}/${name}${commit ? `?ref=${commit}` : ""}`} width={1200} height={630} alt={`The city of ${owner}/${name} at night`} onLoad={() => setPicture("ready")} onError={() => setPicture("failed")} />
+          )}
+          {picture !== "ready" && (
+            <p role="status">
+              {picture === "drawing" ? "Drawing a picture of the city…" : "The picture isn't available right now. The links below still work."}
+              {picture === "drawing" && <span className="dashes" aria-hidden />}
+            </p>
+          )}
+        </div>
         <section>
           <h3>Link</h3>
           <p className="muted">Always shows the newest code. To share one exact version, copy the second link.</p>

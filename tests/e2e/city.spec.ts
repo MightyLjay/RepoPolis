@@ -254,6 +254,39 @@ test("the list, day and night, and the share window work", async ({ page }) => {
   await expect(share).toBeHidden();
 });
 
+test.describe("the picture in the share window", () => {
+  test.use({ expected: /status of 429/ });
+
+  test("says when it's still being drawn, and when it can't be made", async ({ page }) => {
+    let answer = () => {};
+    const wait = new Promise<void>((done) => (answer = done));
+    let refuse = false;
+    await page.route("**/picture/**", async (route) => {
+      if (refuse) return route.fulfill({ status: 429, body: "Not available" });
+      await wait;
+      await route.continue();
+    });
+    await openCity(page);
+    const share = page.getByRole("dialog", { name: "Share this city" });
+    const box = share.locator(".share-picture");
+    await page.getByRole("button", { name: "Share" }).click();
+    await expect(box.getByRole("status")).toContainText("Drawing a picture of the city");
+    const before = await box.boundingBox();
+    answer();
+    await expect.poll(() => box.getByRole("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1200);
+    await expect(box.getByRole("status")).toBeHidden();
+    expect(await box.boundingBox(), "nothing jumps when the picture arrives").toEqual(before);
+
+    refuse = true;
+    await page.reload();
+    await expectCity(page);
+    await page.getByRole("button", { name: "Share" }).click();
+    await expect(box.getByRole("status")).toContainText("The picture isn't available right now.");
+    await expect(box.getByRole("img")).toBeHidden(); // no broken picture
+    await expect(share.getByRole("button", { name: "Copy link", exact: true })).toBeEnabled();
+  });
+});
+
 test("an old browser is asked to update, before anything is downloaded", async ({ page }) => {
   const asked: string[] = [];
   page.on("request", (r) => void (r.url().endsWith("/api/analyze") && asked.push(r.url())));

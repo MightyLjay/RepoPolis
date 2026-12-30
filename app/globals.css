@@ -258,7 +258,12 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
 .window h2 { font-size: 23px; font-weight: 800; padding-top: 4px; }
 .window h3 { font-size: 17px; font-weight: 700; }
 .window section { display: grid; gap: 8px; justify-items: start; min-width: 0; }
-.share-picture { display: block; width: 100%; height: auto; border-radius: 10px; background: #0b2338; }
+.share-picture { display: grid; place-items: center; aspect-ratio: 1200 / 630; overflow: hidden; border-radius: 10px; color: #dbe7ee; background: #0b2338; }
+.share-picture > * { grid-area: 1 / 1; }
+.share-picture img { display: block; width: 100%; height: auto; }
+.share-picture.drawing img { opacity: 0; }
+.share-picture p { max-width: 34ch; padding: 0 16px; text-align: center; }
+.share-picture .dashes { display: block; margin-bottom: 0; }
 .snippet { width: 100%; padding: 10px 12px 8px; background: var(--paper-2); border-radius: 8px; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
 .copy-by-hand { flex: 1 1 100%; font-family: var(--mono); font-size: 13px; }
 .notice { z-index: 4; display: flex; align-items: center; gap: 14px; width: min(560px, 100%); padding: 12px 14px; background: var(--lamplight); border-radius: 12px; box-shadow: var(--shadow); }
