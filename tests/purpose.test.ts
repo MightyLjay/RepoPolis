@@ -318,10 +318,53 @@ test("a sentence we work out reads like a sentence", async () => {
     "checks.ts": "export function isOpen() {}\nexport function hasBread() {}\n",
   });
   const is = Object.fromEntries([...purposesOf(map)].map(([path, p]) => [path, p.text]));
-  assert.equal(is["Shop.ts"], "The code for shop. It can create, and more.");
+  assert.equal(is["Shop.ts"], "The code for shop, with create and name.");
   assert.equal(is["kitchen.ts"], "The code for kitchen. It can open door, close door, and more.");
   assert.equal(is["wrappers.ts"], "The code for wrappers, with request and response.");
   assert.equal(is["checks.ts"], "Answers yes or no: is open and has bread.");
+});
+
+test("the sentence names the file, not a word that every file could have", async () => {
+  const is = await purposes({
+    // Every small program has a "main".
+    "docs_src/oven/heat_bread.py": "def main():\n    pass\n",
+    // The part after the dot says what is tested.
+    "test/req.baseUrl.js": 'import { go } from "../lib/request.js";\ngo();\n',
+    "test/cart.e2e.test.js": 'import { add } from "../lib/cart.js";\nadd();\n',
+    "lib/request.js": "export function go() {}\n",
+    "lib/cart.js": "export function add() {}\n",
+    // One thing it can do "and more" says nothing about the rest.
+    "lib/audit.js": "export function writeAudit() {}\nexport function auditRouter() {}\n",
+    "lib/Oven.js": "export class Oven {\n  constructor() {}\n  create() {}\n}\n",
+    "lib/fs.go": "package lib\n\ntype OnlyFiles struct{}\n\nfunc Open() {}\n\nfunc neutered() {}\n",
+    // Go only runs files that end in _test.go.
+    "test_helpers.go": "package pkg\n\nfunc CreateContext() {}\n",
+    "i18n/shop.en.json": "{}",
+    "i18n/nl.json": "{}",
+    "i18n/fr/shop.json": "{}",
+    "i18n/shop.json": "{}",
+    "db/meta/0001_snapshot.json": "{}",
+    "db/meta/_journal.json": "{}",
+    "src/bakery/py.typed": "",
+    "docs/conf.py": "def linkcode_resolve(): pass\n",
+    "mkdocs.yml": "a: 1",
+  });
+  assert.equal(is["docs_src/oven/heat_bread.py"], "The code for heat bread.");
+  assert.equal(is["test/req.baseUrl.js"], "Checks that this works: req base url.");
+  assert.equal(is["test/cart.e2e.test.js"], "Checks that cart.js works.");
+  assert.equal(is["lib/audit.js"], "The code for audit, with write audit and audit router.");
+  assert.equal(is["lib/Oven.js"], "The code for oven. It can create.");
+  assert.equal(is["test_helpers.go"], "Helps the tests: create context.");
+  assert.equal(is["i18n/shop.en.json"], "The app's texts in one language: en, for shop.");
+  assert.equal(is["i18n/nl.json"], "The app's texts in one language: nl.");
+  assert.equal(is["i18n/fr/shop.json"], "The app's texts in one language: fr, for shop.");
+  assert.equal(is["i18n/shop.json"], "The app's texts, for shop.");
+  assert.equal(is["db/meta/0001_snapshot.json"], "What the database looked like after one step in building it. A tool writes it.");
+  assert.equal(is["db/meta/_journal.json"], "Lists the steps in building the database. A tool writes it.");
+  assert.equal(is["src/bakery/py.typed"], "Tells tools that this Python package says which kinds of values it uses.");
+  assert.equal(is["docs/conf.py"], "Settings for Sphinx, which builds the documentation.");
+  assert.equal(is["mkdocs.yml"], "Settings for MkDocs, which builds the documentation.");
+  for (const [path, text] of Object.entries(is)) assert.doesNotMatch(text, /It can [^,]*, and more|for main\./, path);
 });
 
 test("every file gets a sentence, and says where it comes from", async () => {
