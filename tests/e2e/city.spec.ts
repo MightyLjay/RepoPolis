@@ -757,6 +757,20 @@ test.describe("a project that is too big", () => {
   });
 });
 
+test("in a link to GitHub you can put this site in the place of github.com", async ({ page }) => {
+  for (const [link, city, title] of [
+    ["/corner/shop/blob/main/src/cart/cart.js#L3", "/corner/shop?ref=main&file=src/cart/cart.js", "cart.js"],
+    ["/corner/shop/tree/main/src/checkout", "/corner/shop?ref=main&folder=src/checkout", "Checkout"],
+    ["/corner/shop/issues/12", "/corner/shop", ""],
+  ]) {
+    await page.goto(link);
+    await expect.poll(() => new URL(page.url()).pathname + new URL(page.url()).search, { message: `where ${link} goes` }).toBe(city);
+    await expect(page.getByRole("heading", { level: 1, name: "corner/shop" })).toBeVisible();
+    if (title) await expect(panel(page, title)).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: /isn't in this city|exact version/ })).toBeHidden();
+  }
+});
+
 test.describe("things that aren't there", () => {
   test.use({ expected: /status of 404/ });
 
@@ -766,6 +780,7 @@ test.describe("things that aren't there", () => {
     await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
     await page.goto("/no/such/page");
     await expect(page.getByRole("heading", { name: "No such street" })).toBeVisible();
+    await expect(page).toHaveTitle("No such street | RepoPolis");
   });
 });
 

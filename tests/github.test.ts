@@ -20,6 +20,8 @@ test("accepts the links people actually copy", () => {
     ["https://github.com/sindresorhus/ky/tree/main", "main"],
     ["https://github.com/sindresorhus/ky/tree/main/source", "main/source"],
     ["https://github.com/sindresorhus/ky/blob/main/readme.md", "main/readme.md"],
+    ["https://github.com/sindresorhus/ky/blame/main/readme.md", "main/readme.md"],
+    ["https://github.com/sindresorhus/ky/commits/main/", "main"],
   ];
   for (const [link, ref] of links) assert.deepEqual(parseGitHubUrl(link), ky(ref), link);
 });

@@ -29,7 +29,7 @@ export function parseGitHubUrl(input: string): RepoRef {
   const name = m[2].replace(/\.git$/, "");
   let ref = "";
   try {
-    ref = decodeURIComponent(/^(?:tree|blob|commit)\/(.+)$/.exec(m[3] ?? "")?.[1] ?? "");
+    ref = decodeURIComponent(/^(?:tree|blob|blame|raw|edit|commits?)\/(.+)$/.exec(m[3] ?? "")?.[1] ?? "");
   } catch {
     throw new Problem(BAD_LINK, 400);
   }
