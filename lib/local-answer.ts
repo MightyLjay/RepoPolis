@@ -59,19 +59,25 @@ export function inOrderOfUse(map: RepoMap, files: RepoFile[]): RepoFile[] {
   return [...done].map((path) => byPath.get(path)!);
 }
 
-const FIRST_NAMES = /^(main|index|app|server|cli|__main__|manage|program|lib|mod|page|layout|start|run)$/i;
+const FIRST_NAMES = /^(main|index|app|server|cli|__main__|manage|program|lib|mod|start|run)(\.[^.]+)?$|^(page|layout)\.[jt]sx?$/i; // "page.tsx" opens a Next.js app, "page.html" is just a page
+const isStyle = (f: RepoFile) => /^(css|scss|sass|less)$/.test(f.language);
 
 const depth = (f: RepoFile) => f.path.split("/").length;
 
 /**
  * The file a project most likely starts with, and why we think so. From a real front door you can walk to much of the
  * project, which leaves out the "run.js" of a small helper. Of the files that lead that far, the one closest to the top
- * wins: "src/index.ts" is the door of the project, "src/jsx/index.ts" only that of one of its folders.
+ * wins: "src/index.ts" is the door of the project, "src/jsx/index.ts" only that of one of its folders. When two are as
+ * close and one opens the other, the walk starts at the one that opens: "public/index.php" before "bootstrap/app.php".
  */
-function frontDoor(map: RepoMap, code: RepoFile[], leaving: Map<string, number>): { file: RepoFile; why: string } | null {
+function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, number>): { file: RepoFile; why: string; isGuess?: boolean } | null {
   const stem = (f: RepoFile) => nameOfFile(f.path).replace(/\.[^.]+$/, "");
   const roads = (f: RepoFile) => leaving.get(f.path) ?? 0;
-  const isFirst = (f: RepoFile) => FIRST_NAMES.test(stem(f));
+  const isFirst = (f: RepoFile) => FIRST_NAMES.test(nameOfFile(f.path));
+  const project = map.repo.name.toLowerCase();
+  const isNamesake = (f: RepoFile) => nameOfFile(f.path).toLowerCase() === project; // "normalize.css" in the project normalize.css
+  // Nothing else starts with a style sheet, unless there's only that.
+  const code = allCode.every(isStyle) ? allCode : allCode.filter((f) => !isStyle(f) || isNamesake(f));
   const next = new Map<string, string[]>();
   for (const e of map.edges) {
     if (!next.has(e.from)) next.set(e.from, []);
@@ -86,21 +92,33 @@ function frontDoor(map: RepoMap, code: RepoFile[], leaving: Map<string, number>)
     // A huge project has thousands of files called "index". Its front door isn't one of the deepest.
     const some = files.sort((a, b) => depth(a) - depth(b) || roads(b) - roads(a)).slice(0, 80).map((file) => ({ file, far: reach(file) }));
     const furthest = Math.max(...some.map((s) => s.far));
-    return some.filter((s) => s.far >= furthest / 2).map((s) => s.file).sort((a, b) => depth(a) - depth(b) || Number(isFirst(b)) - Number(isFirst(a)) || roads(b) - roads(a))[0];
+    const doors = some.filter((s) => s.far >= furthest / 2).map((s) => s.file);
+    const door = doors.sort((a, b) => depth(a) - depth(b) || Number(isFirst(b)) - Number(isFirst(a)) || roads(b) - roads(a))[0];
+    const opens = (a: RepoFile, b: RepoFile) => next.get(a.path)?.includes(b.path) ?? false;
+    return doors.find((f) => depth(f) === depth(door) && isFirst(f) === isFirst(door) && opens(f, door) && !opens(door, f)) ?? door;
   };
-  const project = map.repo.name.toLowerCase();
-  const named = first(code.filter((f) => isFirst(f) || stem(f).toLowerCase() === project));
+  const named = first(code.filter((f) => isFirst(f) || isNamesake(f) || stem(f).toLowerCase() === project));
   if (named) return { file: named, why: isFirst(named) ? "Judging by its name, the project starts here." : "It has the name of the project itself, so that's most likely where it starts." };
   const pack = first(code.filter((f) => stem(f) === "__init__" && f.path.includes("/")));
   if (pack) return { file: pack, why: `Python opens this file first when other code asks for "${pack.path.split("/").at(-2)}".` };
   const most = [...code].sort((a, b) => roads(b) - roads(a))[0];
-  return most ? { file: most, why: `No file has a name that says where the project starts, so ${roads(most) ? "begin with the one that uses the most others" : "this is just a place to begin"}.` } : null;
+  return most ? { file: most, isGuess: true, why: `No file has a name that says where the project starts, so ${roads(most) ? "begin with the one that uses the most others" : "this is just a place to begin"}.` } : null;
 }
 
 // What a first tour can stop at.
 const isReadme = (f: RepoFile) => /^readme/i.test(nameOfFile(f.path));
 const isCode = (f: RepoFile) => !isUnread(f) && f.parsedBy !== "none" && !isSupporting(f.path);
 const isTest = (f: RepoFile) => f.parsedBy !== "none" && /(^|\/)(tests?|__tests__|specs?)(\/|$)|[._-](test|spec)\.|(^|\/)test_/i.test(f.path);
+
+/** What the stops of a first tour tell, with only what this tour really has. */
+function aboutTour(stops: Stop[], knowsStart: boolean): string {
+  const has = (...titles: string[]) => stops.some((s) => titles.includes(s.title));
+  const readme = has("The welcome sign");
+  if (stops.length === 1 && readme) return "Just one stop, the readme. The map shows no code of the project itself to take you to.";
+  const told = [readme && "what it's for", has("The front door") && (knowsStart ? "where it starts" : "where to begin"), has("The power station") && "what everything leans on", has("The inspector") && "how it's tested"].filter((t) => t !== false);
+  const list = told.length < 3 ? told.join(" and ") : `${told.slice(0, -1).join(", ")}, and ${told.at(-1)}`;
+  return `${stops.length === 1 ? "The one stop that tells" : `${count(stops.length, "stop")} that tell`} you the most, chosen from the map: ${list}.`;
+}
 
 /** A first walk through any project: its readme, where it starts, what everything leans on, and its tests. */
 export function highlightsTour(map: RepoMap): Answer {
@@ -130,9 +148,7 @@ export function highlightsTour(map: RepoMap): Answer {
 
   return {
     question: "A first tour of this project",
-    text: !stops.length
-      ? "This project has no code, tests or readme to stop at, so there's no tour."
-      : `${stops.length === 1 ? "The one stop that tells" : `${count(stops.length, "stop")} that tell`} you the most, chosen from the map: where it starts, what everything leans on, and how it's tested.`,
+    text: stops.length ? aboutTour(stops, !door?.isGuess) : "This project has no code, tests or readme to stop at, so there's no tour.",
     stops,
     diagram: diagramOf(stops, map.edges),
     by: "search",

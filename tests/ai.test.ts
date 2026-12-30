@@ -149,8 +149,25 @@ test("a first tour starts at the file that opens the project, and says honestly 
   // Nothing says where it starts, so neither do we.
   assert.match(await door({ "bake.ts": uses("./oven", "./dough"), "oven.ts": uses("./dough"), "dough.ts": "" }), /^bake\.ts: No file has a name that says where the project starts/);
   assert.equal(await door({ "bake.ts": "export const a = 1;" }), "bake.ts: No file has a name that says where the project starts, so this is just a place to begin.");
+  // Two files that are as close to the top: the one that opens the other, even when that one has more roads.
+  assert.match(await door({ "public/index.ts": uses("../bootstrap/app"), "bootstrap/app.ts": uses("../routes/web", "../routes/console"), "routes/web.ts": "", "routes/console.ts": "" }), /^public\/index\.ts:/);
+  // "page" opens an app when it's code, but "page.html" is the template of an ordinary page. A style sheet opens nothing.
+  assert.match(await door({ "app/page.tsx": uses("./shop"), "app/shop.tsx": uses("./cart"), "app/cart.tsx": "" }), /^app\/page\.tsx: Judging by its name/);
+  assert.match(await door({ "_layouts/page.html": "<p>Page</p>", "_layouts/base.html": "<p>Base</p>", "main.css": "p { color: red }" }), /^_layouts\/\w+\.html: No file has a name that says where the project starts/);
+  assert.match(await door({ "main.scss": '@use "colours";', "colours.scss": "$red: #f00;" }), /^main\.scss: Judging by its name/);
+  assert.match(await door({ "normalize.css": "p { margin: 0 }", "test.html": '<link rel="stylesheet" href="normalize.css">' }, "normalize.css"), /^normalize\.css: It has the name of the project itself/);
   // A file that leads nowhere doesn't "lead to 0 other places".
   assert.equal(await door({ "main.ts": "export const a = 1;" }), "main.ts: Judging by its name, the project starts here.");
+});
+
+test("a first tour only promises what it has stops for", async () => {
+  const text = async (files: Record<string, string>) => highlightsTour(await mapOf(files)).text;
+  assert.equal(await text({ "README.md": "# Hello" }), "Just one stop, the readme. The map shows no code of the project itself to take you to.");
+  assert.equal(await text({ "main.ts": "export const a = 1;" }), "The one stop that tells you the most, chosen from the map: where it starts.");
+  assert.equal(await text({ "README.md": "# Shop", "main.ts": "export const a = 1;" }), "2 stops that tell you the most, chosen from the map: what it's for and where it starts.");
+  assert.equal(await text({ "README.md": "# Shop", "bake.ts": "export const a = 1;" }), "2 stops that tell you the most, chosen from the map: what it's for and where to begin."); // nothing says where it starts
+  assert.match(await text(SHOP), /^\d stops that tell you the most, chosen from the map: what it's for, where it starts, what everything leans on, and how it's tested\.$/);
+  assert.equal(await text({ "photo.png": "" }), "This project has no code, tests or readme to stop at, so there's no tour.");
 });
 
 test("a first tour doesn't say twice how long the longest file is", async () => {
