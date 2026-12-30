@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ProjectSource } from "../lib/source.ts";
 import { count, nameOfFile } from "../lib/words.ts";
+import { LongName } from "./long-name.tsx";
 
 /** Longer files would make the page slow, and nobody reads that much here. */
 const MAX_LINES = 3000;
@@ -53,8 +54,10 @@ export function CodeViewer({ source, path, from, to, onClose }: Props) {
   return (
     <dialog ref={dialog} className="code" onClose={onClose} onClick={(e) => e.target === dialog.current && dialog.current.close()} aria-label={`Code of ${path}`}>
       <header>
-        <h2>{nameOfFile(path)}</h2>
-        <span className="path">{path}</span>
+        <div className="code-name">
+          <h2><LongName text={nameOfFile(path)} /></h2>
+          <span className="path">{path}</span>
+        </div>
         <button type="button" onClick={() => dialog.current?.close()}>
           Close
         </button>

@@ -42,3 +42,45 @@ test("a reload forgets the folder, and says why", async ({ page }) => {
   await page.goto("/folder");
   await expect(page.getByRole("heading", { name: "No folder open" })).toBeVisible();
 });
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 360, height: 700 } });
+
+  test("a long file name fits in the search list and in the code window", async ({ page }, info) => {
+    const names = ["0001_audit_log_append_only_for_the_counter.sql", "AComponentWithAnUnreasonablyLongFileNameThatNobodyWants.js"];
+    await pickFolder(page, info.outputPath("shop"), Object.fromEntries(names.map((name) => [`database/steps/${name}`, "SELECT 1;"])));
+    await expectCity(page);
+    for (const name of names) {
+      await searchBox(page).fill(name);
+      const found = page.getByRole("option").filter({ hasText: "database/steps/" });
+      await expect(found).toBeVisible();
+      const list = page.getByRole("listbox");
+      expect(await list.evaluate((e) => e.scrollWidth - e.clientWidth), "the search list has nothing beside it").toBe(0);
+      // A name that doesn't fit ends in "…". Cut off by the edge, it would look like the whole name.
+      const { edge, end } = await found.evaluate((e) => ({ edge: e.getBoundingClientRect().right, end: e.querySelector("strong")!.getBoundingClientRect().right }));
+      expect(end).toBeLessThanOrEqual(edge);
+      await found.click();
+
+      await panel(page, name).getByRole("button", { name: "Show code" }).click();
+      const dialog = page.getByRole("dialog", { name: `Code of database/steps/${name}` });
+      await expect(dialog).toContainText("SELECT 1;");
+      expect(await dialog.evaluate((e) => [e.scrollWidth - e.clientWidth, e.scrollLeft]), "the code window has nothing beside it").toEqual([0, 0]);
+      const [frame, title, close, path] = await Promise.all([dialog, dialog.getByRole("heading", { name }), dialog.getByRole("button", { name: "Close" }), dialog.locator("header .path")].map(async (part) => (await part.boundingBox())!));
+      expect(title.x).toBeGreaterThan(frame.x);
+      expect(title.x + title.width).toBeLessThanOrEqual(close.x);
+      expect(close.x + close.width).toBeLessThan(frame.x + frame.width);
+      expect(path.width, "the folder can be read").toBeGreaterThan(120);
+      await dialog.getByRole("button", { name: "Close" }).click();
+      await expect(dialog).toBeHidden();
+    }
+  });
+
+  test("the list keeps its margin on the smallest phones", async ({ page }, info) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await pickFolder(page, info.outputPath("shop"), SHOP);
+    await page.getByRole("button", { name: "List" }).click();
+    await expect(page.getByRole("heading", { name: "What each file is for" })).toBeVisible();
+    const reach = await page.locator(".results > *").evaluateAll((all) => Math.max(...all.map((e) => e.getBoundingClientRect().right)));
+    expect(reach, "as far from the right edge as from the left one").toBeLessThanOrEqual(300);
+  });
+});

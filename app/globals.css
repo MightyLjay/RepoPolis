@@ -112,7 +112,7 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
 .hits { position: absolute; top: calc(100% + 6px); left: 0; right: 0; max-height: 60vh; overflow: auto; padding: 6px; background: var(--paper); border-radius: 10px; box-shadow: var(--shadow); }
 .hits li { display: flex; align-items: baseline; gap: 10px; padding: 9px 10px 7px; border-radius: 6px; cursor: pointer; }
 .hits li[aria-selected="true"] { background: var(--paper-2); box-shadow: inset 3px 0 var(--sign); }
-.hits strong { font-weight: 600; white-space: nowrap; }
+.hits strong { flex: none; max-width: calc(100% - 30px); overflow: hidden; text-overflow: ellipsis; font-weight: 600; white-space: nowrap; } /* 30px: the mark and two gaps */
 .hits .path, .hit-question { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hit-kind { flex: none; width: 10px; height: 10px; border: 2px solid var(--muted); align-self: center; }
 .hit-file { height: 14px; background: var(--muted); }
@@ -275,8 +275,10 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
 .code[open] { display: flex; flex-direction: column; }
 .code::backdrop { background: rgb(6 24 34 / 0.55); }
 .code header { display: flex; align-items: baseline; gap: 12px; padding: 12px 12px 10px 18px; border-bottom: 1px solid var(--line); }
-.code header h2 { font-size: 18px; }
-.code header .path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The path goes to a line of its own when less than 200px is left next to the name. */
+.code-name { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
+.code header h2 { max-width: 100%; font-size: 18px; overflow-wrap: anywhere; }
+.code header .path { flex: 1 1 200px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .code > p, .no-code { padding: 18px; }
 .no-code { display: grid; gap: 14px; justify-items: start; }
 .code-lines { flex: 1; overflow: auto; padding: 10px 0; font-size: 13.5px; line-height: 1.6; }
@@ -290,14 +292,14 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
 .results { max-width: 1080px; margin: 0 auto; display: grid; gap: 16px; }
 .results-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .results h3 { margin-top: 12px; font-size: 19px; }
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1px; background: var(--line); border-radius: 10px; overflow: hidden; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 50% - 1px), 1fr)); gap: 1px; background: var(--line); border-radius: 10px; overflow: hidden; }
 .stat { display: flex; flex-direction: column; padding: 14px 16px; background: var(--paper); }
 .stat strong { font-size: 26px; font-weight: 700; line-height: 1.3; }
 .stat-detail { font-size: 13px; }
 .list-page .note { background: var(--paper); }
 .list-page > .note { max-width: 1080px; margin: 0 auto 16px; }
 .list-page > .notice { width: auto; max-width: 1080px; margin: 0 auto 20px; box-shadow: none; }
-.districts { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); align-items: start; gap: 12px; }
+.districts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); align-items: start; gap: 12px; }
 .district { background: var(--paper); border-radius: 10px; padding: 14px; }
 .explained:focus { outline: none; }
 .explained > * + * { margin-top: 10px; }
@@ -326,7 +328,7 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
 .file-guide .more { margin: 10px 16px 14px; }
 .file-guide .explained { padding: 0 16px 12px; }
 .file-guide .explained .more { margin: 8px 0 0; }
-.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px; }
+.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 24px; }
 .list { display: grid; gap: 6px; margin-top: 8px; font-size: 14px; }
 .list code { overflow-wrap: anywhere; }
 
