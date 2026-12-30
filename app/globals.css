@@ -292,8 +292,10 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
 
 /* --- List view --- */
 .list-page { position: absolute; inset: 0; overflow: auto; background: var(--paper-2); padding: 24px 20px 60px; }
-.results { max-width: 1080px; margin: 0 auto; display: grid; gap: 16px; }
+.results { max-width: 1080px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; } /* one long name never makes the page wider than a phone */
 .results-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.results-head h2 { overflow-wrap: anywhere; }
+.results-head .version { white-space: nowrap; }
 .results h3 { margin-top: 12px; font-size: 19px; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 50% - 1px), 1fr)); gap: 1px; background: var(--line); border-radius: 10px; overflow: hidden; }
 .stat { display: flex; flex-direction: column; padding: 14px 16px; background: var(--paper); }
@@ -358,8 +360,8 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
 
 /* --- Waiting for a repo, and errors --- */
 .waiting { min-height: 100dvh; display: grid; place-content: center; justify-items: center; gap: 20px; padding: 20px; }
-.road-sign { max-width: 520px; padding: 26px 32px 22px; display: grid; gap: 8px; color: var(--sign-ink); background: var(--sign); border-radius: 16px; box-shadow: inset 0 0 0 4px var(--sign), inset 0 0 0 7px #fff, var(--shadow); text-align: center; }
-.road-sign h1 { font-size: 30px; line-height: 1.15; overflow-wrap: anywhere; }
+.road-sign { max-width: 520px; padding: 26px 32px 22px; display: grid; gap: 8px; color: var(--sign-ink); background: var(--sign); border-radius: 16px; box-shadow: inset 0 0 0 4px var(--sign), inset 0 0 0 7px #fff, var(--shadow); text-align: center; overflow-wrap: anywhere; }
+.road-sign h1 { font-size: 30px; line-height: 1.15; }
 .waiting-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 .dashes { height: 6px; margin: 12px 0 8px; background: repeating-linear-gradient(90deg, var(--lamp) 0 28px, transparent 28px 48px); animation: drive 0.7s linear infinite; }
 @keyframes drive { to { background-position-x: 48px; } }

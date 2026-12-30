@@ -783,6 +783,17 @@ for (const [device, width, height] of [["a phone", 412, 839], ["a laptop", 1366,
   });
 }
 
+test("a project with a long name still fits on a small phone, in the list too", async ({ page }, info) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  for (const name of ["PythonDataScienceHandbookWithNotebooks", "a".repeat(60)]) {
+    await pickFolder(page, info.outputPath(name), { "index.js": "export const one = 1;\n" });
+    await page.getByRole("button", { name: "List", exact: true }).click();
+    await expect(page.locator(".results h2")).toHaveText(name);
+    expect(await page.locator(".list-page").evaluate((e) => e.scrollWidth - e.clientWidth), "the list has nothing beside it").toBe(0);
+    await page.getByRole("button", { name: "City", exact: true }).click(); // the next project opens in the city again
+  }
+});
+
 test("a project of notebooks says what each one is about, with its whole name", async ({ page }, info) => {
   const notebook = (title: string) => JSON.stringify({ cells: [{ cell_type: "markdown", source: [`# ${title}\n`] }] });
   await pickFolder(page, info.outputPath("book"), {
@@ -847,6 +858,18 @@ test.describe("things that aren't there", () => {
     await page.goto("/no/such/page");
     await expect(page.getByRole("heading", { name: "No such street" })).toBeVisible();
     await expect(page).toHaveTitle("No such street | RepoPolis");
+  });
+
+  test("on a small phone, the sign shows the whole name of a repo it can't find", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    const name = "nobody/ThePythonDataScienceHandbookForEverybody";
+    await page.goto(`/${name}`);
+    const sign = page.getByRole("status");
+    await expect(sign).toContainText(`Couldn't find ${name}.`);
+    await expect(sign.getByRole("heading")).toHaveText(name);
+    const { left, right } = await sign.evaluate((e) => e.getBoundingClientRect().toJSON());
+    expect(left, "the sign's left edge").toBeGreaterThanOrEqual(0);
+    expect(right, "the sign's right edge").toBeLessThanOrEqual(320);
   });
 });
 

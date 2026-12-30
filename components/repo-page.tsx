@@ -10,6 +10,7 @@ import { gitHubSource } from "../lib/source.ts";
 import type { RepoMap } from "../lib/types.ts";
 import { fetchSceneEarly } from "./city/load-scene.ts";
 import { Explorer } from "./explorer.tsx";
+import { LongName } from "./long-name.tsx";
 
 /**
  * Someone can paste a link to a file or folder. Then its path comes after the branch, as in "main/src/app.ts",
@@ -81,7 +82,7 @@ export function RepoPage({ owner, name, branch, tour }: Props) {
   return (
     <main className="waiting">
       <div className="road-sign" role="status">
-        <h1>{title}</h1>
+        <h1><LongName text={title} /></h1>
         {error ? <p>{error.message}</p> : <p>{slow ? "Still working on it. A big project can take up to a minute." : "Downloading the code and drawing the streets. This takes a few seconds."}</p>}
         {!error && <span className="dashes" aria-hidden />}
       </div>

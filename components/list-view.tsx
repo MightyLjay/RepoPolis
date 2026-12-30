@@ -8,6 +8,7 @@ import type { Purpose } from "../lib/purpose.ts";
 import type { District, RepoFile, RepoMap } from "../lib/types.ts";
 import { count, fileSize, partOnly } from "../lib/words.ts";
 import { FileGuide } from "./file-guide.tsx";
+import { LongName } from "./long-name.tsx";
 
 /** More bars than this get too thin to see. */
 const MAX_BARS = 80;
@@ -82,8 +83,8 @@ export function ListView({ map, labels, purposes, atGuide, explainFolder, onGo }
     <section className="results">
       <div className="results-head">
         <h2>
-          {title}
-          {repo.commit && <span className="muted"> @ {repo.commit.slice(0, 7)}</span>}
+          <LongName text={title} />
+          {repo.commit && <>{" "}<span className="muted version">@ {repo.commit.slice(0, 7)}</span></>}
         </h2>
         <button type="button" onClick={download}>
           Download map data
