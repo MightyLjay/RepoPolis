@@ -130,6 +130,35 @@ test("an answer without AI only states facts, and goes from the start to what it
   assert.deepEqual(highlightsTour(map).stops.slice(0, 2).map((s) => s.path), ["README.md", "src/index.ts"]);
 });
 
+test("a first tour starts at the file that opens the project, and says honestly how we know", async () => {
+  const door = async (files: Record<string, string>, name = "test") => {
+    const map = await mapOf(files);
+    const stop = highlightsTour({ ...map, repo: { ...map.repo, name } }).stops.find((s) => s.title === "The front door")!;
+    return `${stop.path}: ${stop.caption}`;
+  };
+  const uses = (...paths: string[]) => paths.map((path) => `import "${path}";`).join("\n");
+  const shop = { "src/cart.ts": uses("./price"), "src/price.ts": uses("./tax"), "src/tax.ts": "export const tax = 1;", "src/ui/index.ts": uses("./a", "./b", "./c"), "src/ui/a.ts": "", "src/ui/b.ts": "", "src/ui/c.ts": "" };
+  // The door of the whole project, and not the one of a folder that has more roads of its own.
+  assert.match(await door({ ...shop, "src/index.ts": uses("./cart", "./ui/index") }), /^src\/index\.ts: Judging by its name, the project starts here\. It leads to 2 other places\.$/);
+  // A small helper stands closer to the top, but it leads nowhere.
+  assert.match(await door({ ...shop, "src/index.ts": uses("./cart", "./ui/index"), "loadtest/run.ts": uses("./visitors"), "loadtest/visitors.ts": "" }), /^src\/index\.ts:/);
+  // Without such a name: the file with the name of the project, and not the one with the most roads.
+  assert.match(await door({ "gin.go": "package gin\nfunc New() { newContext() }", "context.go": "package gin\nfunc newContext() { a(); b(); c() }", "a.go": "package gin\nfunc a() {}", "b.go": "package gin\nfunc b() {}", "c.go": "package gin\nfunc c() {}" }, "gin"), /^gin\.go: It has the name of the project itself/);
+  // Python opens a package by its __init__.py.
+  assert.match(await door({ "src/requests/__init__.py": "from . import sessions", "src/requests/sessions.py": "from . import models, hooks, cookies", "src/requests/models.py": "", "src/requests/hooks.py": "", "src/requests/cookies.py": "" }), /^src\/requests\/__init__\.py: Python opens this file first when other code asks for "requests"\./);
+  // Nothing says where it starts, so neither do we.
+  assert.match(await door({ "bake.ts": uses("./oven", "./dough"), "oven.ts": uses("./dough"), "dough.ts": "" }), /^bake\.ts: No file has a name that says where the project starts/);
+  assert.equal(await door({ "bake.ts": "export const a = 1;" }), "bake.ts: No file has a name that says where the project starts, so this is just a place to begin.");
+  // A file that leads nowhere doesn't "lead to 0 other places".
+  assert.equal(await door({ "main.ts": "export const a = 1;" }), "main.ts: Judging by its name, the project starts here.");
+});
+
+test("a first tour doesn't say twice how long the longest file is", async () => {
+  const tower = async (code: string) => highlightsTour(await mapOf({ "main.ts": 'import "./long";', "long.ts": code })).stops.find((s) => s.path === "long.ts")!.caption;
+  assert.equal(await tower("console.log(1);\n".repeat(50)), "The longest piece of code, with 50 lines. 1 other file uses it.");
+  assert.equal(await tower("export function bake() {}\n" + "console.log(1);\n".repeat(49)), "The longest piece of code, with 50 lines. It holds bake. 1 other file uses it.");
+});
+
 // --- Checking answers from outside ---
 
 test("the words of a project are gathered once, not again for every question", async () => {

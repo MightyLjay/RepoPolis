@@ -61,6 +61,42 @@ export function inOrderOfUse(map: RepoMap, files: RepoFile[]): RepoFile[] {
 
 const FIRST_NAMES = /^(main|index|app|server|cli|__main__|manage|program|lib|mod|page|layout|start|run)$/i;
 
+const depth = (f: RepoFile) => f.path.split("/").length;
+
+/**
+ * The file a project most likely starts with, and why we think so. From a real front door you can walk to much of the
+ * project, which leaves out the "run.js" of a small helper. Of the files that lead that far, the one closest to the top
+ * wins: "src/index.ts" is the door of the project, "src/jsx/index.ts" only that of one of its folders.
+ */
+function frontDoor(map: RepoMap, code: RepoFile[], leaving: Map<string, number>): { file: RepoFile; why: string } | null {
+  const stem = (f: RepoFile) => nameOfFile(f.path).replace(/\.[^.]+$/, "");
+  const roads = (f: RepoFile) => leaving.get(f.path) ?? 0;
+  const isFirst = (f: RepoFile) => FIRST_NAMES.test(stem(f));
+  const next = new Map<string, string[]>();
+  for (const e of map.edges) {
+    if (!next.has(e.from)) next.set(e.from, []);
+    next.get(e.from)!.push(e.to);
+  }
+  const reach = (from: RepoFile) => {
+    const seen = new Set([from.path]);
+    for (const path of seen) next.get(path)?.forEach((to) => seen.add(to)); // a Set also walks through what's added on the way
+    return seen.size;
+  };
+  const first = (files: RepoFile[]): RepoFile | undefined => {
+    // A huge project has thousands of files called "index". Its front door isn't one of the deepest.
+    const some = files.sort((a, b) => depth(a) - depth(b) || roads(b) - roads(a)).slice(0, 80).map((file) => ({ file, far: reach(file) }));
+    const furthest = Math.max(...some.map((s) => s.far));
+    return some.filter((s) => s.far >= furthest / 2).map((s) => s.file).sort((a, b) => depth(a) - depth(b) || Number(isFirst(b)) - Number(isFirst(a)) || roads(b) - roads(a))[0];
+  };
+  const project = map.repo.name.toLowerCase();
+  const named = first(code.filter((f) => isFirst(f) || stem(f).toLowerCase() === project));
+  if (named) return { file: named, why: isFirst(named) ? "Judging by its name, the project starts here." : "It has the name of the project itself, so that's most likely where it starts." };
+  const pack = first(code.filter((f) => stem(f) === "__init__" && f.path.includes("/")));
+  if (pack) return { file: pack, why: `Python opens this file first when other code asks for "${pack.path.split("/").at(-2)}".` };
+  const most = [...code].sort((a, b) => roads(b) - roads(a))[0];
+  return most ? { file: most, why: `No file has a name that says where the project starts, so ${roads(most) ? "begin with the one that uses the most others" : "this is just a place to begin"}.` } : null;
+}
+
 // What a first tour can stop at.
 const isReadme = (f: RepoFile) => /^readme/i.test(nameOfFile(f.path));
 const isCode = (f: RepoFile) => !isUnread(f) && f.parsedBy !== "none" && !isSupporting(f.path);
@@ -71,7 +107,6 @@ export function highlightsTour(map: RepoMap): Answer {
   const code = map.files.filter(isCode);
   const leaving = new Map<string, number>();
   for (const e of map.edges) leaving.set(e.from, (leaving.get(e.from) ?? 0) + 1);
-  const depth = (f: RepoFile) => f.path.split("/").length;
   const stops: Stop[] = [];
   const add = (file: RepoFile | undefined, title: string, caption: string) => {
     if (file && !stops.some((s) => s.path === file.path)) stops.push({ path: file.path, title, caption });
@@ -80,16 +115,15 @@ export function highlightsTour(map: RepoMap): Answer {
   const readme = map.files.filter(isReadme).sort((a, b) => depth(a) - depth(b) || a.path.length - b.path.length)[0]; // "readme.md" before "readme_zh-CN.md"
   add(readme, "The welcome sign", "The readme. It says what the project is for and how to run it, so start here.");
 
-  const starts = code.filter((f) => FIRST_NAMES.test(nameOfFile(f.path).replace(/\.[^.]+$/, ""))).sort((a, b) => (leaving.get(b.path) ?? 0) / depth(b) - (leaving.get(a.path) ?? 0) / depth(a));
-  const start = starts[0] ?? [...code].sort((a, b) => (leaving.get(b.path) ?? 0) - (leaving.get(a.path) ?? 0))[0];
-  if (start) add(start, "The front door", `Judging by its name and its roads, the program starts here. It leads to ${count(leaving.get(start.path) ?? 0, "other place")}.`);
+  const door = frontDoor(map, code, leaving), start = door?.file;
+  if (door) add(door.file, "The front door", `${door.why}${leaving.get(door.file.path) ? ` It leads to ${count(leaving.get(door.file.path)!, "other place")}.` : ""}`);
 
   const busiest = [...code].sort((a, b) => b.importedBy - a.importedBy).filter((f) => f.importedBy > 1 && f !== start).slice(0, 3);
   const titles = ["The power station", "The crossroads", "The shared workshop"];
   busiest.forEach((f, i) => add(f, titles[i], `${facts(f)} A change here can be felt in all of them.`));
 
   const biggest = [...code].sort((a, b) => b.lines - a.lines)[0];
-  if (biggest) add(biggest, "The tallest tower", `The longest piece of code, with ${count(biggest.lines, "line")}. ${facts(biggest)}`);
+  if (biggest) add(biggest, "The tallest tower", `The longest piece of code, with ${count(biggest.lines, "line")}.${facts(biggest).replace(/^It has [\d,]+ lines?\./, "").replace(/^(?=It)/, " ")}`);
 
   const tests = map.files.filter(isTest).sort((a, b) => b.lines - a.lines)[0];
   add(tests, "The inspector", "The biggest test file. Tests show how each piece is meant to be used, which makes them good reading.");
