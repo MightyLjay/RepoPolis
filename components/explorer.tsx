@@ -158,7 +158,7 @@ export function Explorer({ map, source, shared = null }: Props) {
     }
     const tag = (index: number, text: string, kind: Sign["kind"], priority: number, short?: string) => {
       const b = plan.buildings[index];
-      list.push({ key: `b:${b.file.path}`, x: b.x, y: b.h + SIGN_ABOVE_ROOF, z: b.z, text, short, kind, priority });
+      list.push({ key: `b:${b.file.path}`, x: b.x, y: b.h + SIGN_ABOVE_ROOF, z: b.z, text, short, kind, priority, on: b });
     };
     answer?.stops.forEach((s, i) => {
       const index = plan.byPath.get(s.path);
@@ -168,7 +168,7 @@ export function Explorer({ map, source, shared = null }: Props) {
     });
     if (selected !== null) {
       tag(selected, nameOfFile(plan.buildings[selected].file.path), "building", 9500);
-      if (opened) list[list.length - 1].y = opened.h + 1.2;
+      if (opened) Object.assign(list[list.length - 1], { y: opened.h + 1.2, on: opened });
     }
     return list;
   }, [plan, labels, answer, litSet, stop, selected, opened, inside]);

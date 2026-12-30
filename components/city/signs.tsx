@@ -23,6 +23,19 @@ export function SignMover({ signs, layer, covered, coveredBelow }: MoverProps) {
     return { x, y, seen: at.current.z < 1 && x > -40 && x < size.width + 40 && y > 20 && y < size.height + 20 };
   };
 
+  /** The part of the screen that the building under a sign takes up. */
+  const buildingOf = ({ x, z, on }: Sign, camera: Camera, size: { width: number; height: number }): Box | null => {
+    if (!on) return null;
+    const box = { l: Infinity, r: -Infinity, t: Infinity, b: -Infinity };
+    for (const [sx, sz] of CORNERS) for (const y of [0, on.h]) {
+      at.current.set(x + (sx * on.w) / 2, y, z + (sz * on.d) / 2).project(camera);
+      if (at.current.z >= 1) return null; // behind the camera
+      const left = ((at.current.x + 1) / 2) * size.width, top = ((1 - at.current.y) / 2) * size.height;
+      Object.assign(box, { l: Math.min(box.l, left), r: Math.max(box.r, left), t: Math.min(box.t, top), b: Math.max(box.b, top) });
+    }
+    return box;
+  };
+
   useFrame(({ camera, size }) => {
     const elements = layer.current?.children;
     if (!elements || elements.length !== signs.length) return;
@@ -33,6 +46,7 @@ export function SignMover({ signs, layer, covered, coveredBelow }: MoverProps) {
     const front = { l: Infinity, r: -Infinity, t: Infinity, b: -Infinity };
     const half = size.width < 600 ? 8.5 : 10; // half the height of a floor's tag
     let above = -Infinity; // the bottom of the tag on the floor above
+    const lit = signs.flatMap((sign) => buildingOf(sign, camera, size) ?? []);
     for (const i of order.current.sorted) {
       const sign = signs[i];
       const element = elements[i] as HTMLElement;
@@ -90,7 +104,8 @@ export function SignMover({ signs, layer, covered, coveredBelow }: MoverProps) {
         const width = sign.kind === "district" ? Math.max(sign.text.length * 4.6, (sign.detail?.length ?? 0) * 3.4) + 14 : halfWidthOf(sign.text) + 3;
         const half = Math.min(size.width * 0.35, width);
         const box = { l: x - half, r: x + half, t: y - (sign.detail ? 58 : SIGN_HEIGHT), b: y };
-        show = ![...taken, front].some((o) => touches(box, o));
+        // What the visitor asked for goes first: a folder's sign in front of it would hide it.
+        show = ![...taken, front, ...(sign.kind === "district" && sign.priority < 9000 ? lit : [])].some((o) => touches(box, o));
         if (show) taken.push(box);
       }
       element.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;

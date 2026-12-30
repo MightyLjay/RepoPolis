@@ -330,6 +330,31 @@ test("on a phone on its side, the signs keep clear of the edge and the camera bu
   await expect.poll(() => stops.evaluateAll((all) => Math.max(...all.map((stop) => stop.getBoundingClientRect().right))), { message: "no stop's sign lies under the camera buttons" }).toBeLessThanOrEqual(edge);
 });
 
+test("during a tour, no folder's sign hangs in front of the stop", async ({ page }, info) => {
+  await page.setViewportSize({ width: 863, height: 360 }); // a phone on its side, where the signs are closest together
+  // Many short streets, so there's always a sign of another one close by.
+  const files: Record<string, string> = {};
+  for (let i = 0; i < 60; i++) files[`street${i >> 1}/${i % 10 ? `f${i}` : "door"}.ts`] = "export const a = 1;\n".repeat(12);
+  await pickFolder(page, info.outputPath("town"), files);
+  await expectCity(page);
+  await ask(page, "Where is the door?");
+  await page.getByRole("button", { name: "Start the tour" }).click();
+  for (let stop = 1; ; stop++) {
+    const own = page.locator(".sign-building:not(.gone)").getByRole("button", { name: new RegExp(`^${stop}\\. `) });
+    await expect(own).toBeVisible();
+    await page.evaluate(async () => { for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame); }); // the city is drawn at this stop
+    const box = (await own.boundingBox())!;
+    // The building stands right below its sign.
+    const inFront = await page.locator(".sign-district:not(.gone) button").evaluateAll((signs, { x, top }) => signs.filter((sign) => {
+      const { left, right, y, bottom } = sign.getBoundingClientRect();
+      return left < x + 8 && right > x - 8 && y < top + 24 && bottom > top;
+    }).map((sign) => sign.textContent), { x: box.x + box.width / 2, top: box.y + box.height + 4 });
+    expect(inFront, `in front of stop ${stop}`).toEqual([]);
+    if (await page.getByRole("button", { name: "Finish" }).isVisible()) break;
+    await page.getByRole("button", { name: "Next stop" }).click();
+  }
+});
+
 test("night stays after a reload and on the start page, until the visitor chooses day", async ({ page }) => {
   const time = () => page.evaluate(() => document.documentElement.dataset.theme);
   await openCity(page);

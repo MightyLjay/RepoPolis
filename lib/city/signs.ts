@@ -17,6 +17,8 @@ export interface Sign {
   priority: number;
   /** For a floor: the size of its building. The tag hangs beside it instead of floating above. */
   beside?: { w: number; d: number; color: string };
+  /** For a stop or an open file: the size of its building. No folder's sign hangs in front of that. */
+  on?: { w: number; d: number; h: number };
 }
 
 /** How far above the roof the sign of a building starts. */
