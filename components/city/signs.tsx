@@ -3,7 +3,7 @@
 import { useFrame } from "@react-three/fiber";
 import { useRef, type MouseEvent, type RefObject } from "react";
 import { Vector3, type Camera } from "three";
-import { halfWidthOf, placeStops, SIGN_HEIGHT, touches, type Box, type Sign } from "../../lib/city/signs.ts";
+import { halfWidthOf, placeStops, POST_FROM_CORNER, SIGN_HEIGHT, touches, type Box, type Sign } from "../../lib/city/signs.ts";
 
 interface MoverProps {
   signs: Sign[];
@@ -96,10 +96,12 @@ export function SignMover({ signs, layer, covered, coveredBelow, cameraButtons }
           const stop = elements[k] as HTMLElement, place = places[n];
           stop.classList.toggle("gone", !place);
           if (!place) return;
-          const { box, whole } = place, middle = (box.l + box.r) / 2, reach = (box.r - box.l) / 2 - 8;
+          const { box, whole, up } = place, middle = (box.l + box.r) / 2, reach = (box.r - box.l) / 2 - POST_FROM_CORNER;
           taken.push(box);
           stop.classList.toggle("short", !whole);
-          stop.style.transform = `translate(${middle.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
+          stop.style.transform = `translate(${middle.toFixed(1)}px, ${(y - up).toFixed(1)}px) translate(-50%, -100%)`;
+          stop.style.setProperty("--up", `${up.toFixed(1)}px`);
+          stop.style.zIndex = up ? "-1" : ""; // its post goes behind the sign below it
           stop.style.setProperty("--post", `${Math.max(-reach, Math.min(reach, x - middle)).toFixed(1)}px`); // still on its roof
         });
         continue;

@@ -19,11 +19,12 @@ Small improvements made after the project was finished and online, one line per 
 12. **Lit buildings you can see.** On a phone on its side, the green sign of another folder hung in front of or right below the building of 12 of 29 stops, in six tours. On a laptop it could cover the other lit buildings. Now a folder's sign stays away as long as it would hide a building of the answer or the file you opened. Tested with a new browser test that fails on the old version, and by walking the same tours again: 0 of 29.
 13. **Nothing in the way of what you came for.** On a phone on its side, or with the page zoomed in to 200%, the share window showed only its picture, and you had to scroll to find the link. Now the link stands beside the picture. During a tour in the list, the last rows can be scrolled clear of the tour's card. In a narrow window, a floor's name tag stops before the camera buttons instead of sliding under them. Tested with four new browser tests that fail on the old version, and by looking at all three in `expressjs/express`.
 14. **Back goes from the list to the city.** "What is each file for?" and "List" fill the whole screen, but the Back button left the project and went to the start page. Now Back returns to the city first, Forward opens the list again, and a reload in the list stays in the list. Tested with a new browser test that fails on the old version, and by walking three mixed routes in `pallets/flask` and `sindresorhus/ky` on a laptop and a phone size.
+15. **Every stop shows its number.** When two buildings of an answer stood close together, the second one often had no number, on a laptop too. Now a number moves aside a little, or stands above the other sign on a longer post. In a test town with 900 stops on small screens, 892 have a sign, up from 729. Tested with stricter unit tests and a new browser test that fail on the old version, and by looking at five answers in `expressjs/express`, `pallets/click` and `gin-gonic/gin` on three sizes: no number is missing.
 
 
 ## Seen, not fixed yet
 
-- When two buildings of an answer stand close together, the second one can lose its number, even with free room beside it. Seen in `expressjs/express` with "Where is the session example?" (6 is missing beside 5, on a laptop too), and in `pallets/click` on a phone on its side.
+Nothing right now.
 
 ## Ideas for you to decide
 

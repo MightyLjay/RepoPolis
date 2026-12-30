@@ -208,7 +208,7 @@ test("on a phone an answer keeps the city big, and every sign on the screen is w
       whole += signs.filter((s) => s.whole).length;
     }
   }
-  assert.ok(numbers / all > 0.75, `only ${numbers} of ${all} stops have a sign`);
+  assert.ok(numbers / all > 0.98, `only ${numbers} of ${all} stops have a sign`);
   assert.ok(whole / all > 0.4, `only ${whole} of ${all} stops have their name on it`);
 });
 
@@ -217,7 +217,11 @@ test("a stop's sign gives its number before another stop gets its whole name", (
   const show = (...stops: ReturnType<typeof stop>[]) => placeStops(stops, 0, 400).map((s) => (s ? (s.whole ? "name" : "number") : "nothing"));
   assert.deepEqual(show(stop(200, 100, 1), stop(200, 300, 2)), ["name", "name"]); // room enough
   assert.deepEqual(show(stop(200, 100, 1), stop(250, 100, 2)), ["number", "number"]); // side by side
-  assert.deepEqual(show(stop(200, 100, 1), stop(205, 104, 2)), ["name", "nothing"]); // one behind the other
+  assert.deepEqual(show(stop(200, 100, 1), stop(228, 100, 2), stop(20, 300, 3)), ["number", "number", "name"]); // too close for two numbers, so they move apart
+  const [low, high] = placeStops([stop(200, 100, 1), stop(205, 104, 2)], 0, 400); // one behind the other
+  assert.ok(low!.up === 0 && high!.up > 0 && high!.box.b <= low!.box.t, "the second one stands above the first");
+  for (const placed of [low!, high!]) assert.ok(placed.box.l < 200 && placed.box.r > 205, "over its own roof");
+  assert.deepEqual(placeStops([stop(200, 40, 1), stop(200, 40, 2)], 0, 400).map((s) => !!s), [true, false], "no higher than the top of the screen");
   const [edge] = placeStops([stop(3, 100, 1)], 0, 400);
   assert.ok(edge!.whole && edge!.box.l === 0, "moves inwards at the side of the screen");
   assert.deepEqual(placeStops([stop(200, 100, 1)], 0, 400, [{ l: 0, r: 400, t: 0, b: 400 }]), [null], "keeps off what's already there");

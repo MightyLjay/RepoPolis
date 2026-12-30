@@ -330,6 +330,25 @@ test("on a phone on its side, the signs keep clear of the edge and the camera bu
   await expect.poll(() => stops.evaluateAll((all) => Math.max(...all.map((stop) => stop.getBoundingClientRect().right))), { message: "no stop's sign lies under the camera buttons" }).toBeLessThanOrEqual(edge);
 });
 
+test("stops that stand close together all show their number", async ({ page }, info) => {
+  // Six small neighbours, and other streets around them.
+  const files: Record<string, string> = {}, doors = ["red", "blue", "green", "white", "black", "grey"];
+  for (let i = 0; i < 40; i++) files[doors[i] ? `street/door-${doors[i]}.ts` : `street${i % 5}/f${i}.ts`] = "export const a = 1;\n".repeat(doors[i] ? 12 : 40 + i * 6);
+  await page.setViewportSize({ width: 412, height: 839 });
+  await pickFolder(page, info.outputPath("town"), files);
+  await expectCity(page);
+  await ask(page, "Where is the door?");
+  await expect(page.getByRole("button", { name: "Start the tour" })).toBeVisible();
+  const numbers = () => page.locator(".sign-stop:not(.gone) button").evaluateAll((signs) => signs.map((sign) => sign.textContent!.slice(0, 1)).sort().join(""));
+  for (const [width, height] of [[412, 839], [863, 360], [1366, 768]]) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(numbers, `on a screen of ${width}x${height}`).toBe("123456");
+    // None of them covers another one.
+    const boxes = await page.locator(".sign-stop:not(.gone) button").evaluateAll((signs) => signs.map((sign) => sign.getBoundingClientRect().toJSON() as DOMRect));
+    boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => expect(a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top).toBe(false)));
+  }
+});
+
 test("during a tour, no folder's sign hangs in front of the stop", async ({ page }, info) => {
   await page.setViewportSize({ width: 863, height: 360 }); // a phone on its side, where the signs are closest together
   // Many short streets, so there's always a sign of another one close by.

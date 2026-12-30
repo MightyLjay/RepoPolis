@@ -51,27 +51,45 @@ export interface StopOnScreen {
   short: string;
 }
 
-type PlacedStop = { box: Box; whole: boolean } | null;
+/** `up` is how much higher than usual the sign stands, on a longer post, because another sign is in its place. */
+type PlacedStop = { box: Box; whole: boolean; up: number } | null;
+
+/** How far the post of a sign stays from the sign's corners, in pixels. */
+export const POST_FROM_CORNER = 8;
 
 /**
  * Gives every stop of a tour a place for its number first, and then its whole name where that still fits. A sign near
- * the side of the screen moves inwards, so none is cut off. Only a stop right behind another one gets no sign (null).
+ * the side of the screen moves inwards, so none is cut off. When another sign is in the way, the number moves aside as
+ * far as its post allows, or else it stands above the other one. Without any room it gets no sign (null).
  */
 export function placeStops(stops: StopOnScreen[], from: number, to: number, taken: Box[] = []): PlacedStop[] {
-  const boxOf = ({ x, y }: StopOnScreen, text: string): Box => {
+  const boxOf = ({ x, y }: StopOnScreen, text: string, up = 0, aside = 0): Box => {
     const half = Math.min(halfWidthOf(text) + 3, (to - from) * 0.35); // a longer name ends in dots
-    const middle = Math.max(from + half, Math.min(to - half, x));
-    return { l: middle - half, r: middle + half, t: y - SIGN_HEIGHT, b: y };
+    const middle = Math.max(from + half, Math.min(to - half, x + aside));
+    return { l: middle - half, r: middle + half, t: y - up - SIGN_HEIGHT, b: y - up };
   };
   const placed: PlacedStop[] = [];
-  const free = (box: Box, self: number) => !taken.some((o) => touches(box, o)) && !placed.some((o, i) => o && i !== self && touches(box, o.box));
+  const inTheWay = (box: Box, self: number) => [...taken, ...placed.flatMap((o, i) => (o && i !== self ? o.box : []))].filter((o) => touches(box, o));
+  const numberOf = (stop: StopOnScreen, i: number): PlacedStop => {
+    // Every row higher is just above what was in the way in the row below.
+    for (let up = 0, row = 0; row < 4; row++) {
+      const box = boxOf(stop, stop.short, up), others = inTheWay(box, i);
+      if (row && box.t < 0) return null; // above the top of the screen
+      if (!others.length) return { box, whole: false, up };
+      const half = (box.r - box.l) / 2;
+      const asides = others.flatMap((o) => [o.l - half - stop.x - 0.5, o.r + half - stop.x + 0.5]).filter((aside) => Math.abs(aside) <= half - POST_FROM_CORNER).sort((a, b) => Math.abs(a) - Math.abs(b));
+      for (const aside of asides) {
+        const moved = boxOf(stop, stop.short, up, aside);
+        if (!inTheWay(moved, i).length) return { box: moved, whole: false, up };
+      }
+      up = stop.y - Math.min(...others.map((o) => o.t));
+    }
+    return null;
+  };
+  stops.forEach((stop, i) => placed.push(numberOf(stop, i)));
   stops.forEach((stop, i) => {
-    const box = boxOf(stop, stop.short);
-    placed.push(free(box, i) ? { box, whole: false } : null);
-  });
-  stops.forEach((stop, i) => {
-    const box = boxOf(stop, stop.text);
-    if (placed[i] && free(box, i)) placed[i] = { box, whole: true };
+    const up = placed[i]?.up ?? 0, box = boxOf(stop, stop.text, up);
+    if (placed[i] && !inTheWay(box, i).length) placed[i] = { box, whole: true, up };
   });
   return placed;
 }
