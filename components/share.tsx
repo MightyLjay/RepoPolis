@@ -87,7 +87,7 @@ export function ShareWindow({ map, onClose }: { map: RepoMap; onClose: () => voi
           <h3>Badge for the README</h3>
           <p className="muted">Paste this in the project&apos;s README on GitHub. Clicking the badge opens the city.</p>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={`/badge/${owner}/${name}.svg`} width={222} height={28} alt="Badge: Explore this repo as a city" />
+          <img src={`/badge/${owner}/${name}.svg`} width={222} height={28} alt="Badge: Explore this repo as a city" onError={(e) => { e.currentTarget.hidden = true; }} />
           <code className="snippet">{badge}</code>
           <div className="panel-actions"><CopyButton text={badge} label="Copy badge" /></div>
           {/^(localhost|127\.)/.test(window.location.hostname) && <p className="note">You&apos;re running RepoPolis on your own computer, so links and badges only work here. Copy them from the online version to share them.</p>}

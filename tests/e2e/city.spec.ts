@@ -162,6 +162,27 @@ test("a file opens from search, shows its code, and Back closes it", async ({ pa
   await expect(page).toHaveURL("/corner/shop");
 });
 
+test.describe("without a connection to GitHub", () => {
+  test.use({ expected: /ERR_INTERNET_DISCONNECTED/ });
+  test("when the connection drops, the code window can try again", async ({ page }) => {
+    await openCity(page, "/corner/shop?file=src/checkout/pay.js");
+    const file = panel(page, "pay.js");
+    await expect(file).toBeVisible();
+    const github = "https://raw.githubusercontent.com/**";
+    await page.route(github, (route) => route.abort("internetdisconnected"));
+    await file.getByRole("button", { name: "Show code" }).click();
+    const code = page.getByRole("dialog", { name: "Code of src/checkout/pay.js" });
+    await expect(code.getByRole("alert")).toContainText("GitHub didn't send this file.");
+    const again = code.getByRole("button", { name: "Try again" });
+    await Promise.all([page.waitForEvent("requestfailed"), again.click()]);
+    await expect(again, "still no connection, and the keyboard is where it was").toBeFocused();
+    await page.unroute(github);
+    await page.keyboard.press("Enter");
+    await expect(code).toContainText("new Stripe().charge(card);");
+    await expect(code.getByRole("alert")).toBeHidden();
+  });
+});
+
 test("a picture in the repo shows its preview, straight from GitHub", async ({ page }) => {
   await openCity(page, "/corner/shop?file=images/logo.png");
   const preview = page.getByRole("img", { name: "Preview of logo.png" });

@@ -19,6 +19,7 @@ interface Props {
 export function CodeViewer({ source, path, from, to, onClose }: Props) {
   const [lines, setLines] = useState<string[] | null>(null);
   const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
   const marked = useRef<HTMLDivElement>(null);
   const code = useRef<HTMLDivElement>(null);
@@ -38,7 +39,7 @@ export function CodeViewer({ source, path, from, to, onClose }: Props) {
     return () => {
       current = false; // a slower answer for the previous file must not replace this one
     };
-  }, [source, path]);
+  }, [source, path, attempt]);
 
   // The braces matter: newer browsers return a promise here, and React would take it for a clean-up function.
   useEffect(() => {
@@ -58,7 +59,13 @@ export function CodeViewer({ source, path, from, to, onClose }: Props) {
           Close
         </button>
       </header>
-      {error && <p className="error">{error}</p>}
+      {error && (
+        <div className="no-code">
+          <p className="error" role="alert">{error}</p>
+          {/* Trying again doesn't bring back a file on your own computer. The clicked button is gone for a moment, so the new one takes over the focus. */}
+          {source.kind === "github" && <button type="button" className="primary" onClick={() => setAttempt(attempt + 1)} autoFocus>Try again</button>}
+        </div>
+      )}
       {!lines && !error && <p className="muted">Getting the code…</p>}
       {lines && (
         <div className="code-lines" ref={code} tabIndex={0} role="region" aria-label="The code">

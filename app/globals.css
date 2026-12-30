@@ -277,7 +277,8 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
 .code header { display: flex; align-items: baseline; gap: 12px; padding: 12px 12px 10px 18px; border-bottom: 1px solid var(--line); }
 .code header h2 { font-size: 18px; }
 .code header .path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.code > p { padding: 18px; }
+.code > p, .no-code { padding: 18px; }
+.no-code { display: grid; gap: 14px; justify-items: start; }
 .code-lines { flex: 1; overflow: auto; padding: 10px 0; font-size: 13.5px; line-height: 1.6; }
 .code-line { display: flex; min-width: max-content; padding-right: 20px; }
 .code-line code { white-space: pre; tab-size: 4; }
