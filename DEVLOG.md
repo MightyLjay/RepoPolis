@@ -1,6 +1,6 @@
 # Dev log
 
-One entry per session: what was built, what I decided, and what I changed or rewrote myself.
+What was built, what I decided, and which problems were known at the time.
 
 ## 2026-12-16
 
@@ -18,9 +18,6 @@ One entry per session: what was built, what I decided, and what I changed or rew
 - RepoPolis maps any code folder, not only GitHub repos.
 - Picked folders stay on the person's computer. AI features may use them only after a clear warning and their OK.
 - The map should also show links between web pages, images and media, and functions inside files.
-
-**Changed or rewrote myself**
-- _To fill in._
 
 **Known problems**
 - Flask: 43 of 218 roads go to a test file named `flask.py` instead of the real Flask package.
@@ -40,12 +37,9 @@ One entry per session: what was built, what I decided, and what I changed or rew
 - Build all phases in one go, keep questions for later, and track everything in `PROGRESS.md`.
 - Spend the time left over on the 3D city.
 
-**Chosen for me, still to confirm**
+**Chosen for me, and I kept it**
 - A file is explained when you press a button, not on every click.
 - The look: an island, green highway signs, the Overpass typeface.
-
-**Changed or rewrote myself**
-- _To fill in._
 
 **Known problems**
 - Never tried with the real Gemini, the real Supabase, or on Vercel. The tests used pretend versions.
@@ -64,9 +58,6 @@ One entry per session: what was built, what I decided, and what I changed or rew
 - Buildings should be detailed when you zoom in on them or click them.
 - Clicking a folder's building, such as "App pages", should show its files as floors.
 
-**Changed or rewrote myself**
-- _To fill in._
-
 **Known problems**
 - The same as in the entry above: no real Gemini, Supabase or Vercel yet, and no Firefox, Safari or real phone.
 
@@ -80,9 +71,6 @@ One entry per session: what was built, what I decided, and what I changed or rew
 
 **Decided by me**
 - Work through the whole "to improve" list before calling it done.
-
-**Changed or rewrote myself**
-- _To fill in._
 
 ## 2026-12-16, testing it hard
 
@@ -98,9 +86,6 @@ About 50 weak spots found and fixed. The full list is in [PROGRESS.md](PROGRESS.
 
 **Decided by me**
 - We were ahead of schedule, so use the time: no rushing, test it hard, and turn each weakness into a strength.
-
-**Changed or rewrote myself**
-- _To fill in._
 
 **Known problems**
 - Still never tried: the real Gemini, the real Supabase, Vercel, Firefox, Safari and a real phone.
@@ -118,8 +103,26 @@ About 50 weak spots found and fixed. The full list is in [PROGRESS.md](PROGRESS.
 **Decided by me**
 - Close the four gaps found after testing, before going online.
 
-**Changed or rewrote myself**
-- _To fill in._
-
 **Known problems**
 - Still never tried: the real Gemini, the real Supabase, Vercel, Firefox, Safari and a real phone.
+
+## 2026-12-18 to 2026-12-30: checked, fixed and online
+
+**Built**
+- The site is live at https://repopolis-zeta.vercel.app, with the real Gemini and the real Supabase. The entries above still say these were never tried.
+- An audit of the whole project found 37 problems, and all 37 are fixed. They're listed in [AUDIT.md](AUDIT.md), and each round of fixes has a report in [docs/reports](docs/reports).
+- Security: headers that limit what the page may load and run, a limit on the maps kept in the database, and limits on how many maps and AI answers one visitor can ask for.
+- Every push is checked on GitHub: types, lint, tests, the production build, and a walk through the site in a real browser.
+- Every file has one plain sentence that says what it's for. You see it in the city and in a searchable list, and the AI can explain a whole folder at once.
+
+**Decided by me**
+- The name: RepoPolis.
+- No other website may show RepoPolis inside its own page.
+- Saved maps together stay under 300 MB, and the oldest go first.
+- The server runs in Frankfurt, next to the database.
+- Try the site the way a first-time visitor would, after all tests had passed. That found five more problems, and all five are fixed.
+- Explain what each file is for, because a big project is hard to follow even when it's your own.
+
+**Known problems**
+- Never tried in Firefox, in Safari or on a real phone.
+- The free database pauses after about a week without visitors. The site still works then, but new maps and answers aren't saved.
