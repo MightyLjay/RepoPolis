@@ -27,10 +27,10 @@ const LOOK_AGAIN = 0.2;
 export function SignMover({ signs, layer, covered, coveredBelow, cameraButtons }: MoverProps) {
   const at = useRef(new Vector3());
   const order = useRef<{ signs: Sign[]; sorted: number[]; widths: number[] }>({ signs: [], sorted: [], widths: [] });
-  const onScreen = (sign: Sign, camera: Camera, size: { width: number; height: number }) => {
+  const onScreen = (sign: Sign, camera: Camera, size: { width: number; height: number }, top = 20) => {
     at.current.set(sign.x, sign.y, sign.z).project(camera);
     const x = ((at.current.x + 1) / 2) * size.width, y = ((1 - at.current.y) / 2) * size.height;
-    return { x, y, seen: at.current.z < 1 && x > -40 && x < size.width + 40 && y > 20 && y < size.height + 20 };
+    return { x, y, seen: at.current.z < 1 && x > -40 && x < size.width + 40 && y > top && y < size.height + 20 };
   };
 
   /** The part of the screen that the building under a sign takes up. */
@@ -104,9 +104,11 @@ export function SignMover({ signs, layer, covered, coveredBelow, cameraButtons }
         if (stopsDone) continue;
         stopsDone = true;
         const from = Math.max(0, -covered), to = size.width - Math.max(0, covered);
-        const stops = order.current.sorted.filter((k) => signs[k].short).map((k) => ({ k, ...onScreen(signs[k], camera, size) }));
-        const seen = stops.filter((s) => s.seen && s.x > from - 40 && s.x < to + 40);
-        const places = placeStops(seen.map(({ k, x, y }) => ({ x, y, text: signs[k].text, short: signs[k].short! })), from, to, [...taken, front]);
+        const stops = order.current.sorted.filter((k) => signs[k].short).map((k) => ({ k, ...onScreen(signs[k], camera, size, 0) }));
+        // A roof behind the card of the tour gets no sign: that would only point at the card.
+        const hidden = ({ x, y }: { x: number; y: number }) => covers.some((o) => x > o.l && x < o.r && y > o.t && y < o.b);
+        const seen = stops.filter((s) => s.seen && s.x > from - 40 && s.x < to + 40 && !hidden(s));
+        const places = placeStops(seen.map(({ k, x, y }) => ({ x, y, text: signs[k].text, short: signs[k].short! })), from, to, [...taken, front, ...covers]);
         for (const { k } of stops) if (!seen.some((s) => s.k === k)) elements[k].classList.add("gone");
         seen.forEach(({ k, x, y }, n) => {
           const stop = elements[k] as HTMLElement, place = places[n];
@@ -117,7 +119,7 @@ export function SignMover({ signs, layer, covered, coveredBelow, cameraButtons }
           stop.classList.toggle("short", !whole);
           stop.style.transform = `translate(${middle.toFixed(1)}px, ${(y - up).toFixed(1)}px) translate(-50%, -100%)`;
           stop.style.setProperty("--up", `${up.toFixed(1)}px`);
-          stop.style.zIndex = up ? "-1" : ""; // its post goes behind the sign below it
+          stop.style.zIndex = up > 0 ? "-1" : ""; // its post goes behind the sign below it
           stop.style.setProperty("--post", `${Math.max(-reach, Math.min(reach, x - middle)).toFixed(1)}px`); // still on its roof
         });
         continue;

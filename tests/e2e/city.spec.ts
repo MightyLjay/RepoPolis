@@ -342,6 +342,50 @@ for (const [name, width, height] of [["a phone", 412, 839], ["a phone on its sid
   });
 }
 
+for (const [name, width, height] of [["a phone", 412, 839], ["a laptop", 1366, 768]] as const) {
+  test(`on ${name}, the sign of a stop is never cut off while you look around`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height });
+    await pickFolder(page, info.outputPath("big"), Object.fromEntries(Array.from({ length: 160 }, (_, i) => [`${["api", "web", "docs", "mail"][i % 4]}/${i % 27 ? "f" : "baker-"}${i}.ts`, "export const a = 1;\n".repeat(10 + (i % 30) * 6)])));
+    await expectCity(page);
+    await ask(page, "Where is the baker?");
+    await expect(page.locator(".sign-stop:not(.gone)").nth(3)).toBeVisible();
+    const look = () => page.evaluate(() => {
+      const picture = document.querySelector("canvas")!.getBoundingClientRect();
+      const over = [...document.querySelectorAll(".panel, .tour-bar, .camera-buttons")].map((it) => it.getBoundingClientRect()).filter((box) => box.width);
+      return [...document.querySelectorAll(".sign-stop:not(.gone) button")].map((it) => {
+        const box = it.getBoundingClientRect();
+        const cut = box.left < picture.left - 0.5 || box.right > picture.right + 0.5 || box.top < picture.top - 0.5 || over.some((o) => box.left < o.right - 1 && box.right > o.left + 1 && box.top < o.bottom - 1 && box.bottom > o.top + 1);
+        return { name: it.textContent, cut };
+      });
+    });
+    /** Drags the city by hand, a little at a time, and gives the signs that were cut off somewhere on the way. */
+    const drag = async (way: 1 | -1) => {
+      const x = width * 0.3, from = height * (way > 0 ? 0.2 : 0.45), cut = new Set<string>();
+      let seen = 0;
+      await page.waitForTimeout(500); // the camera is there
+      await page.mouse.move(x, from);
+      await page.mouse.down();
+      for (let i = 0; i < 24; i++) {
+        await page.mouse.move(x, from + way * i * height * 0.012);
+        await page.waitForTimeout(30);
+        for (const sign of await look()) {
+          seen++;
+          if (sign.cut) cut.add(sign.name!);
+        }
+      }
+      await page.mouse.up();
+      expect(seen).toBeGreaterThan(20);
+      return [...cut];
+    };
+    expect(await drag(-1), "past the top edge").toEqual([]);
+    await page.getByRole("button", { name: "Start the tour" }).click();
+    await expect(page.getByRole("region", { name: "Guided tour" })).toBeVisible();
+    await page.mouse.move(width * 0.3, height * 0.4);
+    for (let i = 0; i < 4; i++) await page.mouse.wheel(0, 300);
+    expect(await drag(1), "behind the card of the tour").toEqual([]);
+  });
+}
+
 test("with a file open, the camera buttons turn around its building and zoom in on it", async ({ page }, info) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   const files: Record<string, string> = {};

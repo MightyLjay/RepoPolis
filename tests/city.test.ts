@@ -239,6 +239,8 @@ test("a stop's sign gives its number before another stop gets its whole name", (
   assert.ok(low!.up === 0 && high!.up > 0 && high!.box.b <= low!.box.t, "the second one stands above the first");
   for (const placed of [low!, high!]) assert.ok(placed.box.l < 200 && placed.box.r > 205, "over its own roof");
   assert.deepEqual(placeStops([stop(200, 40, 1), stop(200, 40, 2)], 0, 400).map((s) => !!s), [true, false], "no higher than the top of the screen");
+  const [top] = placeStops([stop(200, 12, 1)], 0, 400);
+  assert.ok(top!.whole && top!.box.t === 0 && top!.up < 0, "hangs lower at the top of the screen");
   const [edge] = placeStops([stop(3, 100, 1)], 0, 400);
   assert.ok(edge!.whole && edge!.box.l === 0, "moves inwards at the side of the screen");
   assert.deepEqual(placeStops([stop(200, 100, 1)], 0, 400, [{ l: 0, r: 400, t: 0, b: 400 }]), [null], "keeps off what's already there");

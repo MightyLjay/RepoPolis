@@ -51,7 +51,7 @@ export interface StopOnScreen {
   short: string;
 }
 
-/** `up` is how much higher than usual the sign stands, on a longer post, because another sign is in its place. */
+/** `up` is how much higher than usual the sign stands, on a longer post, because another sign is in its place. Below 0 it hangs lower. */
 type PlacedStop = { box: Box; whole: boolean; up: number } | null;
 
 /** How far the post of a sign stays from the sign's corners, in pixels. */
@@ -59,7 +59,8 @@ export const POST_FROM_CORNER = 8;
 
 /**
  * Gives every stop of a tour a place for its number first, and then its whole name where that still fits. A sign near
- * the side of the screen moves inwards, so none is cut off. When another sign is in the way, the number moves aside as
+ * the side of the screen moves inwards, and one at the top hangs lower, in front of its own roof, so none is cut off.
+ * When another sign is in the way, the number moves aside as
  * far as its post allows, or else it stands above the other one. Without any room it gets no sign (null).
  */
 export function placeStops(stops: StopOnScreen[], from: number, to: number, taken: Box[] = []): PlacedStop[] {
@@ -72,7 +73,7 @@ export function placeStops(stops: StopOnScreen[], from: number, to: number, take
   const inTheWay = (box: Box, self: number) => [...taken, ...placed.flatMap((o, i) => (o && i !== self ? o.box : []))].filter((o) => touches(box, o));
   const numberOf = (stop: StopOnScreen, i: number): PlacedStop => {
     // Every row higher is just above what was in the way in the row below.
-    for (let up = 0, row = 0; row < 4; row++) {
+    for (let up = Math.min(0, stop.y - SIGN_HEIGHT), row = 0; row < 4; row++) {
       const box = boxOf(stop, stop.short, up), others = inTheWay(box, i);
       if (row && box.t < 0) return null; // above the top of the screen
       if (!others.length) return { box, whole: false, up };
