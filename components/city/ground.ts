@@ -14,6 +14,8 @@ const BEACH = 1.3;
 export interface Ground {
   group: Object3D;
   setNight: (night: number) => void;
+  /** Makes the sea at least this wide to every side. */
+  widenSea: (reach: number) => void;
   dispose: () => void;
 }
 
@@ -64,7 +66,8 @@ export function createGround(plan: CityPlan, uniforms: SharedUniforms): Ground {
       }`,
   }));
   const seaMesh = new Mesh(keep(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), sea);
-  seaMesh.scale.setScalar(Math.max(900, plan.radius * 16));
+  const seaWidth = Math.max(900, plan.radius * 16);
+  seaMesh.scale.setScalar(seaWidth);
   seaMesh.position.y = -0.9;
   group.add(seaMesh);
 
@@ -239,6 +242,7 @@ export function createGround(plan: CityPlan, uniforms: SharedUniforms): Ground {
       mix(THEME.tree, night, pointed.color);
       mix(THEME.roundTree, night, rounded.color);
     },
+    widenSea: (reach) => seaMesh.scale.setScalar(Math.max(seaWidth, reach * 2)),
     dispose: () => {
       trash.forEach((t) => t.dispose());
       for (const mesh of [pavementMesh, parkMesh, lineMesh]) mesh.dispose();

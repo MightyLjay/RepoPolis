@@ -37,6 +37,7 @@ export interface SceneProps {
   signs: Sign[];
   covered: number;
   coveredBelow: number;
+  coveredAbove?: number;
   /** How far the left side of the camera buttons is from the right of the picture, in pixels. 0 without buttons. */
   cameraButtons?: number;
   reducedMotion: boolean;
@@ -76,7 +77,7 @@ export function Scene(props: SceneProps) {
         aria-label={`A 3D city with ${props.plan.buildings.length} buildings in ${props.plan.districts.length} districts.${props.showcase ? "" : " The list view has the same information as text."}`}
       >
         <City {...props} open={open} aside={aside} height={height} far={far} home={home} />
-        <CameraRig plan={plan} view={view} open={open} handle={props.camera} covered={props.covered} coveredBelow={props.coveredBelow} reducedMotion={props.reducedMotion} showcase={!!props.showcase} home={home} startAt={props.startAt} height={height} />
+        <CameraRig plan={plan} view={view} open={open} handle={props.camera} covered={props.covered} coveredBelow={props.coveredBelow} coveredAbove={props.coveredAbove ?? 0} reducedMotion={props.reducedMotion} showcase={!!props.showcase} home={home} startAt={props.startAt} height={height} />
         <SignMover signs={props.signs} layer={layer} covered={props.covered} coveredBelow={props.coveredBelow} cameraButtons={props.cameraButtons ?? 0} />
       </Canvas>
       <SignLayer signs={props.signs} layer={layer} active={props.hoveredFloor ? `f:${props.hoveredFloor}` : null} onPick={props.onSign} onHover={props.onSignHover} />
@@ -206,7 +207,17 @@ function City({ plan, night, lit, selected, hovered, open, aside, height, hovere
     const distance = camera.position.length();
     const farGoal = showcase ? 0 : smooth(home.current * 1.5, home.current * 2, distance);
     const fog = scene.fog as Fog | null;
-    if (fog) { fog.near = home.current * 1.3; fog.far = home.current * 6; }
+    if (fog && fog.far !== home.current * 6) {
+      fog.near = home.current * 1.3;
+      fog.far = home.current * 6;
+      // On a narrow screen you stand further back. The sea has to go on until the haze hides it, also after zooming out, or
+      // its edge would show as a straight line in the sky.
+      ground.widenSea(home.current * 11);
+      const eye = camera as PerspectiveCamera;
+      eye.far = Math.max(eye.far, home.current * 7);
+      eye.updateProjectionMatrix();
+      dome.current?.scale.setScalar(eye.far * 0.9);
+    }
     if (Math.abs(farGoal - uniforms.uFar.value) > 0.001) {
       uniforms.uFar.value = farGoal;
       far.current = farGoal;

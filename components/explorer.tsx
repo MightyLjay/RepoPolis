@@ -26,6 +26,7 @@ import { CodeViewer } from "./code-viewer.tsx";
 import { Legend, type RoadLayer } from "./legend.tsx";
 import { ListView } from "./list-view.tsx";
 import { Mark } from "./mark.tsx";
+import { Notice } from "./notice.tsx";
 import { PurposeText } from "./purpose-text.tsx";
 import { FilePanel, FolderPanel } from "./place-panel.tsx";
 import { SearchBox } from "./search-box.tsx";
@@ -286,7 +287,7 @@ export function Explorer({ map, source, shared = null }: Props) {
     else if (shared) setNotice(shared.note);
   }, [shared]);
   useEffect(() => {
-    if (map.repo.unsure) setNotice(`This is one exact version of the code, commit ${map.repo.commit?.slice(0, 7)}. It may come from someone's own copy of ${map.repo.owner}/${map.repo.name}, and not from the project itself.`);
+    if (map.repo.unsure) setNotice(`This is one exact version of the code, ${map.repo.commit?.slice(0, 7)}. It may come from someone's own copy of this project.`);
   }, [map]);
   const [sharing, setSharing] = useState(false);
 
@@ -298,6 +299,7 @@ export function Explorer({ map, source, shared = null }: Props) {
   // Back, Forward, reload and copied links.
   const touring = answer !== null && stop !== null;
   const [tourCovers, setTourCovers] = useState(190);
+  const [noticeCovers, setNoticeCovers] = useState(0);
   const openNow: Open = place
     ? place.kind === "building" ? `file:${plan.buildings[place.index].file.path}` : `folder:${inside ?? plan.districts[place.index].district.path}`
     : touring ? "tour" : open ? "answer" : "";
@@ -361,11 +363,8 @@ export function Explorer({ map, source, shared = null }: Props) {
   const besidePanel = low && (!touring || place) ? 66 : 28;
   // How far their left side is from the right of the screen. 0 when they're hidden, or somewhere else during a tour.
   const cameraButtons = (touring && !place) || (sheet && panelOpen) ? 0 : panelOpen ? panelWidth + (low ? 60 : 72) : 58;
-  const toKnow = (notice || missing) && (
-    <div className="notice" role="status">
-      <p>{[missing, notice].filter(Boolean).join(" ")}</p>
-      <button type="button" onClick={() => { setNotice(""); setMissing(""); }}>OK</button>
-    </div>
+  const toKnow = (onCover?: (pixels: number) => void) => (notice || missing) && (
+    <Notice text={[missing, notice].filter(Boolean).join(" ")} onClose={() => { setNotice(""); setMissing(""); }} onCover={onCover} />
   );
 
   return (
@@ -390,7 +389,7 @@ export function Explorer({ map, source, shared = null }: Props) {
         {showList ? (
           // The tour's card lies over the bottom of the list, so the last rows need room to scroll clear of it.
           <div className="list-page" style={touring && !place ? { paddingBottom: tourCovers + 24, scrollPaddingBottom: tourCovers + 12 } : undefined}>
-            {toKnow}
+            {toKnow()}
             {has3D === false && <p className="note">Your browser can&apos;t show 3D, so here is the same map as a list.</p>}
             {trouble === "failed" && <p className="note">The 3D view couldn&apos;t start, so here is the same map as a list. Press &quot;City&quot; to try again.</p>}
             <ListView map={map} labels={labels} purposes={purposes} atGuide={atGuide} explainFolder={explainFolder} onGo={(path) => (plan.byPath.has(path) ? goToFile(path) : goToFolder(path))} />
@@ -412,6 +411,7 @@ export function Explorer({ map, source, shared = null }: Props) {
                 covered={!sheet && panelOpen ? panelWidth + besidePanel : 0}
                 cameraButtons={cameraButtons}
                 coveredBelow={sheet && panelOpen ? window.innerHeight * 0.48 : touring && !place ? tourCovers : 0}
+                coveredAbove={noticeCovers}
                 reducedMotion={reducedMotion}
                 paused={!!code || sharing || !!guide.permission}
                 camera={camera}
@@ -427,7 +427,7 @@ export function Explorer({ map, source, shared = null }: Props) {
             {hover && hover.pick.kind !== "floor" && <Tooltip plan={plan} hover={hover} purposes={purposes} />}
             <div className="over-city">
               {/* On a phone the note would lie on top of the building you walk to, so it waits until the tour is over. */}
-              {!touring && toKnow}
+              {!touring && toKnow(setNoticeCovers)}
               {trouble === "lost" && (
                 <div className="notice" role="alert">
                   <p>The 3D view stopped, most likely because the graphics card ran out of room.</p>

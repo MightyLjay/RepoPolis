@@ -32,6 +32,8 @@ interface Props {
   /** Pixels covered by a panel on the right (or left, when negative), so the view centres on the rest. */
   covered: number;
   coveredBelow: number;
+  /** Pixels at the top under a note. */
+  coveredAbove: number;
   reducedMotion: boolean;
   /** Turns slowly by itself, for the start page. */
   showcase: boolean;
@@ -42,7 +44,7 @@ interface Props {
   height: HeightNow;
 }
 
-export function CameraRig({ plan, view, open, handle, covered, coveredBelow, reducedMotion, showcase, home, startAt, height }: Props) {
+export function CameraRig({ plan, view, open, handle, covered, coveredBelow, coveredAbove, reducedMotion, showcase, home, startAt, height }: Props) {
   const controls = useRef<CameraControls>(null);
   const size = useThree((s) => s.size);
   const camera = useThree((s) => s.camera);
@@ -59,7 +61,7 @@ export function CameraRig({ plan, view, open, handle, covered, coveredBelow, red
   const namesNext = open && narrow ? size.width * 0.42 : 0;
   // Only a view of the open building leaves that column free. When the camera sets off to somewhere else, the building is
   // often still open for a moment, and with a column kept free there as well, the city would end up tiny.
-  const free = { w: Math.max(narrow ? 150 : 240, size.width - Math.abs(covered)), h: Math.max(110, size.height - coveredBelow) };
+  const free = { w: Math.max(narrow ? 150 : 240, size.width - Math.abs(covered)), h: Math.max(110, size.height - coveredBelow - coveredAbove) };
   const besideNames = Math.max(narrow ? 150 : 240, size.width - Math.abs(covered) - namesNext);
 
   const screen = { w: free.w, h: free.h, height: size.height, fieldOfView: FIELD_OF_VIEW };
@@ -219,23 +221,23 @@ export function CameraRig({ plan, view, open, handle, covered, coveredBelow, red
     if (startAt?.kind === "stops") actions.showStops(startAt.stops);
   }, [plan, showcase && size.width, showcase && size.height]);
 
-  // A phone turned on its side, or a window that changed size: the same view again, made to fit. A view that the visitor
-  // chose by hand stays as it is.
+  // A phone turned on its side, a window that changed size, or a note that came or went: the same view again, made to fit.
+  // A view that the visitor chose by hand stays as it is.
   const refit = useRef(() => {});
   refit.current = () => {
     measureHome();
     showing.current?.(actions);
   };
-  const fitted = useRef(size);
+  const fitted = useRef({ ...size, coveredAbove });
   useEffect(() => {
-    if (showcase || (fitted.current.width === size.width && fitted.current.height === size.height)) return;
+    if (showcase || (fitted.current.width === size.width && fitted.current.height === size.height && fitted.current.coveredAbove === coveredAbove)) return;
     // Not at every step while someone drags the window's edge. The tour's card needs a moment too, to say how much it covers.
     const timer = setTimeout(() => {
-      fitted.current = size;
+      fitted.current = { ...size, coveredAbove };
       refit.current();
     }, 150);
     return () => clearTimeout(timer);
-  }, [size.width, size.height, showcase]);
+  }, [size.width, size.height, coveredAbove, showcase]);
 
   useFrame(({ camera }, seconds) => {
     if (showcase && !reducedMotion) controls.current?.rotate(seconds * 0.035, 0, false);
@@ -253,7 +255,7 @@ export function CameraRig({ plan, view, open, handle, covered, coveredBelow, red
     // Slide the picture sideways instead of resizing it, so opening a panel doesn't make the city jump.
     const ease = reducedMotion ? 1 : 1 - Math.exp(-seconds * 6);
     shift.current.x += ((covered + namesNext) / 2 - shift.current.x) * ease;
-    shift.current.y += (coveredBelow / 2 - shift.current.y) * ease;
+    shift.current.y += ((coveredBelow - coveredAbove) / 2 - shift.current.y) * ease;
     (camera as PerspectiveCamera).setViewOffset(size.width, size.height, shift.current.x, shift.current.y, size.width, size.height);
   });
 

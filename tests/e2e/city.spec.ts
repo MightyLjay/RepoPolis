@@ -230,6 +230,27 @@ for (const [name, width, height] of [["a phone", 412, 839], ["a small phone", 32
   });
 }
 
+for (const [name, width, height] of [["a phone", 412, 839], ["a phone on its side", 863, 360], ["a laptop", 1366, 768]] as const) {
+  test(`on ${name}, a note about the version doesn't cover the building you came for`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    // A commit that isn't on a branch, like in a link that was shared before the latest changes.
+    await page.goto(`/corner/shop?ref=${"1".repeat(40)}&file=src/checkout/pay.js`);
+    await expectCity(page);
+    const note = page.getByRole("status").filter({ hasText: "one exact version" });
+    await expect(note).toBeVisible();
+    // Its sign, and the tags of its floors.
+    const signs = page.locator(".sign:not(.gone)").filter({ hasText: /^(pay\.js|(pay|charge|refund))/ });
+    const highest = async () => Math.min(...(await signs.evaluateAll((all) => all.map((sign) => sign.getBoundingClientRect().top))));
+    const { y, height: high } = (await note.boundingBox())!;
+    await expect.poll(highest, { message: "everything stands below the note" }).toBeGreaterThanOrEqual(y + high);
+    await expect.poll(highest).toBeLessThan(height);
+    // Without the note the city uses that room again.
+    const before = await highest();
+    await note.getByRole("button", { name: "OK" }).click();
+    await expect.poll(highest, { message: "the building moves up" }).toBeLessThan(before - 10);
+  });
+}
+
 /** The controls that lie under something else, so that nobody can click them. The insides of the panel scroll, so only its close button counts. */
 const buried = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".top-bar :is(a, button, input), .legend-title, .camera-buttons button, .city-start button, .tour-bar button, .notice button, .panel > header button")].flatMap((control) => {
   const { x, y, width, height } = control.getBoundingClientRect();
@@ -253,6 +274,34 @@ for (const [name, width, height] of [["a big screen", 1920, 1080], ["a laptop", 
     await page.getByRole("button", { name: "Start the tour" }).click();
     await expect(page.getByRole("region", { name: "Guided tour" })).toBeVisible();
     await expect.poll(() => buried(page), { message: "during a tour" }).toEqual([]);
+  });
+}
+
+for (const [name, width, height] of [["a phone", 412, 839], ["a phone on its side", 863, 360], ["a laptop", 1366, 768]] as const) {
+  test(`on ${name}, the sea fades into the sky when you zoom out, without an edge`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height });
+    await pickFolder(page, info.outputPath("big"), Object.fromEntries(Array.from({ length: 240 }, (_, i) => [`${["api", "web", "docs", "mail"][i % 4]}/f${i}.ts`, "export const a = 1;\n".repeat(10 + (i % 30) * 6)])));
+    await expectCity(page);
+    for (let i = 0; i < 5; i++) await page.getByRole("button", { name: "Zoom out" }).click();
+    // Down both sides of the picture, where only water and sky are: the biggest step in colour from one row to the next.
+    const box = (await page.locator("canvas").boundingBox())!;
+    const step = async () => {
+      const png = (await page.screenshot({ clip: { x: 0, y: box.y + 2, width, height: Math.round(box.height * 0.4) } })).toString("base64");
+      return page.evaluate(async (data) => {
+        const picture = await createImageBitmap(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: "image/png" }));
+        const pen = new OffscreenCanvas(picture.width, picture.height).getContext("2d")!;
+        pen.drawImage(picture, 0, 0);
+        let most = 0;
+        for (const x of [3, picture.width - 4]) {
+          const { data: dots } = pen.getImageData(x, 0, 1, picture.height);
+          for (let i = 4; i < dots.length; i++) if (i % 4 !== 3) most = Math.max(most, Math.abs(dots[i] - dots[i - 4]));
+        }
+        return most;
+      }, png);
+    };
+    await expect.poll(step, { message: "the biggest step in colour" }).toBeLessThan(8);
+    await page.waitForTimeout(600); // the camera has come to rest
+    expect(await step(), "the biggest step in colour at rest").toBeLessThan(8);
   });
 }
 
