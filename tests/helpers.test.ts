@@ -1,0 +1,29 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { quickest } from "./helpers.ts";
+
+/** Keeps the processor busy for this many milliseconds of its own time, however full the computer is. */
+function work(ms: number): void {
+  const before = process.cpuUsage(), started = performance.now();
+  for (;;) {
+    const { user, system } = process.cpuUsage(before);
+    if ((user + system) / 1000 >= ms && performance.now() - started >= ms) return;
+  }
+}
+
+test("a speed test forgives a try that was slow by accident, and not code that's always slow", () => {
+  let tries = 0;
+  assert.ok(quickest(100, () => () => { if (++tries < 3) work(150); }) < 100);
+  assert.equal(tries, 3, "it stops at the first quick try");
+
+  tries = 0;
+  // The processor's own clock ticks every 16 ms on Windows, so 60 leaves room for one tick.
+  assert.ok(quickest(20, () => () => { tries++; work(60); }) >= 20);
+  assert.equal(tries, 8);
+});
+
+test("every try of a speed test starts with something new", () => {
+  const seen = new Set<object>();
+  quickest(0, () => { const fresh = {}; return () => seen.add(fresh); });
+  assert.equal(seen.size, 8);
+});

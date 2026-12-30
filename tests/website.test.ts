@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chooseFiles } from "../lib/folders.ts";
-import { mapOf } from "./helpers.ts";
+import { mapOf, quickest } from "./helpers.ts";
 
 /** Roads as text: "index.html -> about.html (link)", with "~" in front when it's an estimate. */
 async function roadsOf(project: Record<string, string>) {
@@ -106,11 +106,7 @@ test("media becomes a building without being opened, whatever its size", async (
 test("text made to be slow is searched for addresses and imports in a moment, and still finds them", async () => {
   const { attributeUrls, tagUrls } = await import("../lib/urls.ts");
   const { LANGUAGES } = await import("../lib/languages.ts");
-  const ms = (run: () => unknown) => {
-    const started = performance.now();
-    run();
-    return Math.round(performance.now() - started);
-  };
+  const ms = (run: () => unknown) => quickest(150, () => run);
   const jsImports = (text: string) => LANGUAGES.javascript.regex!.flatMap((re) => [...text.matchAll(new RegExp(re.source, re.flags))].map((m) => m[1]));
   const times = {
     page: ms(() => tagUrls("<a ".repeat(333_333))),

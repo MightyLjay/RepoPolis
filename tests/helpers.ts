@@ -19,3 +19,21 @@ export async function roadsFrom(file: string, project: Record<string, string>): 
     .map((e) => `${e.estimated ? "~" : ""}${e.to}${e.kind === "folder" ? "/ (folder)" : ""}`)
     .sort();
 }
+
+/**
+ * How many milliseconds something takes, for tests that stop the code from getting slow again. The shortest of up to 8
+ * tries counts, and time spent waiting for the processor doesn't, because a busy computer can only make a try slower.
+ * It stops at the first try under the limit. `prepare` makes everything new for each try, so nothing is remembered from
+ * the try before, and hands back the part to measure.
+ */
+export function quickest(limit: number, prepare: () => () => unknown): number {
+  let best = Infinity;
+  for (let tries = 0; tries < 8 && best >= limit; tries++) {
+    const run = prepare();
+    const started = performance.now(), before = process.cpuUsage();
+    run();
+    const { user, system } = process.cpuUsage(before);
+    best = Math.min(best, performance.now() - started, (user + system) / 1000);
+  }
+  return Math.round(best);
+}

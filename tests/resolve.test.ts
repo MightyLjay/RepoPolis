@@ -4,7 +4,7 @@ import { buildRepoMap } from "../lib/analyze.ts";
 import { NameIndex, type ReadFile } from "../lib/names.ts";
 import { nodeParser } from "../lib/parser-node.ts";
 import { Resolver } from "../lib/resolve.ts";
-import { mapOf, roadsFrom } from "./helpers.ts";
+import { mapOf, quickest, roadsFrom } from "./helpers.ts";
 
 test("Python: 'import flask' finds the package, not a test file with the same name", async () => {
   const project = {
@@ -369,11 +369,13 @@ test("Sass: .sass files, .sass partials and index files are found the way Sass f
 test("C#: thousands of namespaces don't make each using slower", () => {
   // Every using that isn't found used to be compared with every namespace: 1.5 s here, longer the bigger the repo.
   const content = Array.from({ length: 20_000 }, (_, i) => `namespace Acme.Part${i} {}`).join("\n");
-  const resolver = new Resolver([{ path: "src/a.cs", content, bytes: content.length }]);
-  const started = performance.now();
-  for (let i = 0; i < 5000; i++) resolver.resolve("c_sharp", `Other${i}`, "src/b.cs");
-  const ms = performance.now() - started;
-  assert.ok(ms < 300, `5000 usings took ${Math.round(ms)} ms`);
+  const fresh = () => new Resolver([{ path: "src/a.cs", content, bytes: content.length }]);
+  const ms = quickest(300, () => {
+    const resolver = fresh();
+    return () => { for (let i = 0; i < 5000; i++) resolver.resolve("c_sharp", `Other${i}`, "src/b.cs"); };
+  });
+  assert.ok(ms < 300, `5000 usings took ${ms} ms`);
+  const resolver = fresh();
   assert.deepEqual(resolver.resolve("c_sharp", "Acme.Part7", "src/b.cs"), { kind: "folder", to: "src" });
   assert.equal(resolver.resolve("c_sharp", "Acme", "src/b.cs"), null, "the start of our own namespaces is ours, with no file of its own");
   assert.deepEqual(resolver.resolve("c_sharp", "Acm", "src/b.cs"), { kind: "external", name: "Acm" });
@@ -392,16 +394,20 @@ test("Go and Java: a folder import looks up the names a file uses, not every nam
     Array.from({ length: 100 }, (_, f) => reader(`${dir}/t${f}.${ext}`, language, "", Array.from({ length: declared / 100 }, (_, i) => i * 100 + f)));
   const goUsers = Array.from({ length: 1000 }, (_, i) => reader(`cmd/c${i}/main.go`, "go", `package main\nfunc run() { _ = api.Type${i + 5}{}; _ = api.Type${i + 1}{} }`));
   const javaUsers = Array.from({ length: 1000 }, (_, i) => reader(`src/main/java/app/c${i}/Main.java`, "java", `package app.c${i};\nclass Main { Type${i + 5} a; Type${i + 1} b; }`));
-  const go = new NameIndex([...spread("api", "go", "go"), ...goUsers]);
-  const java = new NameIndex([...spread("src/main/java/api", "java", "java"), ...javaUsers]);
+  const goIndex = () => new NameIndex([...spread("api", "go", "go"), ...goUsers]);
+  const javaIndex = () => new NameIndex([...spread("src/main/java/api", "java", "java"), ...javaUsers]);
   const goFolder = [{ dir: "api", alias: "api" }];
   const javaFolder = [{ dir: "src/main/java/api", alias: "api" }];
 
-  const started = performance.now();
-  for (const file of goUsers) go.filesUsedBy(file, goFolder, new Set());
-  for (const file of javaUsers) java.filesUsedBy(file, javaFolder, new Set());
-  const ms = performance.now() - started;
-  assert.ok(ms < 300, `2,000 files took ${Math.round(ms)} ms`);
+  const ms = quickest(300, () => {
+    const go = goIndex(), java = javaIndex();
+    return () => {
+      for (const file of goUsers) go.filesUsedBy(file, goFolder, new Set());
+      for (const file of javaUsers) java.filesUsedBy(file, javaFolder, new Set());
+    };
+  });
+  assert.ok(ms < 300, `2,000 files took ${ms} ms`);
+  const go = goIndex(), java = javaIndex();
 
   // The roads still come in the order the folder declares its names, so the map doesn't change.
   assert.deepEqual(go.filesUsedBy(goUsers[0], goFolder, new Set()), [{ to: "api/t1.go", folder: "api" }, { to: "api/t5.go", folder: "api" }]);
@@ -413,11 +419,11 @@ test("Go and Java: a folder import looks up the names a file uses, not every nam
 
 test("Swift: a Package.swift made to be slow is read in a moment", async () => {
   const { readProjectConfig } = await import("../lib/project.ts");
-  const content = '.target(name: "a"'.repeat(55_000);
-  const started = performance.now();
-  readProjectConfig([{ path: "Package.swift", content, bytes: content.length }]);
-  const ms = performance.now() - started;
-  assert.ok(ms < 150, `took ${Math.round(ms)} ms`); // 0.57 s before
+  const ms = quickest(150, () => {
+    const content = '.target(name: "a"'.repeat(55_000);
+    return () => readProjectConfig([{ path: "Package.swift", content, bytes: content.length }]);
+  });
+  assert.ok(ms < 150, `took ${ms} ms`); // 0.57 s before
   const real = readProjectConfig([{ path: "Package.swift", content: `let package = Package(name: "Shop", targets: [\n.target(name: "Cart", dependencies: [.target(name: "Money"), "Tax"], path: "Code/Cart"),\n.target(name: "Money"),\n.testTarget(name: "CartTests")])`, bytes: 0 }]);
   assert.deepEqual([...real.swiftModules], [["Cart", "Code/Cart"], ["Money", "Sources/Money"], ["CartTests", "Tests/CartTests"]]);
 

@@ -4,6 +4,7 @@ import { findTip } from "../lib/branches.ts";
 import { parseGitHubUrl, possibleRefs } from "../lib/github.ts";
 import { readTarGz } from "../lib/tar.ts";
 import { archive } from "./archive.ts";
+import { quickest } from "./helpers.ts";
 
 const ky = (ref = "") => ({ owner: "sindresorhus", name: "ky", ref });
 
@@ -39,9 +40,10 @@ test("a folder link tries the branch before the longer name", () => {
 });
 
 test("refuses a link that is far too long, without thinking about it", () => {
-  const start = Date.now();
-  for (const link of [`a${"/".repeat(200_000)}b`, `https://github.com/a/b/tree/${"x/".repeat(5000)}`]) assert.throws(() => parseGitHubUrl(link), /GitHub repo link/);
-  assert.ok(Date.now() - start < 100);
+  const ms = quickest(100, () => () => {
+    for (const link of [`a${"/".repeat(200_000)}b`, `https://github.com/a/b/tree/${"x/".repeat(5000)}`]) assert.throws(() => parseGitHubUrl(link), /GitHub repo link/);
+  });
+  assert.ok(ms < 100, `${ms} ms`);
   assert.ok(possibleRefs("x/".repeat(240)).length <= 12);
 });
 

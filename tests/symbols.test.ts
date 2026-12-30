@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mapOf } from "./helpers.ts";
+import { mapOf, quickest } from "./helpers.ts";
 
 /** The floors of one file as "kind name:line+lines", with "Class." in front of its methods. */
 async function floors(path: string, code: string): Promise<string[]> {
@@ -95,8 +95,6 @@ test("PHP: use lines are taken out in one pass, also in a file made to be slow",
   const clean = codeOnly("php", php);
   assert.ok(!clean.includes("Models") && !clean.includes("Cart"), clean);
   assert.ok(clean.includes("use HasFactory;"), "a trait inside a class is code, not an import");
-  const started = performance.now();
-  codeOnly("php", "use x\n".repeat(166_666));
-  const ms = performance.now() - started;
-  assert.ok(ms < 150, `a 1 MB file took ${Math.round(ms)} ms`); // 1.1 s before
+  const ms = quickest(150, () => () => codeOnly("php", "use x\n".repeat(166_666)));
+  assert.ok(ms < 150, `a 1 MB file took ${ms} ms`); // 1.1 s before
 });

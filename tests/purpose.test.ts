@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { openingWords } from "../lib/opening.ts";
 import { filesToExplain, foldersToRead, nextToExplain, purposesOf, TOGETHER } from "../lib/purpose.ts";
-import { mapOf } from "./helpers.ts";
+import { mapOf, quickest } from "./helpers.ts";
 
 /** The purposes of a small made-up project, as { path: text }. */
 async function purposes(project: Record<string, string>) {
@@ -67,11 +67,12 @@ test("the author's words are short, plain and without keys, whatever a project p
   const long = openingWords("a.js", `// ${"word ".repeat(400)}\nx();\n`)!;
   assert.ok(long.length <= 160 && long.endsWith("…"), long);
   assert.equal(openingWords("a.js", "// Use the key sk_live_abcdefghijklmnop1234 to pay for things.\nx();\n"), undefined);
-  const started = performance.now();
-  for (const nasty of ["/*".repeat(200_000), "// " + " ".repeat(300_000), "#".repeat(300_000), '"""'.repeat(100_000), "<title>".repeat(60_000), "/**\n" + " * <a <a ".repeat(60_000), "`".repeat(300_000), "{@link ".repeat(60_000)]) {
-    for (const path of ["a.js", "a.py", "a.html", "a.md", "a.cs"]) openingWords(path, nasty);
-  }
-  assert.ok(performance.now() - started < 1500, `${Math.round(performance.now() - started)} ms`);
+  const ms = quickest(1500, () => () => {
+    for (const nasty of ["/*".repeat(200_000), "// " + " ".repeat(300_000), "#".repeat(300_000), '"""'.repeat(100_000), "<title>".repeat(60_000), "/**\n" + " * <a <a ".repeat(60_000), "`".repeat(300_000), "{@link ".repeat(60_000)]) {
+      for (const path of ["a.js", "a.py", "a.html", "a.md", "a.cs"]) openingWords(path, nasty);
+    }
+  });
+  assert.ok(ms < 1500, `${ms} ms`);
 });
 
 test("a password in a comment or a title never ends up in the sentence", () => {
