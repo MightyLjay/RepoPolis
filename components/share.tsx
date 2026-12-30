@@ -55,7 +55,7 @@ export function ShareWindow({ map, onClose }: { map: RepoMap; onClose: () => voi
   // The server draws the picture when someone first asks for it, which takes a few seconds.
   const [picture, setPicture] = useState<"drawing" | "ready" | "failed">("drawing");
   return (
-    <dialog ref={dialog} className="window" aria-labelledby="share-title" onClose={onClose} onClick={(e) => e.target === dialog.current && dialog.current.close()}>
+    <dialog ref={dialog} className="window share-window" aria-labelledby="share-title" onClose={onClose} onClick={(e) => e.target === dialog.current && dialog.current.close()}>
       <div className="window-body">
         <header>
           <h2 id="share-title">Share this city</h2>

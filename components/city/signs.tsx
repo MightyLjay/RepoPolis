@@ -11,10 +11,15 @@ interface MoverProps {
   /** Pixels on the right and at the bottom that a panel covers. */
   covered: number;
   coveredBelow: number;
+  /** How far the left side of the camera buttons is from the right of the picture. They stand at the bottom. */
+  cameraButtons: number;
 }
 
+/** How high the five camera buttons are together, with the room below them, in pixels. */
+const CAMERA_BUTTONS_HIGH = 240;
+
 /** Moves the HTML signs along with the camera. Runs inside the canvas, the signs live outside it. */
-export function SignMover({ signs, layer, covered, coveredBelow }: MoverProps) {
+export function SignMover({ signs, layer, covered, coveredBelow, cameraButtons }: MoverProps) {
   const at = useRef(new Vector3());
   const order = useRef<{ signs: Sign[]; sorted: number[]; widths: number[] }>({ signs: [], sorted: [], widths: [] });
   const onScreen = (sign: Sign, camera: Camera, size: { width: number; height: number }) => {
@@ -46,6 +51,7 @@ export function SignMover({ signs, layer, covered, coveredBelow }: MoverProps) {
     const front = { l: Infinity, r: -Infinity, t: Infinity, b: -Infinity };
     const half = size.width < 600 ? 8.5 : 10; // half the height of a floor's tag
     let above = -Infinity; // the bottom of the tag on the floor above
+    const buttons = cameraButtons ? { l: size.width - cameraButtons, r: size.width, t: size.height - CAMERA_BUTTONS_HIGH, b: size.height } : null;
     const lit = signs.flatMap((sign) => buildingOf(sign, camera, size) ?? []);
     for (const i of order.current.sorted) {
       const sign = signs[i];
@@ -66,6 +72,7 @@ export function SignMover({ signs, layer, covered, coveredBelow }: MoverProps) {
         y = ((1 - y) / 2) * size.height;
         // Low floors are closer together than their tags are high, so a tag may move down a little.
         if (above - (y - half) < half) y = Math.max(y, above + half + 0.01); // a hair, so rounding can't make them overlap
+        if (buttons && y + half > buttons.t) x = Math.min(x, buttons.l - width - 6);
         const box = { l: x, r: x + width, t: y - half, b: y + half };
         const show = !behind && x > -width && y > 14 && y < size.height - coveredBelow - 12 && !taken.some((o) => touches(box, o));
         if (show) {
@@ -105,7 +112,7 @@ export function SignMover({ signs, layer, covered, coveredBelow }: MoverProps) {
         const half = Math.min(size.width * 0.35, width);
         const box = { l: x - half, r: x + half, t: y - (sign.detail ? 58 : SIGN_HEIGHT), b: y };
         // What the visitor asked for goes first: a folder's sign in front of it would hide it.
-        show = ![...taken, front, ...(sign.kind === "district" && sign.priority < 9000 ? lit : [])].some((o) => touches(box, o));
+        show = !(buttons && touches(box, buttons)) && ![...taken, front, ...(sign.kind === "district" && sign.priority < 9000 ? lit : [])].some((o) => touches(box, o));
         if (show) taken.push(box);
       }
       element.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;

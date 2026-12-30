@@ -37,6 +37,8 @@ export interface SceneProps {
   signs: Sign[];
   covered: number;
   coveredBelow: number;
+  /** How far the left side of the camera buttons is from the right of the picture, in pixels. 0 without buttons. */
+  cameraButtons?: number;
   reducedMotion: boolean;
   showcase?: boolean;
   /** Something covers the city, like the code window. Then nothing is drawn, which saves battery. */
@@ -75,7 +77,7 @@ export function Scene(props: SceneProps) {
       >
         <City {...props} open={open} aside={aside} height={height} far={far} home={home} />
         <CameraRig plan={plan} view={view} open={open} handle={props.camera} covered={props.covered} coveredBelow={props.coveredBelow} reducedMotion={props.reducedMotion} showcase={!!props.showcase} home={home} startAt={props.startAt} height={height} />
-        <SignMover signs={props.signs} layer={layer} covered={props.covered} coveredBelow={props.coveredBelow} />
+        <SignMover signs={props.signs} layer={layer} covered={props.covered} coveredBelow={props.coveredBelow} cameraButtons={props.cameraButtons ?? 0} />
       </Canvas>
       <SignLayer signs={props.signs} layer={layer} active={props.hoveredFloor ? `f:${props.hoveredFloor}` : null} onPick={props.onSign} onHover={props.onSignHover} />
     </div>

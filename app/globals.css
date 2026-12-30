@@ -375,7 +375,7 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
   .search-box { order: 5; flex: 1 0 100%; max-width: none; }
   .panel { top: auto; left: 0; right: 0; bottom: 0; width: auto; height: 48%; border-radius: 16px 16px 0 0; }
   .legend.open { max-height: 60%; }
-  .explorer:has(.panel) .list-page { padding-right: 20px; padding-bottom: 54vh; }
+  .explorer:has(.panel) .list-page { padding-right: 20px; padding-bottom: 54vh; scroll-padding-bottom: 50vh; } /* a row you reach with the Tab key stays above the panel */
   .file-guide li { grid-template-columns: minmax(0, 1fr); }
   .explorer:has(.panel) :is(.legend, .camera-buttons), .explorer:has(.tour-bar) :is(.legend, .camera-buttons) { display: none; }
   .over-city, .explorer:has(.panel) .over-city { inset: 12px 12px 10px; }
@@ -418,6 +418,10 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
   .city-start { margin-top: auto; align-self: flex-end; margin-right: 58px; }
   .city-start button { min-height: 40px; } /* between the key and the camera buttons */
   .start-card { margin-block: 12px; padding: 16px 20px; gap: 10px; }
+  /* You come for the link, so the picture goes beside it instead of above it. */
+  .share-window { width: min(780px, calc(100vw - 24px)); max-height: calc(100vh - 16px); }
+  .share-window .window-body { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 10px 20px; padding: 10px 20px 16px; align-items: start; }
+  .share-window :is(header, section:last-child) { grid-column: 1 / -1; }
 }
 @media (prefers-reduced-motion: reduce) {
   .dashes { animation: none; }

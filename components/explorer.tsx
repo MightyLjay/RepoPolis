@@ -350,6 +350,8 @@ export function Explorer({ map, source, shared = null }: Props) {
   const panelOpen = !!place || answerPanel;
   // The camera buttons stand beside the panel. On a low screen they take up that whole side, so the city makes room for them.
   const besidePanel = low && (!touring || place) ? 66 : 28;
+  // How far their left side is from the right of the screen. 0 when they're hidden, or somewhere else during a tour.
+  const cameraButtons = (touring && !place) || (sheet && panelOpen) ? 0 : panelOpen ? panelWidth + (low ? 60 : 72) : 58;
   const toKnow = (notice || missing) && (
     <div className="notice" role="status">
       <p>{[missing, notice].filter(Boolean).join(" ")}</p>
@@ -377,7 +379,8 @@ export function Explorer({ map, source, shared = null }: Props) {
 
       <main ref={main} tabIndex={-1} className={trouble === "lost" && !showList ? "stage stopped" : "stage"}>
         {showList ? (
-          <div className="list-page">
+          // The tour's card lies over the bottom of the list, so the last rows need room to scroll clear of it.
+          <div className="list-page" style={touring && !place ? { paddingBottom: tourCovers + 24, scrollPaddingBottom: tourCovers + 12 } : undefined}>
             {toKnow}
             {has3D === false && <p className="note">Your browser can&apos;t show 3D, so here is the same map as a list.</p>}
             {trouble === "failed" && <p className="note">The 3D view couldn&apos;t start, so here is the same map as a list. Press &quot;City&quot; to try again.</p>}
@@ -398,6 +401,7 @@ export function Explorer({ map, source, shared = null }: Props) {
                 roadsKey={`${place ? `${place.kind}${place.index}` : ""}@${opened?.h ?? ""}|${lit.join()}|${layer}`}
                 signs={signs}
                 covered={!sheet && panelOpen ? panelWidth + besidePanel : 0}
+                cameraButtons={cameraButtons}
                 coveredBelow={sheet && panelOpen ? window.innerHeight * 0.48 : touring && !place ? tourCovers : 0}
                 reducedMotion={reducedMotion}
                 paused={!!code || sharing || !!guide.permission}

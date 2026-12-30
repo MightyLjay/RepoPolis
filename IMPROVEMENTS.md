@@ -17,12 +17,12 @@ Small improvements made after the project was finished and online, one line per 
 10. **A camera that stays with your building.** With a file open, "Turn left" and "Turn right" swung its building off the screen, and "Zoom in" aimed beside the building, at the middle of the whole window instead of the part next to the panel. Now the camera walks around what it shows, with the right mouse button too, and zooms in on it. Files at the far side of the city also open as large as the others, instead of small and far away. Tested with a new unit test that turns around every building, answer and open file of a 150-file city, and a new browser test that clicks the real buttons; both fail on the old version. Also by turning and zooming in a real project and looking at a laptop and a phone.
 11. **A view that fits when you turn your phone.** Turning a phone on its side left the city as a tiny island, and the sign of an open file was cut off. Now the camera shows the same thing again, made to fit, also when a window changes size. If you moved the camera yourself, your view stays. On a phone on its side, the sign of an open file also gets its room at the top, and the signs of an answer keep clear of the camera buttons. Tested with two new browser tests that fail on the old version, and by turning a phone and shrinking a laptop window in a real project.
 12. **Lit buildings you can see.** On a phone on its side, the green sign of another folder hung in front of or right below the building of 12 of 29 stops, in six tours. On a laptop it could cover the other lit buildings. Now a folder's sign stays away as long as it would hide a building of the answer or the file you opened. Tested with a new browser test that fails on the old version, and by walking the same tours again: 0 of 29.
+13. **Nothing in the way of what you came for.** On a phone on its side, or with the page zoomed in to 200%, the share window showed only its picture, and you had to scroll to find the link. Now the link stands beside the picture. During a tour in the list, the last rows can be scrolled clear of the tour's card. In a narrow window, a floor's name tag stops before the camera buttons instead of sliding under them. Tested with four new browser tests that fail on the old version, and by looking at all three in `expressjs/express`.
 
 
 ## Seen, not fixed yet
 
-- During a tour in the list, the tour's card covers the last rows, and you can't scroll them clear.
-- In a narrow window with a folder open, the tag of the lowest floor can slide under the camera buttons.
+- When two buildings of an answer stand close together, the second one can lose its number, even with free room beside it. Seen in `expressjs/express` with "Where is the session example?" (6 is missing beside 5, on a laptop too), and in `pallets/click` on a phone on its side.
 
 ## Ideas for you to decide
 

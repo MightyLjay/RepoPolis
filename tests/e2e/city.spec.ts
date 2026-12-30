@@ -355,6 +355,54 @@ test("during a tour, no folder's sign hangs in front of the stop", async ({ page
   }
 });
 
+for (const [name, width, height] of [["a phone on its side", 863, 360], ["a page zoomed in to 200%", 683, 384]] as const) {
+  test(`on ${name}, the share window shows the link without scrolling`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await openCity(page);
+    await page.getByRole("button", { name: "Share" }).click();
+    const share = page.getByRole("dialog", { name: "Share this city" });
+    await expect(share.locator(".share-picture")).toBeVisible();
+    await expect(share.getByRole("button", { name: "Copy link", exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(share.getByRole("button", { name: "Copy link to this version" })).toBeInViewport({ ratio: 1 });
+  });
+}
+
+test("during a tour in the list, every row can be scrolled clear of the tour's card", async ({ page }) => {
+  await openCity(page);
+  await page.getByRole("button", { name: "List", exact: true }).click();
+  await ask(page, "Where is the cart?");
+  await page.getByRole("button", { name: "Start the tour" }).click();
+  const top = (await page.getByRole("region", { name: "Guided tour" }).boundingBox())!.y;
+  /** How far down the page the last text of the list ends, or the row that has the focus. */
+  const bottom = (what: "end" | "focus") => page.locator(".list-page").evaluate((list, what) => {
+    if (what === "end") list.scrollTop = list.scrollHeight;
+    return (what === "end" ? [...list.querySelectorAll("li, p, tr")].filter((row) => row.getClientRects().length).at(-1)! : document.activeElement!).getBoundingClientRect().bottom;
+  }, what);
+  expect(await bottom("end")).toBeLessThanOrEqual(top);
+  await page.locator(".list-page").evaluate((list) => {
+    list.scrollTop = 0;
+    // The first row that lies below the screen: with the Tab key, the browser scrolls it into view.
+    [...list.querySelectorAll<HTMLElement>("button, a")].find((row) => row.getBoundingClientRect().top > window.innerHeight)!.focus();
+  });
+  expect(await bottom("focus"), "a row you reach with the keyboard").toBeLessThanOrEqual(top);
+});
+
+test("in a narrow window, no floor's tag lies under the camera buttons", async ({ page }, info) => {
+  await page.setViewportSize({ width: 900, height: 768 });
+  await pickFolder(page, info.outputPath("town"), TOWN);
+  await expectCity(page);
+  await searchBox(page).fill("tower.ts");
+  await page.getByRole("option", { name: /^tower\.ts/ }).click();
+  await page.getByRole("button", { name: "Open its folder" }).click();
+  const tags = page.locator(".sign-floor:not(.gone) button");
+  await expect(tags.first()).toBeVisible();
+  const buttons = (await page.locator(".camera-buttons").boundingBox())!;
+  await expect.poll(() => tags.evaluateAll((all, { x, y }) => all.filter((tag) => {
+    const { right, bottom } = tag.getBoundingClientRect();
+    return right > x && bottom > y;
+  }).map((tag) => tag.textContent), buttons)).toEqual([]);
+});
+
 test("night stays after a reload and on the start page, until the visitor chooses day", async ({ page }) => {
   const time = () => page.evaluate(() => document.documentElement.dataset.theme);
   await openCity(page);
