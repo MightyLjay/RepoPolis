@@ -6,6 +6,7 @@ import { MOST_ROADS } from "../lib/city/roads.ts";
 import type { RepoMap } from "../lib/types.ts";
 import { count, partOnly } from "../lib/words.ts";
 import type { CameraHandle } from "./city/camera.tsx";
+import { useMedia } from "./use-media.ts";
 
 export type RoadLayer = "none" | "main" | "all";
 
@@ -27,9 +28,16 @@ interface Props {
  * The city page draws again whenever the mouse moves over a building. Nothing here changes then, so it waits.
  */
 export const Legend = memo(function Legend({ map, layer, onLayer, camera, quiet }: Props) {
-  // Open at first, except on a small or low screen, where it would cover the city.
-  const [open, setOpen] = useState(() => !window.matchMedia("(max-width: 820px), (max-height: 620px)").matches);
+  // Open at first, except on a small or low screen, where it would cover the city and its buttons.
+  const cramped = useMedia("(max-width: 960px), (max-height: 620px)");
+  const [open, setOpen] = useState(!cramped);
   const before = useRef(open);
+  // Zooming in on the page or making the window smaller folds it too.
+  useEffect(() => {
+    if (!cramped) return;
+    before.current = false;
+    setOpen(false);
+  }, [cramped]);
   useEffect(() => {
     if (quiet) before.current = open;
     setOpen(quiet ? false : before.current);

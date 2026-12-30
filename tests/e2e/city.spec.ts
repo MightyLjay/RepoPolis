@@ -209,6 +209,32 @@ for (const [name, width, height] of [["a phone", 412, 839], ["a small phone", 32
   });
 }
 
+/** The controls that lie under something else, so that nobody can click them. The insides of the panel scroll, so only its close button counts. */
+const buried = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".top-bar :is(a, button, input), .legend-title, .camera-buttons button, .city-start button, .tour-bar button, .notice button, .panel > header button")].flatMap((control) => {
+  const { x, y, width, height } = control.getBoundingClientRect();
+  if (!width || !height) return []; // not shown at this size
+  const spots = [[0.5, 0.5], [0.03, 0.5], [0.97, 0.5]].map(([across, down]) => document.elementFromPoint(x + width * across, y + height * down));
+  return spots.every((top) => top && (control.contains(top) || top.contains(control))) ? [] : [control.getAttribute("aria-label") || control.textContent];
+}));
+
+for (const [name, width, height] of [["a big screen", 1920, 1080], ["a laptop", 1366, 768], ["a small laptop", 1024, 768], ["a narrow window", 900, 700], ["a phone on its side", 863, 360], ["a page zoomed in to 200%", 683, 384], ["a phone", 412, 839]] as const) {
+  test(`on ${name}, no button lies under something else`, async ({ page }) => {
+    await openCity(page);
+    await page.setViewportSize({ width, height }); // after opening, as when you zoom in or make the window smaller
+    await expect.poll(() => buried(page), { message: "with the whole city" }).toEqual([]);
+    await searchBox(page).fill("pay.js");
+    await page.getByRole("option", { name: /pay\.js.*src\/checkout/ }).click();
+    await expect(panel(page, "pay.js")).toBeVisible();
+    await expect.poll(() => buried(page), { message: "with a file open" }).toEqual([]);
+    await ask(page, "Where is the cart?");
+    await expect(page.getByRole("button", { name: "Start the tour" })).toBeVisible();
+    await expect.poll(() => buried(page), { message: "with an answer open" }).toEqual([]);
+    await page.getByRole("button", { name: "Start the tour" }).click();
+    await expect(page.getByRole("region", { name: "Guided tour" })).toBeVisible();
+    await expect.poll(() => buried(page), { message: "during a tour" }).toEqual([]);
+  });
+}
+
 test("night stays after a reload and on the start page, until the visitor chooses day", async ({ page }) => {
   const time = () => page.evaluate(() => document.documentElement.dataset.theme);
   await openCity(page);
