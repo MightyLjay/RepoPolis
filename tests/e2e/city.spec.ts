@@ -237,14 +237,20 @@ test("night stays after a reload and on the start page, until the visitor choose
 });
 
 test("an error on the start page doesn't move what you're about to click", async ({ page }) => {
-  for (const [width, height] of [[1366, 768], [1920, 1080], [412, 839], [844, 390]]) {
+  for (const [width, height] of [[1366, 768], [1920, 1080], [412, 839], [320, 568], [844, 390]]) {
     await page.setViewportSize({ width, height });
     await page.goto("/");
-    const places = () => Promise.all([page.getByLabel("GitHub link"), page.getByRole("button", { name: "Build the city" }), page.getByRole("button", { name: "pallets/flask" }), page.getByRole("button", { name: "Pick a folder" })].map((what) => what.boundingBox()));
+    const places = () => Promise.all([page.getByLabel("GitHub link"), page.getByRole("button", { name: "Build the city" }), page.getByRole("button", { name: "pallets/flask" }), page.getByRole("button", { name: "Pick a folder" })].map((what) => what.evaluate((e) => { const { x, y, width, height } = e.getBoundingClientRect(); return [x, y + window.scrollY, width, height]; })));
     const before = await places();
-    await page.getByRole("button", { name: "Build the city" }).click();
-    await expect(page.locator("#start-error")).toBeVisible();
-    expect(await places(), `at ${width}x${height}`).toEqual(before);
+    for (const [typed, says] of [["", "Paste a GitHub link first"], ["gitlab.com/corner/shop", "Use a link like github.com/owner/repo"]]) {
+      await page.getByLabel("GitHub link").fill(typed);
+      await page.getByRole("button", { name: "Build the city" }).click();
+      const error = page.locator("#start-error");
+      await expect(error).toContainText(says);
+      expect(await places(), `"${says}" at ${width}x${height}`).toEqual(before);
+      const [text, next] = [(await error.boundingBox())!, (await page.getByText("Or try").boundingBox())!];
+      expect(text.y + text.height, `"${says}" stays clear of the line below it at ${width}x${height}`).toBeLessThanOrEqual(next.y);
+    }
   }
   // The two errors stand under what they're about.
   const [card, error] = await Promise.all([page.locator(".start-form").boundingBox(), page.locator("#start-error").boundingBox()]);

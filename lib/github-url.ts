@@ -10,7 +10,8 @@ export interface RepoRef {
 
 /** No real link comes near this. A longer one is made to cause trouble. */
 const LONGEST = 2000;
-const BAD_LINK = "That doesn't look like a GitHub repo link. Try https://github.com/owner/repo";
+/** Short enough for one line on the start page, also on a phone. */
+const BAD_LINK = "Use a link like github.com/owner/repo";
 
 /**
  * Accepts "owner/repo" or any link copied from a repo's pages, such as its home page,

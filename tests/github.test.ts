@@ -30,7 +30,7 @@ test("keeps dots in repo names", () => {
 
 test("refuses anything that isn't a GitHub repo", () => {
   for (const link of ["https://example.com/a/b", "https://github.com.evil.com/a/b", "github.com/sindresorhus", "hello", "a/..", "https://github.com/a/b/tree/../../c", "https://github.com/a/b/tree/%E0%A4%A"]) {
-    assert.throws(() => parseGitHubUrl(link), /GitHub repo link/, link);
+    assert.throws(() => parseGitHubUrl(link), /Use a link like/, link);
   }
 });
 
@@ -41,7 +41,7 @@ test("a folder link tries the branch before the longer name", () => {
 
 test("refuses a link that is far too long, without thinking about it", () => {
   const ms = quickest(100, () => () => {
-    for (const link of [`a${"/".repeat(200_000)}b`, `https://github.com/a/b/tree/${"x/".repeat(5000)}`]) assert.throws(() => parseGitHubUrl(link), /GitHub repo link/);
+    for (const link of [`a${"/".repeat(200_000)}b`, `https://github.com/a/b/tree/${"x/".repeat(5000)}`]) assert.throws(() => parseGitHubUrl(link), /Use a link like/);
   });
   assert.ok(ms < 100, `${ms} ms`);
   assert.ok(possibleRefs("x/".repeat(240)).length <= 12);

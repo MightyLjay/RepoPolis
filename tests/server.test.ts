@@ -352,7 +352,7 @@ test("a strange request gets a clear answer", async () => {
   assert.match(await send("{"), /^400 Send JSON/);
   assert.match(await send("null"), /^400/);
   assert.match(await send('{"url":7}'), /^400 Paste a GitHub/);
-  assert.match(await send(JSON.stringify({ url: `a${"/".repeat(1_000_000)}b` })), /^400 That doesn't look like/);
+  assert.match(await send(JSON.stringify({ url: `a${"/".repeat(1_000_000)}b` })), /^400 Use a link like/);
   assert.match(await send('{"url":"corner/shop"}'), /^200 a map/);
 });
 
@@ -361,7 +361,7 @@ test("each kind of failure gets its own status, and the visitor a plain message"
     const res = await analyze(new Request("http://x/api/analyze", { method: "POST", headers: { "x-forwarded-for": "4.4.4.4" }, body: JSON.stringify({ url }) }));
     return `${res.status} ${(await res.json()).error}`;
   };
-  assert.match(await send("not a link"), /^400 That doesn't look like a GitHub repo link/);
+  assert.match(await send("not a link"), /^400 Use a link like github\.com\/owner\/repo/);
   assert.match(await send("corner/private-shop"), /^404 Couldn't find corner\/private-shop/);
   assert.match(await send("https://github.com/corner/shop/tree/nope"), /^404 corner\/shop has no branch or tag called "nope"/);
   assert.match(await send("corner/empty"), /^422 corner\/empty is empty/);
