@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { kindOfPasted } from "../lib/city/places.ts";
-import { loadMap, type NoMap } from "../lib/load-map.ts";
+import { canShow3D } from "../lib/city/webgl.ts";
+import { isTooOld, loadMap, type NoMap } from "../lib/load-map.ts";
 import { openSharedTour, type SharedTour } from "../lib/share.ts";
 import { gitHubSource } from "../lib/source.ts";
 import type { RepoMap } from "../lib/types.ts";
+import { fetchSceneEarly } from "./city/load-scene.ts";
 import { Explorer } from "./explorer.tsx";
 
 /**
@@ -50,6 +52,11 @@ export function RepoPage({ owner, name, branch, tour }: Props) {
     });
     return () => stop.abort();
   }, [title, branch, tour, attempt]);
+
+  // Making the map takes a few seconds. The code for the 3D view, the biggest part of the site, can come in that time.
+  useEffect(() => {
+    if (!isTooOld() && canShow3D()) fetchSceneEarly();
+  }, []);
 
   // Someone can paste another tour link in the same tab. Only the part after "#" changes then, which loads nothing.
   useEffect(() => {

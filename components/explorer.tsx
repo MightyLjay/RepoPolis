@@ -19,6 +19,7 @@ import type { RepoMap } from "../lib/types.ts";
 import { count, fileSize, nameOfFile } from "../lib/words.ts";
 import type { CameraHandle } from "./city/camera.tsx";
 import { lazyScene } from "./city/load-scene.ts";
+import { SceneComing } from "./city/scene-coming.tsx";
 import { SceneGuard } from "./city/scene-guard.tsx";
 import { districtSigns, plainFolderName, shortPath, SIGN_ABOVE_ROOF, stopSign, type Sign } from "../lib/city/signs.ts";
 import { CodeViewer } from "./code-viewer.tsx";
@@ -99,7 +100,7 @@ export function Explorer({ map, source, shared = null }: Props) {
   // "failed": the 3D view never started. "lost": it stopped later, which happens when a phone needs the memory.
   const [trouble, setTrouble] = useState<"failed" | "lost" | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const Scene = useMemo(lazyScene, [attempt]);
+  const Scene = useMemo(() => lazyScene(SceneComing), [attempt]);
   const start3D = () => {
     setTrouble(null);
     setAttempt(attempt + 1);

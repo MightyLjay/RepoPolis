@@ -360,6 +360,10 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
 .waiting-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 .dashes { height: 6px; margin: 12px 0 8px; background: repeating-linear-gradient(90deg, var(--lamp) 0 28px, transparent 28px 48px); animation: drive 0.7s linear infinite; }
 @keyframes drive { to { background-position-x: 48px; } }
+/* In the place of the city, beside or above an open panel. It waits a moment: most of the time the city is there first. */
+.scene-coming { position: absolute; inset: 0; padding: 20px; display: grid; place-content: center; pointer-events: none; animation: tag-in 0.2s 0.3s both; }
+.scene-coming p { font-size: 20px; font-weight: 700; }
+.explorer:has(.panel) .scene-coming { right: 390px; }
 
 /* With a panel open, the tour's caption and the map key need the same corner. */
 @media (max-width: 1500px) {
@@ -382,6 +386,7 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
   .file-guide li { grid-template-columns: minmax(0, 1fr); }
   .explorer:has(.panel) :is(.legend, .camera-buttons), .explorer:has(.tour-bar) :is(.legend, .camera-buttons) { display: none; }
   .over-city, .explorer:has(.panel) .over-city { inset: 12px 12px 10px; }
+  .explorer:has(.panel) .scene-coming { right: 0; bottom: 48%; }
   .city-start { margin-top: 0; gap: 8px; }
   .city-start button { min-height: 44px; padding: 8px 14px 6px; font-size: 15px; }
   .tour-bar { bottom: 10px; padding: 14px; }

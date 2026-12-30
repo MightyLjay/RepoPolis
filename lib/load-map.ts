@@ -11,9 +11,11 @@ export class NoMap extends Error {
   }
 }
 
+/** The map comes zipped, and only newer browsers can unpack it: Safari from 16.4, Firefox from 113. */
+export const isTooOld = () => typeof DecompressionStream === "undefined";
+
 export async function loadMap(url: string, signal: AbortSignal): Promise<RepoMap> {
-  // The map comes zipped, and only newer browsers can unpack it: Safari from 16.4, Firefox from 113.
-  if (typeof DecompressionStream === "undefined") throw new NoMap(OLD_BROWSER, true);
+  if (isTooOld()) throw new NoMap(OLD_BROWSER, true);
   let res: Response;
   try {
     res = await fetch("/api/analyze", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/gzip" }, body: JSON.stringify({ url }), signal });

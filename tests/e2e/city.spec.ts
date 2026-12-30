@@ -638,3 +638,38 @@ test.describe("things that aren't there", () => {
     await expect(page.getByRole("heading", { name: "No such street" })).toBeVisible();
   });
 });
+
+/** The code for the 3D view is by far the biggest script. */
+const isSceneCode = (script: Buffer) => script.length > 500_000;
+
+test("the code for the 3D view comes while the map is still being made", async ({ page }) => {
+  let sendMap = () => {};
+  const mapMayCome = new Promise<void>((resolve) => (sendMap = resolve));
+  await page.route("**/api/analyze", async (route) => {
+    await mapMayCome;
+    await route.continue();
+  });
+  const sceneCode = page.waitForResponse(async (r) => r.url().endsWith(".js") && isSceneCode(await r.body()));
+  await page.goto("/corner/shop");
+  await expect(page.getByText("Downloading the code")).toBeVisible();
+  await sceneCode;
+  sendMap();
+  await expectCity(page);
+});
+
+test("while the 3D view is on its way, the page says so", async ({ page }) => {
+  let sendScene = () => {};
+  const sceneMayCome = new Promise<void>((resolve) => (sendScene = resolve));
+  await page.route("**/*.js", async (route) => {
+    if (isSceneCode(await (await route.fetch()).body())) await sceneMayCome;
+    await route.continue();
+  });
+  await page.goto("/corner/shop");
+  // The rest of the page works already.
+  await expect(page.getByRole("button", { name: "List" })).toBeVisible();
+  const sign = page.getByRole("status").filter({ hasText: "Drawing the city" });
+  await expect(sign).toBeVisible();
+  sendScene();
+  await expectCity(page);
+  await expect(sign).toHaveCount(0);
+});
