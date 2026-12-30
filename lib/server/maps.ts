@@ -10,8 +10,9 @@ import { rawFileUrl } from "../source.ts";
 import type { RepoMap } from "../types.ts";
 import { cached, LeftEarly, load, recall, remember, save } from "./cache.ts";
 
-// Raise this when the map data changes shape or gets better, so old saved maps aren't used.
-const VERSION = 7;
+// Raise this when the map data changes shape or gets better, so old saved maps aren't used. A test in
+// tests/saved-maps.test.ts fails when you forget.
+const VERSION = 8;
 const MINUTES = 1 / 60; // in hours
 /** The status of a Problem with the repo itself, which trying again can't solve. */
 const CANT_BE_MAPPED = 422;

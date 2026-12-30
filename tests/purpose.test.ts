@@ -63,6 +63,25 @@ test("a comment on the main class or function counts for a file that opens with 
   assert.deepEqual(about, { "Gson.java": "This is the main class for using Gson.", "Cache.cs": "Remembers what was asked before.", "app.py": "The flask object starts everything.", "app.ts": undefined, "geo.ts": "The distance between two points in kilometres.", "two.js": undefined });
 });
 
+test("a class that takes up most of a file is what the file is about, whatever its name", async () => {
+  const methods = (n: number) => Array.from({ length: n }, (_, i) => `    def ${["open_shop", "close_shop", "count_bread"][i % 3]}${i > 2 ? i : ""}(self):\n        pass\n`).join("\n");
+  const helper = "def _make_timedelta(value):\n    return value\n\n\n";
+  const map = await mapOf({
+    // Like app.py in Flask: small private helpers first, and then the class it's all about.
+    "app.py": `import os\n\n\n${helper}class Bakery(Base):\n    """The bakery sells everything. It does more."""\n\n${methods(9)}`,
+    "engine.py": `import os\n\n\n${helper}class Bakery(Base):\n${methods(9)}`,
+    "sessions.py": `import os\n\n\nclass Session:\n    """One visit."""\n\n${methods(4)}\n\nclass Cookie:\n    """A cookie in the browser."""\n\n${methods(4)}`,
+    "wrappers.py": `import os\n\n\nclass Request:\n    """What a visitor asks for."""\n\n${methods(9)}\n\nclass Response:\n    """What a visitor gets."""\n`,
+    "tools.py": `import os\n\n\ndef _hide():\n    pass\n\n\ndef open_door():\n    pass\n\n\ndef close_door():\n    pass\n\n\nDOOR = 1\n\n\ndef old_door():\n    pass\n`,
+  });
+  const all = purposesOf(map);
+  assert.deepEqual(all.get("app.py"), { text: "The bakery sells everything.", by: "author" });
+  assert.equal(all.get("engine.py")!.text, "The code for bakery. It can open shop, close shop, count bread, and more.");
+  assert.equal(all.get("sessions.py")!.text, "The code for sessions, with session and cookie.", "two classes of the same size");
+  assert.equal(all.get("wrappers.py")!.text, "The code for wrappers, with request and response.", "a big class and a small one");
+  assert.match(all.get("tools.py")!.text, /open door, close door.*hide/, "what other files can use comes first");
+});
+
 test("the author's words are short, plain and without keys, whatever a project puts there", () => {
   const long = openingWords("a.js", `// ${"word ".repeat(400)}\nx();\n`)!;
   assert.ok(long.length <= 160 && long.endsWith("…"), long);

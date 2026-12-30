@@ -64,10 +64,17 @@ export function openingWords(path: string, content: string, symbols: CodeSymbol[
   return aboveSymbol(content.split("\n"), main, language, marks, name, sameName);
 }
 
-/** The class or function a file is about: the one it's named after, or the only one. */
+/**
+ * The class or function a file is about: the one it's named after, the only one, or the only class, when it's twice as
+ * long as all the rest together. That's how Flask stands in "app.py", between a few small helpers.
+ */
 export function mainSymbol(fileName: string, symbols: CodeSymbol[]): CodeSymbol | undefined {
   const outer = outerSymbols(fileName, symbols);
-  return outer.find((s) => bare(s.name) === bareBase(fileName)) ?? (outer.length === 1 ? outer[0] : undefined);
+  const named = outer.find((s) => bare(s.name) === bareBase(fileName));
+  if (named || outer.length === 1) return named ?? outer[0];
+  const [only, second] = outer.filter((s) => s.kind === "class");
+  const total = outer.reduce((sum, s) => sum + s.lines, 0);
+  return only && !second && only.lines * 3 > total * 2 ? only : undefined;
 }
 
 /** Never a real name. In code it can't read well, the parser sometimes takes one for a function. */

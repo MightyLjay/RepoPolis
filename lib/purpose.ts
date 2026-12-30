@@ -298,13 +298,15 @@ const EMPTY_NAMES: Partial<Record<CodeSymbol["kind"], RegExp>> = {
   method: /^(constructor|init|initialize)$/i,
 };
 const says = ({ name, kind }: CodeSymbol) => !EMPTY_NAMES[kind]?.test(name);
+/** Puts "_names" last. In Python they're helpers that only the file itself uses. */
+const publicFirst = (a: CodeSymbol, b: CodeSymbol) => Number(a.name.startsWith("_")) - Number(b.name.startsWith("_"));
 
 /** What the functions, classes and roads say. */
 function byContents(file: RepoFile, { to, from }: Around): string {
   const base = baseOf(file.path);
   const folder = folderOf(file.path);
   const everything = outerSymbols(nameOfFile(file.path), file.symbols ?? []);
-  const outer = everything.filter(says);
+  const outer = everything.filter(says).sort(publicFirst);
   const leads = to.filter((f) => !isUnread(f)).map(shortName);
   /** What it's about, by its name. A file that's called "index" or "utils" is about its folder. */
   const topic = wordsOf(/^(index|mod|lib|main|__init__|__main__|types?|constants?|utils?|helpers?)$/i.test(base) && folder ? folder : base) || nameOfFile(file.path);
@@ -356,7 +358,7 @@ const drawsOnScreen = (file: RepoFile, outer: CodeSymbol[]) => isComponent(file)
 
 /** The most telling names in a file, as words. Types say less than the code that uses them. Empty when none says anything. */
 function inside(file: RepoFile): string {
-  const outer = outerSymbols(nameOfFile(file.path), file.symbols ?? []).filter(says);
+  const outer = outerSymbols(nameOfFile(file.path), file.symbols ?? []).filter(says).sort(publicFirst);
   const code = outer.filter((s) => s.kind !== "type");
   const draws = drawsOnScreen(file, outer);
   const main = mainSymbol(nameOfFile(file.path), file.symbols ?? []);
