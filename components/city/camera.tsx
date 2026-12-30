@@ -172,7 +172,8 @@ export function CameraRig({ plan, view, open, handle, covered, coveredBelow, red
       look(target.x, target.y, target.z, distance, true, turn, tilt);
     },
     turn: (degrees) => void controls.current?.rotate((degrees * Math.PI) / 180, 0, !reducedMotion),
-    zoom: (factor) => zoomBy(1 / factor),
+    // Towards the middle of the free part of the screen, not of the whole screen: a panel can cover that.
+    zoom: (factor) => zoomBy(1 / factor, (-2 * shift.current.x) / size.width, (2 * shift.current.y) / size.height),
   };
   useImperativeHandle(handle, () => actions);
 

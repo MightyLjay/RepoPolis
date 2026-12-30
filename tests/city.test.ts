@@ -138,6 +138,26 @@ test("visiting a building keeps it and its sign in the free part of the screen, 
   }
 });
 
+test("turning the camera walks around what it shows, wherever that stands in the city", async () => {
+  const plan = await bigCity();
+  const screen = { w: 962, h: 704, height: 704, fieldOfView };
+  const half = Math.tan((fieldOfView / 2) * (Math.PI / 180)) * 0.9;
+  const middleOf = (list: { x: number; z: number }[]) => ({ x: list.reduce((sum, b) => sum + b.x, 0) / list.length, y: 0, z: list.reduce((sum, b) => sum + b.z, 0) / list.length });
+  const staysInSight = (shot: Shot & { turn: number; tilt: number }, middle: { x: number; y: number; z: number }, what: string) => {
+    for (let step = 0; step < 8; step++) {
+      const { x, y } = landing({ ...shot, turn: shot.turn + (step * Math.PI) / 4 }, screen)(middle);
+      assert.ok(x > screen.w * 0.2 && x < screen.w * 0.8 && y > 0 && y < screen.h, `${what} is at ${Math.round(x)}, ${Math.round(y)} after ${step} turns`);
+    }
+  };
+  for (const b of plan.buildings) {
+    staysInSight(buildingShot(plan, b.index, 0.62, screen, (x) => x.h), { x: b.x, y: b.h / 2, z: b.z }, b.file.path);
+    const near = [b, plan.buildings[(b.index + 1) % plan.buildings.length]];
+    staysInSight(stopsShot(plan, near.map(({ index }, i) => ({ index, sign: `${i + 1}. f.ts` })), 0.62, screen, (x) => x.h), middleOf(near), `the answer with ${b.file.path}`);
+    const open = { ...b, w: 9, d: 9, h: 8 }; // as big as an open building
+    staysInSight({ ...frame(cornersOf([open]), 0.62, 1.14, half * (screen.w / screen.height), half), turn: 0.62, tilt: 1.14 }, { x: b.x, y: 4, z: b.z }, `the open ${b.file.path}`);
+  }
+});
+
 test("an answer shows all its stops with their whole signs, on a laptop and on a big screen", async () => {
   const plan = await bigCity();
   // How wide each sign was in Chrome, in pixels, with the number in front.

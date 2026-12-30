@@ -235,6 +235,33 @@ for (const [name, width, height] of [["a big screen", 1920, 1080], ["a laptop", 
   });
 }
 
+test("with a file open, the camera buttons turn around its building and zoom in on it", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const files: Record<string, string> = {};
+  for (let i = 0; i < 240; i++) files[`${["api", "web", "docs", "tests", "app", "shop", "mail", "maps"][i % 8]}/f${i}.ts`] = "export const a = 1;\n".repeat(10 + (i % 30) * 6);
+  await pickFolder(page, info.outputPath("town"), files);
+  await expectCity(page);
+  const name = "f125.ts"; // in a corner of the town
+  await searchBox(page).fill(name);
+  await page.getByRole("option", { name: new RegExp(`^${name}`) }).click();
+  const edge = (await panel(page, name).boundingBox())!.x;
+  const sign = page.locator(".sign-building:not(.gone)").getByRole("button", { name });
+  /** Where the sign is, from 0 at the left of the city to 1 at the panel. Only once the city has been drawn again: before that, it's still in its old place. */
+  const place = async () => {
+    await page.evaluate(async () => { for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame); });
+    const box = (await sign.count()) ? await sign.boundingBox() : null;
+    return box ? (box.x + box.width / 2) / edge : NaN;
+  };
+  await expect.poll(place, { message: `${name} is open` }).toBeCloseTo(0.5, 1);
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  expect(await place(), `${name} from closer by`).toBeCloseTo(0.5, 1);
+  await page.getByRole("button", { name: "Zoom out" }).click();
+  for (let turn = 1; turn <= 4; turn++) {
+    await page.getByRole("button", { name: "Turn left" }).click();
+    expect(await place(), `${name} after ${turn} turns`).toBeCloseTo(0.5, 1);
+  }
+});
+
 test("night stays after a reload and on the start page, until the visitor chooses day", async ({ page }) => {
   const time = () => page.evaluate(() => document.documentElement.dataset.theme);
   await openCity(page);

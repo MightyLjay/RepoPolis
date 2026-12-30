@@ -33,19 +33,25 @@ export function frame(points: Point[], turn: number, tilt: number, tanX: number,
 
   // How far back each edge of the screen asks us to stand, if we looked straight at 0,0,0.
   let l = -Infinity, r = -Infinity, t = -Infinity, b = -Infinity;
+  let front = -Infinity, rear = Infinity;
   for (const p of points) {
     const near = dot(p, back), x = dot(p, right) / tanX, y = dot(p, up) / tanY;
     r = Math.max(r, near + x);
     l = Math.max(l, near - x);
     t = Math.max(t, near + y);
     b = Math.max(b, near - y);
+    front = Math.max(front, near);
+    rear = Math.min(rear, near);
   }
   // Looking a bit to the side gives the same room left and right, and the same above and below.
   const aside = ((r - l) / 2) * tanX;
   const above = ((t - b) / 2) * tanY;
+  // Turning the camera goes around the target, so that has to be in the middle of the points. With the target further away
+  // or closer by, the picture would be the same, but the points would swing off the screen at the first turn.
+  const deep = (front + rear) / 2;
   return {
-    target: { x: right.x * aside + up.x * above, y: right.y * aside + up.y * above, z: right.z * aside + up.z * above },
-    distance: Math.max((r + l) / 2, (t + b) / 2),
+    target: { x: right.x * aside + up.x * above + back.x * deep, y: right.y * aside + up.y * above + back.y * deep, z: right.z * aside + up.z * above + back.z * deep },
+    distance: Math.max((r + l) / 2, (t + b) / 2) - deep,
   };
 }
 
@@ -63,7 +69,7 @@ function frameWithSigns(points: Point[], signs: StandingSign[], turn: number, ti
   // less than the one before: on a narrow screen a sign counts for at most 0.6 of the room beside it.
   for (let round = 0; round < 12; round++) {
     const edges = signs.flatMap((sign) => {
-      const away = shot.distance - dot(sign, back);
+      const away = shot.distance + dot(shot.target, back) - dot(sign, back);
       const side = Math.min(sign.half, tanX * 0.6) * away, top = Math.min(sign.above, tanY * 0.6) * away;
       return [-side, side].map((across) => ({ x: sign.x + right.x * across + up.x * top, y: sign.y + up.y * top, z: sign.z + right.z * across + up.z * top }));
     });
