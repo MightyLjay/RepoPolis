@@ -139,13 +139,16 @@ export function plainFolderName(path: string): string {
   return tidy(last);
 }
 
-/** "compiler/packages/plugin/src/fixtures" → "compiler/…/src/fixtures" */
+/** "compiler/packages/plugin/src/fixtures" → "compiler/…/src/fixtures", and a long name → "…and-Grouping.ipynb" */
 export function shortPath(path: string, longest = 34): string {
   if (path.length <= longest) return path;
   const parts = path.split("/");
   const end = parts.slice(-2).join("/");
   const short = parts.length > 3 ? `${parts[0]}/…/${end}` : end;
-  return short.length <= longest ? short : `…${short.slice(1 - longest)}`;
+  if (short.length <= longest) return short;
+  // The end tells more than the start, but half a word looks like a mistake. So go on to where the next word begins.
+  const rest = short.slice(1 - longest), next = rest.search(/(?<=[/_.\s-])[^/_.\s-]|(?<=[a-z0-9])[A-Z]/);
+  return `…${next > 0 && next < rest.length / 2 ? rest.slice(next) : rest}`;
 }
 
 function tidy(name: string): string {

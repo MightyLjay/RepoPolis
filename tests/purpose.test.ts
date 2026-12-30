@@ -128,6 +128,30 @@ test("a description below the imports counts too", () => {
   assert.equal(says("a.ts", `import a from 'a';\nstart();\n\n${why}\n`), undefined);
 });
 
+test("a notebook is explained by its title, or else by its name without the number of the chapter", async () => {
+  const notebook = (...cells: [type: string, source: string | string[]][]) => JSON.stringify({ cells: cells.map(([cell_type, source]) => ({ cell_type, source })) });
+  const is = await purposes({
+    "book/05.02-Introducing-Scikit-Learn.ipynb": notebook(["markdown", "*From the book. The text is free.*"], ["markdown", ["# Introducing Scikit-Learn\n", "\n", "It learns."]]),
+    "book/05.06-Linear-Regression.ipynb": notebook(["code", ["# load the data\n", "import pandas"]]),
+    "old/titanic_analysis.ipynb": notebook(["markdown", "## Who survived?"]),
+    "ml/01_landscape.ipynb": notebook(["markdown", "**Chapter 1 – The landscape**"], ["markdown", "**Run every cell first.**"], ["markdown", "# Setup"], ["markdown", "# Code example 1-1"]),
+    "ml/02_houses.ipynb": notebook(["markdown", "## 1. Import the libraries"], ["markdown", "## Requirements:"]),
+    "old/empty.ipynb": "",
+    "old/broken.ipynb": '{ "cells": [{ "cell_type": "markdown", "source": ["# Half',
+    "old/no-cells.ipynb": "[]",
+    "docs/1.2-release.md": "No title.",
+  });
+  assert.equal(is["book/05.02-Introducing-Scikit-Learn.ipynb"], 'A notebook, with text and code: "Introducing Scikit-Learn".');
+  assert.equal(is["book/05.06-Linear-Regression.ipynb"], "A notebook, with text and code, judging by its name about: linear regression."); // "# load the data" is a comment
+  assert.equal(is["old/titanic_analysis.ipynb"], 'A notebook, with text and code: "Who survived?".');
+  assert.equal(is["ml/01_landscape.ipynb"], 'A notebook, with text and code: "Chapter 1 – The landscape".');
+  assert.equal(is["ml/02_houses.ipynb"], "A notebook, with text and code, judging by its name about: 02 houses."); // every notebook has such headings
+  assert.match(is["old/empty.ipynb"], /judging by its name about: empty\.$/);
+  assert.match(is["old/broken.ipynb"], /judging by its name about: broken\.$/);
+  assert.match(is["old/no-cells.ipynb"], /judging by its name about: no cells\.$/);
+  assert.match(is["docs/1.2-release.md"], /about: release\.$/);
+});
+
 test("files that every project has are explained by their name", async () => {
   const is = await purposes({
     "README.md": "# Shop", "docs/README.md": "# Docs", "LICENSE": "MIT", "package.json": "{}", "tsconfig.json": "{}", ".gitignore": "x", "Dockerfile": "FROM x", "go.mod": "module x",

@@ -107,7 +107,8 @@ function listedLoosely(names: string[], good: number): string {
   return shown >= all.length ? listed(all) : `${all.slice(0, shown).join(", ")}, and more`;
 }
 
-const baseOf = (path: string) => nameOfFile(path).replace(/(?<=.)\.[^]*$/, "");
+/** The name without its ending. The dot in "05.02-Linear-Regression.ipynb" is part of a chapter's number, which says nothing. */
+const baseOf = (path: string) => nameOfFile(path).replace(/^\d+(\.\d+)+[-_ ]+(?=\p{L})/u, "").replace(/(?<=.)\.[^]*$/, "");
 /** What a test is about. In "req.baseUrl.js" the part after the dot says it. */
 const testedBy = (path: string) => wordsOf(nameOfFile(path).replace(/(\.d)?\.\w+$/, "").replace(/^test_|[._-]?(tests?|spec)$/gi, ""));
 const folderOf = (path: string) => path.split("/").slice(-2, -1)[0] ?? "";
@@ -181,7 +182,7 @@ function purposeOf(file: RepoFile, roads: Around): Purpose {
   const famous = byName(file);
   if (famous) return { text: famous, by: "map" };
   // The title of a page or a document isn't a sentence, so it gets one around it.
-  if (file.about && file.language !== "markdown" && file.language !== "html") return { text: file.about, by: "author" };
+  if (file.about && !["markdown", "html", "notebook"].includes(file.language)) return { text: file.about, by: "author" };
   return { text: byPlace(file, roads) ?? byContents(file, roads), by: "map" };
 }
 
@@ -249,6 +250,7 @@ function byPlace(file: RepoFile, { to, from, twin, amongSpecs }: Around): string
   const texts = (isData ? /(^|\/)(locales?|i18n|translations?|langs?|languages)\//i : /(^|\/)(locales?|i18n|translations?|langs?)\//i).exec(path);
   if (texts && (isData || isLanguage(base))) return textsIn(path.slice(texts.index + texts[0].length));
   if (language === "markdown") return file.about ? `A document: "${file.about}".` : `A document, judging by its name about: ${wordsOf(base)}.`;
+  if (language === "notebook") return file.about ? `A notebook, with text and code: "${file.about}".` : `A notebook, with text and code, judging by its name about: ${wordsOf(base)}.`;
   if (language === "html") return file.about ? `The page "${file.about}".` : base === "index" ? "The first page visitors see." : `A page: ${wordsOf(base)}.`;
   if (/\.(erb|haml|slim|hbs|ejs|pug|jinja2?|j2|tmpl|liquid|mustache|twig|gohtml|cshtml|razor)$/.test(path)) return `A template for a page: ${wordsOf(base)}.`;
   if (isStyle(file)) {

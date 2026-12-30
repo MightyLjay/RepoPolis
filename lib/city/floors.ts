@@ -45,8 +45,8 @@ export function filesByUse(files: RepoFile[]): RepoFile[] {
 }
 
 /** "app/api/ask/route.ts" in the folder "app" is "api/ask/route.ts". One folder can hold six files called route.ts. */
-export function nameInFolder(path: string, folder: string): string {
-  return shortPath(folder === "(root)" ? path : path.slice(folder.length + 1), 30);
+export function nameInFolder(path: string, folder: string, longest = 30): string {
+  return shortPath(folder === "(root)" ? path : path.slice(folder.length + 1), longest);
 }
 
 /** What gets a floor in an open folder: a file, or a subfolder when there are too many files for one building. */

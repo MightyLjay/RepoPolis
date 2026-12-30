@@ -52,6 +52,7 @@ export function openingWords(path: string, content: string, symbols: CodeSymbol[
   if (isSecretFile(path)) return undefined;
   const language = languageOf(path);
   if (language === "markdown") return titleOfDocument(content.slice(0, TOP_OF_A_PAGE));
+  if (language === "notebook") return titleOfNotebook(content);
   const title = language === "html" ? titleOfPage(content.slice(0, TOP_OF_A_PAGE)) : undefined;
   const marks = MARKS.get(language);
   if (title || !marks) return title;
@@ -298,6 +299,23 @@ function sentence(text: string): string {
 }
 
 /** The first heading of a document. */
+/** Headings that half of all notebooks have. They're about one part, and not about the whole. */
+const SAME_IN_NOTEBOOKS = /^#{1,3}\s+(\d[\d.]*\s+)?(setup|imports?|import(ing)? (the )?(libraries|modules|packages|dependencies)|introduction|overview|install(ation|ing)?( .{1,30})?|requirements|prerequisites|(table of )?contents|toc)\W*$/i;
+/** Some notebooks have their title in bold: "**Chapter 1 – The landscape**". With a full stop it's a remark. */
+const BOLD_TITLE = /^\s*\*\*([^*]{1,90}[^*\s.:!,;])\*\*\s*$/;
+
+/** A notebook is JSON with pieces of text and code. A "#" is a heading in the text, and a comment in the code. */
+function titleOfNotebook(content: string): string | undefined {
+  try {
+    const cells = (JSON.parse(content) as { cells?: { cell_type?: unknown; source?: unknown }[] }).cells ?? [];
+    const texts = cells.filter((c) => c.cell_type === "markdown").slice(0, 10).map((c) => (Array.isArray(c.source) ? c.source.join("") : String(c.source ?? "")));
+    const lines = texts.join("\n").slice(0, TOP_OF_A_PAGE).split("\n");
+    return titleOfDocument(lines.map((l) => (SAME_IN_NOTEBOOKS.test(l.trim()) ? "" : l.replace(BOLD_TITLE, "# $1"))).join("\n"));
+  } catch {
+    return undefined; // an empty or broken notebook, which is no reason to stop
+  }
+}
+
 function titleOfDocument(top: string): string | undefined {
   const lines = top.replace(/^\uFEFF/, "").split("\n").map((l) => l.trim().slice(0, 400));
   let i = 0;

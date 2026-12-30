@@ -174,7 +174,7 @@ export function heightOf(file: RepoFile): number {
 /** How much of a building still sticks out while an answer is open and the building isn't part of it. */
 export const sunkHeight = (height: number) => Math.min(height, 1 + height * 0.12);
 
-const DOCS = new Set(["markdown", "text", "document"]);
+const DOCS = new Set(["markdown", "text", "document", "notebook"]);
 
 function kindOf(file: RepoFile): BuildingKind {
   if (mediaKind(file.path)) return "kiosk";

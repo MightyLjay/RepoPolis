@@ -78,7 +78,7 @@ function Folder({ path, label, files, purposes, open: openAtFirst, explain, onGo
           <ul>
             {shown.map((f) => (
               <li key={f.path}>
-                <button type="button" className="link" onClick={() => onGo(f.path)} title={f.path}><code><LongName text={nameInFolder(f.path, path)} /></code></button>
+                <button type="button" className="link" onClick={() => onGo(f.path)} title={f.path}><code><LongName text={nameInFolder(f.path, path, 60)} /></code></button>
                 <span><PurposeText purpose={purposes.get(f.path)} /></span>
               </li>
             ))}

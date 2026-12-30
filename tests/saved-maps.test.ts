@@ -22,6 +22,7 @@ const SAMPLE = {
   "lib/till.rb": "# frozen_string_literal: true\n\n# Adds up what you buy.\nmodule Shop\n  class Till\n    def add(price)\n    end\n  end\nend\n",
   "go/main.go": "// Copyright 2024 Someone. All rights reserved.\n\n// Package main counts bread.\npackage main\n\nfunc main() {}\n",
   "java/Gson.java": "package a;\n\n/**\n * This is the main class for using {@link Gson}. It <b>turns</b> objects into text.\n */\npublic final class Gson {\n  void toJson() {}\n}\n",
+  "notes/01.1-Bread.ipynb": JSON.stringify({ cells: [{ cell_type: "code", source: ["# not a title"] }, { cell_type: "markdown", source: ["# Baking bread\n", "Slowly."] }] }),
   ".github/workflows/test.yml": "# Runs the tests for every change.\nname: Tests\non: push\n",
 };
 
@@ -31,5 +32,5 @@ test("saved maps from before an improvement aren't used any more", async () => {
   const version = mapKey({ owner: "corner", name: "shop", ref: "" }, "c".repeat(40)).split(":")[1];
   // When this fails, the same files give another map than before. If it's better, or has another shape, raise VERSION in
   // lib/server/maps.ts by one. Then put the new version and the new print here.
-  assert.deepEqual({ version, print }, { version: "8", print: "0f3ff33df25e" });
+  assert.deepEqual({ version, print }, { version: "9", print: "e912afe79bb8" });
 });

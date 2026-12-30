@@ -23,6 +23,7 @@ const EXTENSIONS = new Map(Object.entries({
   css: "css", scss: "scss", sass: "scss", less: "less",
   html: "html", htm: "html",
   md: "markdown", mdx: "markdown", rst: "markdown", adoc: "markdown", txt: "text",
+  ipynb: "notebook",
   json: "json", yml: "yaml", yaml: "yaml", toml: "toml",
   sql: "sql", sh: "shell", bash: "shell",
   pdf: "document", doc: "document", docx: "document", xls: "document", xlsx: "document", ppt: "document", pptx: "document", epub: "document",

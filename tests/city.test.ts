@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { buildingShot, cityShot, cornersOf, frame, stopsShot, type Shot } from "../lib/city/framing.ts";
 import { planCity, type CityPlan } from "../lib/city/layout.ts";
 import { allRoads, arch, highways, roadsOfBuilding } from "../lib/city/roads.ts";
-import { districtSigns, placeStops, touches } from "../lib/city/signs.ts";
+import { districtSigns, placeStops, shortPath, touches } from "../lib/city/signs.ts";
 import { treemap, type Rect } from "../lib/city/treemap.ts";
 import { mapOf } from "./helpers.ts";
 
@@ -244,4 +244,13 @@ test("a stop's sign gives its number before another stop gets its whole name", (
   const [edge] = placeStops([stop(3, 100, 1)], 0, 400);
   assert.ok(edge!.whole && edge!.box.l === 0, "moves inwards at the side of the screen");
   assert.deepEqual(placeStops([stop(200, 100, 1)], 0, 400, [{ l: 0, r: 400, t: 0, b: 400 }]), [null], "keeps off what's already there");
+});
+
+test("a name that's too long for its sign is cut between two words", () => {
+  assert.equal(shortPath("source/core/Ky.ts", 30), "source/core/Ky.ts");
+  assert.equal(shortPath("compiler/packages/plugin/src/fixtures"), "compiler/…/src/fixtures");
+  assert.equal(shortPath("03.05-Hierarchical-Indexing.ipynb", 30), "…Hierarchical-Indexing.ipynb");
+  assert.equal(shortPath("AVeryLongFileNameForTestingTheLayout.js", 30), "…NameForTestingTheLayout.js");
+  // One endless word has no such place.
+  assert.equal(shortPath(`${"a".repeat(40)}.ts`, 30), `…${"a".repeat(26)}.ts`);
 });

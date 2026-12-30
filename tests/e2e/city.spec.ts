@@ -783,6 +783,20 @@ for (const [device, width, height] of [["a phone", 412, 839], ["a laptop", 1366,
   });
 }
 
+test("a project of notebooks says what each one is about, with its whole name", async ({ page }, info) => {
+  const notebook = (title: string) => JSON.stringify({ cells: [{ cell_type: "markdown", source: [`# ${title}\n`] }] });
+  await pickFolder(page, info.outputPath("book"), {
+    "notebooks/03.08-Aggregation-and-Grouping.ipynb": notebook("Aggregation and Grouping"),
+    "notebooks/05.06-Linear-Regression.ipynb": notebook("In Depth: Linear Regression"),
+  });
+  await expectCity(page);
+  await expect(page.locator(".legend-languages")).toContainText("Notebooks");
+  await page.getByRole("button", { name: "What is each file for?" }).click();
+  const row = page.locator(".file-guide li").filter({ hasText: "Grouping" });
+  await expect(row.getByRole("button")).toHaveText("03.08-Aggregation-and-Grouping.ipynb");
+  await expect(row).toContainText('A notebook, with text and code: "Aggregation and Grouping".');
+});
+
 test("in high contrast you still see what a colour means, and what is chosen", async ({ page }) => {
   await page.emulateMedia({ forcedColors: "active" });
   const colour = (part: Locator) => part.evaluate((e) => getComputedStyle(e).backgroundColor);
