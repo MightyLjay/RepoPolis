@@ -305,6 +305,43 @@ for (const [name, width, height] of [["a phone", 412, 839], ["a phone on its sid
   });
 }
 
+for (const [name, width, height] of [["a phone", 412, 839], ["a phone on its side", 863, 360], ["a laptop", 1366, 768]] as const) {
+  test(`on ${name}, the sign of a folder is never cut off`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height });
+    const folders = ["api", "web/components", "documents", "tests", "app/screens", "shop", "mail/templates", "maps"];
+    await pickFolder(page, info.outputPath("big"), Object.fromEntries(Array.from({ length: 240 }, (_, i) => [`${folders[i % 8]}/f${i}.ts`, "export const a = 1;\n".repeat(10 + (i % 30) * 6)])));
+    await expectCity(page);
+    let seen = 0;
+    /** The folder signs of which a part lies outside the picture, or under something else. */
+    const cut = async () => {
+      const { all, bad } = await page.evaluate(() => {
+        const picture = document.querySelector("canvas")!.getBoundingClientRect();
+        const over = [...document.querySelectorAll(".panel, .legend, .tour-bar, .camera-buttons, .city-start button")].map((it) => it.getBoundingClientRect()).filter((box) => box.width);
+        const signs = [...document.querySelectorAll(".sign-district:not(.gone) button")].map((it) => ({ name: it.textContent, box: it.getBoundingClientRect() }));
+        const bad = signs.filter(({ box }) => box.left < picture.left || box.right > picture.right || box.top < picture.top || box.bottom > picture.bottom || over.some((o) => box.left < o.right - 1 && box.right > o.left + 1 && box.top < o.bottom - 1 && box.bottom > o.top + 1));
+        return { all: signs.length, bad: bad.map(({ name }) => name) };
+      });
+      seen += all;
+      return bad;
+    };
+    await expect.poll(cut, { message: "with the whole city" }).toEqual([]);
+    expect(seen, "signs in the first view").toBeGreaterThan(0);
+    // From close by, the camera looks past many other folders.
+    for (const file of ["f36.ts", "f81.ts", "f126.ts", "f179.ts", "f231.ts"]) {
+      await searchBox(page).fill(file);
+      await page.getByRole("option", { name: file }).first().click();
+      await expect(panel(page, file)).toBeVisible();
+      await page.waitForTimeout(500); // the camera is there
+      await expect.poll(cut, { message: `beside ${file}` }).toEqual([]);
+    }
+    await ask(page, "Where are f36, f81 and f126?");
+    await page.getByRole("button", { name: "Start the tour" }).click();
+    await expect(page.getByRole("region", { name: "Guided tour" })).toBeVisible();
+    await page.waitForTimeout(500);
+    await expect.poll(cut, { message: "on a tour" }).toEqual([]);
+  });
+}
+
 test("with a file open, the camera buttons turn around its building and zoom in on it", async ({ page }, info) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   const files: Record<string, string> = {};

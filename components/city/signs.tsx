@@ -18,6 +18,11 @@ interface MoverProps {
 /** How high the five camera buttons are together, with the room below them, in pixels. */
 const CAMERA_BUTTONS_HIGH = 240;
 
+/** Everything that can lie over the city. */
+const OVER_CITY = ".panel, .legend, .tour-bar, .camera-buttons, .notice, .city-start button, .start-card, .start-caption";
+/** Seconds between two looks at where those are, because measuring is slow. */
+const LOOK_AGAIN = 0.2;
+
 /** Moves the HTML signs along with the camera. Runs inside the canvas, the signs live outside it. */
 export function SignMover({ signs, layer, covered, coveredBelow, cameraButtons }: MoverProps) {
   const at = useRef(new Vector3());
@@ -41,9 +46,20 @@ export function SignMover({ signs, layer, covered, coveredBelow, cameraButtons }
     return box;
   };
 
-  useFrame(({ camera, size }) => {
+  const over = useRef<{ boxes: Box[]; age: number }>({ boxes: [], age: Infinity });
+  const lookOver = (seconds: number) => {
+    over.current.age += seconds;
+    if (over.current.age < LOOK_AGAIN) return over.current.boxes;
+    const { left, top } = layer.current!.getBoundingClientRect();
+    const boxes = [...document.querySelectorAll(OVER_CITY)].map((it) => it.getBoundingClientRect()).filter((box) => box.width);
+    over.current = { boxes: boxes.map((box) => ({ l: box.left - left, r: box.right - left, t: box.top - top, b: box.bottom - top })), age: 0 };
+    return over.current.boxes;
+  };
+
+  useFrame(({ camera, size }, seconds) => {
     const elements = layer.current?.children;
     if (!elements || elements.length !== signs.length) return;
+    const covers = lookOver(seconds);
     if (order.current.signs !== signs) order.current = { signs, sorted: signs.map((_, i) => i).sort((a, b) => signs[b].priority - signs[a].priority), widths: [] };
     const taken: Box[] = [];
     let stopsDone = false;
@@ -113,8 +129,11 @@ export function SignMover({ signs, layer, covered, coveredBelow, cameraButtons }
         const width = sign.kind === "district" ? Math.max(sign.text.length * 4.6, (sign.detail?.length ?? 0) * 3.4) + 14 : halfWidthOf(sign.text) + 3;
         const half = Math.min(size.width * 0.35, width);
         const box = { l: x - half, r: x + half, t: y - (sign.detail ? 58 : SIGN_HEIGHT), b: y };
-        // What the visitor asked for goes first: a folder's sign in front of it would hide it.
-        show = !(buttons && touches(box, buttons)) && ![...taken, front, ...(sign.kind === "district" && sign.priority < 9000 ? lit : [])].some((o) => touches(box, o));
+        // What the visitor asked for goes first: a folder's sign in front of it would hide it. And half a name says nothing,
+        // so the sign of a folder is there with all of its text, or not at all.
+        const extra = sign.kind === "district" && sign.priority < 9000;
+        const whole = !extra || (box.l > 0 && box.r < size.width && box.t > 0 && box.b < size.height && !covers.some((o) => touches(box, o)));
+        show = whole && !(buttons && touches(box, buttons)) && ![...taken, front, ...(extra ? lit : [])].some((o) => touches(box, o));
         if (show) taken.push(box);
       }
       element.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
