@@ -113,6 +113,32 @@ test("a link to a file that isn't on the map says so", async ({ page }) => {
   await expect(page.getByText("That file isn't in this city")).toBeHidden();
 });
 
+for (const [name, width, height] of [["a phone", 412, 839], ["a small phone", 320, 568], ["a phone on its side", 740, 360], ["a tablet", 820, 1180], ["a laptop", 1366, 768]] as const) {
+  test(`on ${name}, a note covers nothing you need`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/corner/shop?file=src/pages/orders/history/gone-since-last-summer.js");
+    await expectCity(page);
+    const note = page.getByRole("status").filter({ hasText: "gone-since" });
+    const around = { note, search: searchBox(page), tour: page.getByRole("button", { name: "Take a first tour" }), guide: page.getByRole("button", { name: "What is each file for?" }), out: page.getByRole("button", { name: "Zoom out" }), help: page.getByText("How to read the city").first() };
+    await expect(note).toBeVisible();
+    const boxes = Object.fromEntries(await Promise.all(Object.entries(around).map(async ([what, at]) => [what, (await at.boundingBox())!] as const)));
+    for (const [what, box] of Object.entries(boxes)) {
+      expect(box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height, `${what} is on the screen: ${JSON.stringify(box)}`).toBe(true);
+      const { x, y, width: w, height: h } = boxes.note;
+      if (what !== "note") expect(box.x + box.width <= x || x + w <= box.x || box.y + box.height <= y || y + h <= box.y, `the note is clear of: ${what}`).toBe(true);
+    }
+    // In the list it's part of the page.
+    await page.getByRole("button", { name: "List", exact: true }).click();
+    const [above, title] = [(await note.boundingBox())!, (await page.getByRole("heading", { name: "corner/shop" }).last().boundingBox())!];
+    expect(above.y + above.height, "the note stands above the title of the list").toBeLessThanOrEqual(title.y);
+    await page.getByRole("button", { name: "City", exact: true }).click();
+    // What you look for comes over the note, and the buttons work while it's there.
+    await searchBox(page).fill("cart");
+    await page.getByRole("option", { name: /cart\.js/ }).first().click();
+    await expect(panel(page, "cart.js")).toBeVisible();
+  });
+}
+
 test("night stays after a reload and on the start page, until the visitor chooses day", async ({ page }) => {
   const time = () => page.evaluate(() => document.documentElement.dataset.theme);
   await openCity(page);

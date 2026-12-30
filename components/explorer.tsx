@@ -347,6 +347,12 @@ export function Explorer({ map, source, shared = null }: Props) {
   // On a phone the caption bar replaces the panel during a tour, or there'd be no city left to see.
   const answerPanel = !place && open && !(sheet && touring);
   const panelOpen = !!place || answerPanel;
+  const toKnow = (notice || missing) && (
+    <div className="notice" role="status">
+      <p>{[missing, notice].filter(Boolean).join(" ")}</p>
+      <button type="button" onClick={() => { setNotice(""); setMissing(""); }}>OK</button>
+    </div>
+  );
 
   return (
     <div className="explorer">
@@ -369,6 +375,7 @@ export function Explorer({ map, source, shared = null }: Props) {
       <main ref={main} tabIndex={-1} className={trouble === "lost" && !showList ? "stage stopped" : "stage"}>
         {showList ? (
           <div className="list-page">
+            {toKnow}
             {has3D === false && <p className="note">Your browser can&apos;t show 3D, so here is the same map as a list.</p>}
             {trouble === "failed" && <p className="note">The 3D view couldn&apos;t start, so here is the same map as a list. Press &quot;City&quot; to try again.</p>}
             <ListView map={map} labels={labels} purposes={purposes} atGuide={atGuide} explainFolder={explainFolder} onGo={(path) => (plan.byPath.has(path) ? goToFile(path) : goToFolder(path))} />
@@ -401,20 +408,23 @@ export function Explorer({ map, source, shared = null }: Props) {
               />
             </SceneGuard>
             <Legend map={map} layer={layer} onLayer={setLayer} camera={camera} quiet={open} />
-            {!open && !place && (
-              <div className="city-start">
-                {canTour && <button type="button" className="primary" onClick={guide.firstTour}>Take a first tour</button>}
-                <button type="button" onClick={() => showListView(true)}>What is each file for?</button>
-              </div>
-            )}
             {hover && hover.pick.kind !== "floor" && <Tooltip plan={plan} hover={hover} purposes={purposes} />}
-            {trouble === "lost" && (
-              <div className="notice" role="alert">
-                <p>The 3D view stopped, most likely because the graphics card ran out of room.</p>
-                <button type="button" className="primary" onClick={() => start3D()}>Start it again</button>
-                <button type="button" onClick={() => showListView()}>Show the list</button>
-              </div>
-            )}
+            <div className="over-city">
+              {toKnow}
+              {trouble === "lost" && (
+                <div className="notice" role="alert">
+                  <p>The 3D view stopped, most likely because the graphics card ran out of room.</p>
+                  <button type="button" className="primary" onClick={() => start3D()}>Start it again</button>
+                  <button type="button" onClick={() => showListView()}>Show the list</button>
+                </div>
+              )}
+              {!open && !place && (
+                <div className="city-start">
+                  {canTour && <button type="button" className="primary" onClick={guide.firstTour}>Take a first tour</button>}
+                  <button type="button" onClick={() => showListView(true)}>What is each file for?</button>
+                </div>
+              )}
+            </div>
           </>
         )}
         {place?.kind === "building" && (
@@ -472,12 +482,6 @@ export function Explorer({ map, source, shared = null }: Props) {
         )}
         {touring && !place && <TourBar stops={answer.stops} current={stop} onStop={goToStop} onFinish={finishTour} onOpenFile={goToFile} />}
       </main>
-      {(notice || missing) && (
-        <div className="notice" role="status">
-          <p>{[missing, notice].filter(Boolean).join(" ")}</p>
-          <button type="button" onClick={() => { setNotice(""); setMissing(""); }}>OK</button>
-        </div>
-      )}
       {sharing && <ShareWindow map={map} onClose={() => setSharing(false)} />}
       {guide.permission && <Permission folder={map.repo.name} onChoice={guide.permission} />}
       {code && <CodeViewer source={source} {...code} onClose={() => setCode(null)} />}

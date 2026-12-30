@@ -203,7 +203,11 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
 .language-bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--paper-2); }
 
 /* --- Answers and tours --- */
-.city-start { position: absolute; z-index: 1; left: 50%; bottom: 22px; translate: -50%; display: flex; gap: 10px; }
+/* Notes at the top, the buttons to start with at the bottom. On a phone they stand under each other, so nothing is ever covered. */
+.over-city { position: absolute; inset: 14px 12px 22px; display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none; }
+.over-city > * { pointer-events: auto; }
+.explorer:has(.panel) .over-city { right: 404px; }
+.city-start { z-index: 1; margin-top: auto; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .city-start button { min-height: 48px; padding: 10px 22px 8px; border-radius: 24px; font-size: 16px; font-weight: 700; white-space: nowrap; box-shadow: var(--shadow); }
 .explain { justify-self: start; min-height: 44px; }
 .explanation { padding: 14px 16px 12px; background: var(--lamplight); border-radius: 10px; }
@@ -254,8 +258,7 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
 .share-picture { display: block; width: 100%; height: auto; border-radius: 10px; background: #0b2338; }
 .snippet { width: 100%; padding: 10px 12px 8px; background: var(--paper-2); border-radius: 8px; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
 .copy-by-hand { flex: 1 1 100%; font-family: var(--mono); font-size: 13px; }
-.stage > .notice { top: 14px; }
-.notice { position: absolute; z-index: 6; top: 76px; left: 50%; translate: -50%; display: flex; align-items: center; gap: 14px; width: min(560px, calc(100vw - 24px)); padding: 12px 14px; background: var(--lamplight); border-radius: 12px; box-shadow: var(--shadow); }
+.notice { z-index: 4; display: flex; align-items: center; gap: 14px; width: min(560px, 100%); padding: 12px 14px; background: var(--lamplight); border-radius: 12px; box-shadow: var(--shadow); }
 .notice p { flex: 1; overflow-wrap: anywhere; }
 
 /* --- Code --- */
@@ -283,6 +286,7 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
 .stat-detail { font-size: 13px; }
 .list-page .note { background: var(--paper); }
 .list-page > .note { max-width: 1080px; margin: 0 auto 16px; }
+.list-page > .notice { width: auto; max-width: 1080px; margin: 0 auto 20px; box-shadow: none; }
 .districts { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); align-items: start; gap: 12px; }
 .district { background: var(--paper); border-radius: 10px; padding: 14px; }
 .explained:focus { outline: none; }
@@ -362,7 +366,8 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
   .explorer:has(.panel) .list-page { padding-right: 20px; padding-bottom: 54vh; }
   .file-guide li { grid-template-columns: minmax(0, 1fr); }
   .explorer:has(.panel) :is(.legend, .camera-buttons), .explorer:has(.tour-bar) :is(.legend, .camera-buttons) { display: none; }
-  .city-start { top: 12px; bottom: auto; gap: 8px; }
+  .over-city, .explorer:has(.panel) .over-city { inset: 12px 12px 10px; }
+  .city-start { margin-top: 0; gap: 8px; }
   .city-start button { min-height: 44px; padding: 8px 14px 6px; font-size: 15px; }
   .tour-bar { bottom: 10px; padding: 14px; }
   .start { align-items: flex-end; }
@@ -371,6 +376,7 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
   .start-form div { flex-direction: column; }
   .start-caption { top: 12px; bottom: auto; left: 12px; right: auto; }
 }
+@media (max-width: 350px) { .city-start button { padding-inline: 10px; font-size: 14px; } }
 /* A phone on its side, or a page zoomed in to 200%: every pixel of height counts, so the panel goes beside the city. */
 @media (max-height: 500px) and (min-width: 560px) {
   .top-bar { flex-wrap: nowrap; gap: 8px; padding: 4px 10px; }
@@ -391,7 +397,9 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
   .tour-caption { margin-top: 2px; font-size: 14px; line-height: 1.35; }
   .tour-title { font-size: 16px; }
   .explorer:has(.panel) .tour-bar { left: 8px; translate: none; width: calc(50vw - 24px); }
-  .city-start { top: auto; bottom: 10px; left: auto; right: 70px; translate: none; }
+  .over-city { inset: 8px 12px 10px; }
+  .explorer:has(.panel) .over-city { inset: 8px calc(min(376px, 50vw) + 16px) 10px 12px; }
+  .city-start { margin-top: auto; align-self: flex-end; margin-right: 58px; }
   .city-start button { min-height: 40px; } /* between the key and the camera buttons */
   .start-card { margin-block: 12px; padding: 16px 20px; gap: 10px; }
 }

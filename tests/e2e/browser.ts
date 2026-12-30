@@ -52,7 +52,7 @@ export async function ask(page: Page, question: string): Promise<void> {
 /** Waits until the 3D view has drawn something: an empty canvas has one colour, a city has hundreds. */
 export async function expectCity(page: Page): Promise<void> {
   const canvas = page.locator("canvas");
-  await expect(canvas).toBeVisible();
+  await expect(canvas).toBeVisible({ timeout: 30_000 }); // the first page after a start can take a while on a busy computer
   await expect.poll(() => coloursOf(canvas), { message: "colours in the city", timeout: 30_000 }).toBeGreaterThan(200);
 }
 
