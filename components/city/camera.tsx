@@ -52,17 +52,20 @@ export function CameraRig({ plan, view, open, handle, covered, coveredBelow, red
   const picture = canvas.closest<HTMLElement>(".scene") ?? canvas;
   const shift = useRef({ x: 0, y: 0 });
   const lastFree = useRef({ x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, known: false });
-  // On a phone the name tags would lie on top of the building, so it moves over to leave them a column.
+  // On a phone the name tags would lie on top of the open building, so it moves over to leave them a column.
   const narrow = size.width < 600;
   const namesNext = open && narrow ? size.width * 0.42 : 0;
-  const free = { w: Math.max(narrow ? 150 : 240, size.width - Math.abs(covered) - namesNext), h: Math.max(200, size.height - coveredBelow) };
+  // Only a view of the open building leaves that column free. When the camera sets off to somewhere else, the building is
+  // often still open for a moment, and with a column kept free there as well, the city would end up tiny.
+  const free = { w: Math.max(narrow ? 150 : 240, size.width - Math.abs(covered)), h: Math.max(200, size.height - coveredBelow) };
+  const besideNames = Math.max(narrow ? 150 : 240, size.width - Math.abs(covered) - namesNext);
 
   const screen = { w: free.w, h: free.h, height: size.height, fieldOfView: FIELD_OF_VIEW };
 
   /** Moves to where all of these points fit in the free part of the screen. */
-  const show = (points: Point[], closest: number, smooth = true, turn = controls.current?.azimuthAngle ?? 0, tilt = 0.95) => {
+  const show = (points: Point[], closest: number, smooth = true, turn = controls.current?.azimuthAngle ?? 0, tilt = 0.95, width = free.w) => {
     const half = Math.tan((FIELD_OF_VIEW / 2) * (Math.PI / 180)) * 0.9; // 0.9 leaves a margin
-    const { target, distance } = frame(points, turn, tilt, half * (free.w / size.height), half * (free.h / size.height));
+    const { target, distance } = frame(points, turn, tilt, half * (width / size.height), half * (free.h / size.height));
     look(target.x, target.y, target.z, Math.max(closest, distance), smooth, turn, tilt);
     return distance;
   };
@@ -102,7 +105,7 @@ export function CameraRig({ plan, view, open, handle, covered, coveredBelow, red
       const cost = hidden * 3 + Math.abs(away) * 0.5 + Math.abs(Math.cos(2 * turn)) * 0.9;
       if (cost < best.cost) best = { turn, cost };
     }
-    show(points, 13, true, best.turn, tilt);
+    show(points, 13, true, best.turn, tilt, besideNames);
   };
 
   /**

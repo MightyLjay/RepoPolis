@@ -156,13 +156,15 @@ export function Explorer({ map, source, shared = null }: Props) {
       const own = list.find((s) => s.key === `d:${plan.districts[opened.index].district.path}`);
       if (own) Object.assign(own, { y: opened.h + 1.2, priority: 9500 }, inside && { text: plainFolderName(inside), detail: shortPath(inside) });
     }
-    const tag = (index: number, text: string, kind: Sign["kind"], priority: number) => {
+    const tag = (index: number, text: string, kind: Sign["kind"], priority: number, short?: string) => {
       const b = plan.buildings[index];
-      list.push({ key: `b:${b.file.path}`, x: b.x, y: b.h + SIGN_ABOVE_ROOF, z: b.z, text, kind, priority });
+      list.push({ key: `b:${b.file.path}`, x: b.x, y: b.h + SIGN_ABOVE_ROOF, z: b.z, text, short, kind, priority });
     };
     answer?.stops.forEach((s, i) => {
       const index = plan.byPath.get(s.path);
-      if (index !== undefined && index !== selected) tag(index, stopSign(i, s.title), i === stop ? "building" : "stop", i === stop ? 9000 : 5000 - i);
+      if (index === undefined || index === selected) return;
+      if (i === stop) tag(index, stopSign(i, s.title), "building", 9000);
+      else tag(index, stopSign(i, s.title), "stop", 5000 - i, String(i + 1));
     });
     if (selected !== null) {
       tag(selected, nameOfFile(plan.buildings[selected].file.path), "building", 9500);

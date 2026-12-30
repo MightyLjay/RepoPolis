@@ -1,5 +1,5 @@
 // Walks through the site as a visitor would, on a server with no AI key and no database.
-import { ask, copied, expect, expectCity, openCity, panel, searchBox, test } from "./browser.ts";
+import { ask, copied, expect, expectCity, openCity, panel, pickFolder, searchBox, test } from "./browser.ts";
 import { SHOP } from "./project.ts";
 
 test("the start page shows a city, and a link opens a project's own", async ({ page }) => {
@@ -38,6 +38,38 @@ test("without AI, a question is answered from the map, with a diagram", async ({
   await expect(panel(page, "Where is the cart?").locator("figure svg")).toBeVisible();
   await ask(page, "How does the zorblax quaffle?");
   await expect(panel(page, "How does the zorblax quaffle?")).toContainText("No file or function name matches your question.");
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 412, height: 839 } });
+
+  test("an answer shows the city just as big when a file was open before", async ({ page }, info) => {
+    // Big enough for the size to matter, with the files of the answer far apart.
+    const project: Record<string, string> = {
+      "web/BreadOrderForm.js": 'import { checkOrder } from "../api/checkOrder.js";\n\nexport function openForm() {\n  checkOrder();\n}\n\nexport function closeForm() {}\n',
+      "api/checkOrder.js": 'import { bakeOrder } from "../bakery/bakeOrder.js";\n\nexport function checkOrder() {\n  bakeOrder();\n}\n',
+      "bakery/bakeOrder.js": "export function bakeOrder() {}\n",
+    };
+    for (let i = 0; i < 160; i++) project[`${["web", "api", "bakery", "docs", "tools"][i % 5]}/part${i}.js`] = "export const a = 1;\n".repeat(20 + (i % 30) * 10);
+    const question = "How does an order get from the form to the bakery?";
+    // How far apart the buildings of the answer are on the screen, in pixels.
+    const spread = () => page.locator(".sign-stop:not(.gone)").evaluateAll((signs) => {
+      const posts = signs.map((s) => {
+        const style = (s as HTMLElement).style, at = /translate\((-?[\d.]+)px, (-?[\d.]+)px/.exec(style.transform)!;
+        return { x: Number(at[1]) + (parseFloat(style.getPropertyValue("--post")) || 0), y: Number(at[2]) };
+      });
+      return Math.max(0, ...posts.flatMap((a) => posts.map((b) => Math.round(Math.hypot(a.x - b.x, a.y - b.y)))));
+    });
+
+    await pickFolder(page, info.outputPath("bakery"), project);
+    await expectCity(page);
+    await searchBox(page).fill("BreadOrderForm.js");
+    await page.getByRole("option", { name: /BreadOrderForm\.js/ }).first().click();
+    await expect(page.locator(".sign-floor:not(.gone)").first()).toBeVisible(); // the building is open
+    await ask(page, question);
+    await expect(panel(page, question)).toContainText("BreadOrderForm.js");
+    await expect.poll(spread, { message: "pixels between the buildings of the answer" }).toBeGreaterThan(150);
+  });
 });
 
 test("a tour link carries the whole tour when the server saves nothing", async ({ page }) => {

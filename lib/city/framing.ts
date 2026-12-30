@@ -151,7 +151,14 @@ export function stopsShot(plan: CityPlan, stops: Stop[], now: number, screen: Sc
   const pixel = (2 * half) / screen.height;
   const signs = stops.map(({ sign }, i) => ({ x: list[i].x, y: list[i].h + SIGN_ABOVE_ROOF, z: list[i].z, half: halfWidthOf(sign) * pixel, above: SIGN_ROOM * pixel }));
   // 0.9 leaves a margin.
-  const { target, distance } = frameWithSigns(corners, signs, best.turn, tilt, half * 0.9 * (screen.w / screen.height), half * 0.9 * (screen.h / screen.height));
+  const tanX = half * 0.9 * (screen.w / screen.height), tanY = half * 0.9 * (screen.h / screen.height);
+  let shot = frameWithSigns(corners, signs, best.turn, tilt, tanX, tanY);
+  // On a small phone, whole names side by side would ask for more steps back than it takes to see the whole city. That's
+  // too far: then only the numbers get room, and a name shows where it can (see placeStops).
+  if (shot.distance > 1.1 * frame(cornersOf(plan.buildings), best.turn, tilt, tanX, tanY).distance) {
+    shot = frameWithSigns(corners, signs.map((s) => ({ ...s, half: halfWidthOf("1") * pixel })), best.turn, tilt, tanX, tanY);
+  }
+  const { target, distance } = shot;
   return { target, distance: Math.max(26, distance), turn: best.turn, tilt };
 }
 

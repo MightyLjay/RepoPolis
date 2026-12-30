@@ -10,6 +10,8 @@ export interface Sign {
   text: string;
   /** Smaller second line, such as the real folder name. */
   detail?: string;
+  /** For a stop of a tour: its number, which is all the sign says when there's no room for the name. */
+  short?: string;
   kind: "district" | "building" | "stop" | "floor";
   /** Signs with a higher number win when two overlap. */
   priority: number;
@@ -25,6 +27,52 @@ export const stopSign = (index: number, title: string) => `${index + 1}. ${title
 
 /** Half the width of a stop's sign in pixels, estimated from its text: the camera sets off before the sign is there. */
 export const halfWidthOf = (sign: string) => sign.length * 3.4 + 11;
+
+/** The part of the screen a sign takes up, in pixels. */
+export interface Box {
+  l: number;
+  r: number;
+  t: number;
+  b: number;
+}
+
+export const touches = (a: Box, b: Box) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
+
+/** How high a sign with one line stands above its point, in pixels. */
+export const SIGN_HEIGHT = 38;
+
+/** A stop's sign on the screen. `x` and `y` are the point on the roof that it stands on. */
+export interface StopOnScreen {
+  x: number;
+  y: number;
+  text: string;
+  short: string;
+}
+
+type PlacedStop = { box: Box; whole: boolean } | null;
+
+/**
+ * Gives every stop of a tour a place for its number first, and then its whole name where that still fits. A sign near
+ * the side of the screen moves inwards, so none is cut off. Only a stop right behind another one gets no sign (null).
+ */
+export function placeStops(stops: StopOnScreen[], from: number, to: number, taken: Box[] = []): PlacedStop[] {
+  const boxOf = ({ x, y }: StopOnScreen, text: string): Box => {
+    const half = Math.min(halfWidthOf(text) + 3, (to - from) * 0.35); // a longer name ends in dots
+    const middle = Math.max(from + half, Math.min(to - half, x));
+    return { l: middle - half, r: middle + half, t: y - SIGN_HEIGHT, b: y };
+  };
+  const placed: PlacedStop[] = [];
+  const free = (box: Box, self: number) => !taken.some((o) => touches(box, o)) && !placed.some((o, i) => o && i !== self && touches(box, o.box));
+  stops.forEach((stop, i) => {
+    const box = boxOf(stop, stop.short);
+    placed.push(free(box, i) ? { box, whole: false } : null);
+  });
+  stops.forEach((stop, i) => {
+    const box = boxOf(stop, stop.text);
+    if (placed[i] && free(box, i)) placed[i] = { box, whole: true };
+  });
+  return placed;
+}
 
 export function districtSigns(plan: CityPlan, labels: Record<string, string>): Sign[] {
   return plan.districts.map(({ district, rect, mass, buildings }) => {

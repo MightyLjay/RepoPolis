@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildingShot, frame, stopsShot, type Shot } from "../lib/city/framing.ts";
+import { buildingShot, cornersOf, frame, stopsShot, type Shot } from "../lib/city/framing.ts";
 import { planCity, type CityPlan } from "../lib/city/layout.ts";
 import { allRoads, arch, highways, roadsOfBuilding } from "../lib/city/roads.ts";
+import { placeStops, touches } from "../lib/city/signs.ts";
 import { treemap, type Rect } from "../lib/city/treemap.ts";
 import { mapOf } from "./helpers.ts";
 
@@ -136,13 +137,13 @@ test("visiting a building keeps it and its sign in the free part of the screen, 
   }
 });
 
-test("an answer shows all its stops with their whole signs, on a laptop and on a phone", async () => {
+test("an answer shows all its stops with their whole signs, on a laptop and on a big screen", async () => {
   const plan = await bigCity();
   // How wide each sign was in Chrome, in pixels, with the number in front.
   const widths = { "The request form": 144, "The local saver": 135, "The server gate": 137, "The coordinator board": 183 };
   const titles = Object.keys(widths) as (keyof typeof widths)[];
-  // 1366 pixels wide with the answer beside it, a big screen, a phone with the answer below, and a phone on its side.
-  for (const screen of [{ w: 962, h: 704, height: 704 }, { w: 1516, h: 1016, height: 1016 }, { w: 412, h: 380, height: 732 }, { w: 430, h: 363, height: 363 }]) {
+  // 1366 pixels wide with the answer beside it, and a big screen.
+  for (const screen of [{ w: 962, h: 704, height: 704 }, { w: 1516, h: 1016, height: 1016 }]) {
     for (let first = 0; first < plan.buildings.length; first += 3) {
       const stops = titles.map((title, i) => ({ index: (first + i * 37) % plan.buildings.length, sign: `${i + 1}. ${title}` }));
       const onScreen = landing(stopsShot(plan, stops, 0.62, { ...screen, fieldOfView }, (b) => b.h), screen);
@@ -155,4 +156,48 @@ test("an answer shows all its stops with their whole signs, on a laptop and on a
       });
     }
   }
+});
+
+test("on a phone an answer keeps the city big, and every sign on the screen is whole", async () => {
+  const plan = await bigCity();
+  const names = ["StaffDashboard.tsx", "staff.ts", "DashboardMap.tsx", "staff-help.ts", "useHelpRequests.ts", "help.ts"];
+  let numbers = 0, whole = 0, all = 0; // before stops could show only a number, 57% had a sign
+  // With the answer below, a small phone, and a phone on its side with the answer beside it.
+  for (const screen of [{ w: 412, h: 330, height: 732 }, { w: 320, h: 260, height: 460 }, { w: 430, h: 363, height: 363 }]) {
+    for (let first = 0; first < plan.buildings.length; first += 3) {
+      const stops = names.map((name, i) => ({ index: (first + i * 37) % plan.buildings.length, sign: `${i + 1}. ${name}` }));
+      const shot = stopsShot(plan, stops, 0.62, { ...screen, fieldOfView }, (b) => b.h);
+      const where = `stops from ${first} on a ${screen.w}x${screen.h} screen`;
+
+      const half = Math.tan((fieldOfView / 2) * (Math.PI / 180)) * 0.9;
+      const city = frame(cornersOf(plan.buildings), shot.turn, shot.tilt, half * (screen.w / screen.height), half * (screen.h / screen.height)).distance;
+      assert.ok(shot.distance < city * 1.25, `${where}: the camera is ${(shot.distance / city).toFixed(2)} times as far away as for the whole city`);
+
+      const onScreen = landing(shot, screen);
+      const points = stops.map(({ index, sign }, i) => {
+        const b = plan.buildings[index];
+        return { ...onScreen({ x: b.x, y: b.h + 1, z: b.z }), text: sign, short: String(i + 1) };
+      });
+      for (const p of points) assert.ok(p.x >= 0 && p.x <= screen.w && p.y - 38 >= 0 && p.y <= screen.h, `${where}: stop ${p.short} is off the screen`);
+      const signs = placeStops(points, 0, screen.w).flatMap((s) => s ?? []);
+      for (const { box } of signs) assert.ok(box.l >= 0 && box.r <= screen.w, `${where}: a sign is cut off`);
+      signs.forEach((a, i) => signs.slice(i + 1).forEach((b) => assert.ok(!touches(a.box, b.box), `${where}: two signs overlap`)));
+      all += names.length;
+      numbers += signs.length;
+      whole += signs.filter((s) => s.whole).length;
+    }
+  }
+  assert.ok(numbers / all > 0.75, `only ${numbers} of ${all} stops have a sign`);
+  assert.ok(whole / all > 0.4, `only ${whole} of ${all} stops have their name on it`);
+});
+
+test("a stop's sign gives its number before another stop gets its whole name", () => {
+  const stop = (x: number, y: number, n: number) => ({ x, y, text: `${n}. DashboardMap.tsx`, short: String(n) });
+  const show = (...stops: ReturnType<typeof stop>[]) => placeStops(stops, 0, 400).map((s) => (s ? (s.whole ? "name" : "number") : "nothing"));
+  assert.deepEqual(show(stop(200, 100, 1), stop(200, 300, 2)), ["name", "name"]); // room enough
+  assert.deepEqual(show(stop(200, 100, 1), stop(250, 100, 2)), ["number", "number"]); // side by side
+  assert.deepEqual(show(stop(200, 100, 1), stop(205, 104, 2)), ["name", "nothing"]); // one behind the other
+  const [edge] = placeStops([stop(3, 100, 1)], 0, 400);
+  assert.ok(edge!.whole && edge!.box.l === 0, "moves inwards at the side of the screen");
+  assert.deepEqual(placeStops([stop(200, 100, 1)], 0, 400, [{ l: 0, r: 400, t: 0, b: 400 }]), [null], "keeps off what's already there");
 });
