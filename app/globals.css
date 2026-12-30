@@ -438,3 +438,20 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
   .dashes { animation: none; }
   .sign { transition: none; }
 }
+
+/* --- High contrast, a setting of Windows: a few strong colours take the place of ours --- */
+@media (forced-colors: active) {
+  /* Without shadows, a box needs a line to end somewhere. */
+  :is(.legend, .panel, .tour-bar, .camera-buttons, .hits, .notice, .tooltip, .start-card, .permission, .window, .code, .district, .file-guide details) { border: 1px solid CanvasText; }
+
+  /* Here the colour says something, so it stays: a language, a kind of road, a green sign for a folder. */
+  .swatch, .language-bar, .road-line, .building, .signs, .floor button::before { forced-color-adjust: none; }
+  .swatch { outline: 1px solid CanvasText; }
+
+  /* What is chosen, or where you are. */
+  .layers label.on, .code-line.marked .line-number { forced-color-adjust: none; color: HighlightText; background: Highlight; }
+  .hits li[aria-selected="true"], .floor[data-on] button, .stops button[aria-current] { outline: 3px solid Highlight; outline-offset: -3px; }
+  .building.picked { outline-color: Highlight; }
+  .tour-progress span { height: 7px; border: 1px solid CanvasText; }
+  .tour-progress .done { forced-color-adjust: none; background: Highlight; }
+}

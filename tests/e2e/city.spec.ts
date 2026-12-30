@@ -1,5 +1,5 @@
 // Walks through the site as a visitor would, on a server with no AI key and no database.
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { ask, copied, expect, expectCity, openCity, panel, pickFolder, searchBox, test } from "./browser.ts";
 import { SHOP } from "./project.ts";
 import { pack } from "../../lib/share.ts";
@@ -782,6 +782,32 @@ for (const [device, width, height] of [["a phone", 412, 839], ["a laptop", 1366,
     await expect(page.getByRole("button", { name: /Show the whole question|Show less/ })).toHaveCount(0);
   });
 }
+
+test("in high contrast you still see what a colour means, and what is chosen", async ({ page }) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  const colour = (part: Locator) => part.evaluate((e) => getComputedStyle(e).backgroundColor);
+  await openCity(page);
+  // The key: every language has a colour of its own, and one kind of roads is on.
+  const squares = await page.locator(".legend-languages .swatch").evaluateAll((all) => all.map((e) => getComputedStyle(e).backgroundColor));
+  expect(squares.length).toBeGreaterThan(1);
+  expect(new Set(squares).size, "different colours in the key").toBe(squares.length);
+  const kinds = page.locator(".layers label");
+  expect(await colour(kinds.filter({ hasText: "Between folders" }))).not.toBe(await colour(kinds.filter({ hasText: "Every road" })));
+  // The search: the arrow keys show where you are.
+  await searchBox(page).fill("pay");
+  await page.keyboard.press("ArrowDown");
+  const line = (e: Element) => getComputedStyle(e).outlineStyle;
+  expect(await page.locator('.hits li[aria-selected="true"]').evaluate(line)).toBe("solid");
+  expect(await page.locator('.hits li[aria-selected="false"]').first().evaluate(line)).toBe("none");
+  await page.keyboard.press("Escape");
+  // A tour: how far you are.
+  await page.getByRole("button", { name: "Take a first tour" }).click();
+  await page.getByRole("button", { name: "Start the tour" }).click();
+  expect(await colour(page.locator(".tour-progress .done").first())).not.toBe(await colour(page.locator(".tour-progress span:not(.done)").first()));
+  // The list: the bars are there.
+  await page.getByRole("button", { name: "List", exact: true }).click();
+  expect(await colour(page.locator(".building").first())).not.toBe(await colour(page.locator(".district").first()));
+});
 
 test("in a link to GitHub you can put this site in the place of github.com", async ({ page }) => {
   for (const [link, city, title] of [
