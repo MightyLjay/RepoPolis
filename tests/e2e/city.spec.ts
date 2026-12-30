@@ -40,6 +40,29 @@ test("without AI, a question is answered from the map, with a diagram", async ({
   await expect(panel(page, "How does the zorblax quaffle?")).toContainText("No file or function name matches your question.");
 });
 
+test("a diagram keeps every name whole, in letters you can read", async ({ page }, info) => {
+  const others = ["StaffRequestTimeline", "StaffNotifications", "StaffTranslations", "StaffPermissions", "useStaffSession"];
+  const project: Record<string, string> = Object.fromEntries(others.map((name) => [`staff/${name}.ts`, `export function ${name}() {}\n`]));
+  project["staff/StaffDashboard.tsx"] = `${others.map((name) => `import { ${name} } from "./${name}";`).join("\n")}\n\nexport function StaffDashboard() {\n  return <p>${others.length}</p>;\n}\n`;
+  await pickFolder(page, info.outputPath("office"), project);
+  await expectCity(page);
+  await ask(page, "What does the staff dashboard use?");
+  const drawing = page.locator("figure.diagram svg");
+  await expect(drawing).toBeVisible();
+  const seen = await drawing.evaluate((svg: SVGSVGElement) => ({
+    names: [...svg.querySelectorAll("g.node")].map((box) => [...box.querySelectorAll(".text-outer-tspan")].map((line) => line.textContent).join("|")),
+    letters: (parseFloat(getComputedStyle(svg.querySelector("g.node text")!).fontSize) * svg.getBoundingClientRect().width) / svg.viewBox.baseVal.width,
+    behindText: getComputedStyle(svg.querySelector(".edgeLabel rect")!).opacity,
+    sticksOut: svg.closest("figure")!.scrollWidth - svg.closest("figure")!.clientWidth,
+  }));
+  expect(seen.names).toContain("StaffDashboard.tsx");
+  expect(seen.names.length).toBeGreaterThan(3);
+  expect(seen.names.filter((name) => name.includes("|")), "names cut in two").toEqual([]);
+  expect(seen.letters, "height of the letters in pixels").toBeGreaterThanOrEqual(10.9);
+  expect(seen.behindText, "the arrow doesn't run through its text").toBe("1");
+  expect(seen.sticksOut).toBeLessThanOrEqual(0);
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 412, height: 839 } });
 

@@ -215,7 +215,10 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
 .explanation dl { display: grid; gap: 8px; margin-top: 2px; font-size: 15px; }
 .explanation dt { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .diagram { margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
-.diagram svg { display: block; margin: 0 auto; max-width: 100%; height: auto; max-height: 460px; }
+.diagram > div { overflow-x: auto; }
+.diagram .node rect { rx: 5px; }
+.diagram .edgeLabel rect { opacity: 1 !important; fill: var(--paper) !important; } /* the arrow stops at its text: Mermaid lets it shine through */
+.diagram svg { display: block; margin: 0 auto; max-width: 100%; height: auto; max-height: 600px; }
 .diagram ol:not(.visually-hidden) { display: grid; gap: 6px; font-size: 14px; }
 .goes-somewhere { cursor: pointer; }
 .goes-somewhere:hover rect { stroke: var(--lamp) !important; stroke-width: 2.5px !important; }

@@ -28,6 +28,7 @@ export default defineConfig([
     "next-env.d.ts",
     // Made by scripts or by `npm run analyze`, never written by hand
     "maps/**",
+    "test-results/**", // the browser tests leave their made-up projects here
     "public/tree-sitter/**",
   ]),
 ]);
