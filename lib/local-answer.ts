@@ -1,10 +1,10 @@
 // Answers without AI: which files a question is about, with facts from the map as captions.
 import { besideTheCode, isSupporting, isTest, isUnread } from "./files.ts";
 import { authorsWords, OPENS_AN_APP } from "./purpose.ts";
-import { isGeneral, relevantFiles, type Match, wordIndex, wordsIn } from "./relevant.ts";
+import { askedPieces, isGeneral, relevantFiles, type Match, wordIndex, wordsIn } from "./relevant.ts";
 import { isSecretFile } from "./secrets.ts";
 import { diagramOf, type Answer, type Stop } from "./tour.ts";
-import type { RepoFile, RepoMap } from "./types.ts";
+import type { CodeSymbol, RepoFile, RepoMap } from "./types.ts";
 import { count, isInFolder, isReadme, nameOfFile, namesOfFiles } from "./words.ts";
 
 export function answerBySearch(map: RepoMap, question: string): Answer {
@@ -17,7 +17,7 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
   const ordered = [...called.map((m) => m.file), ...inOrderOfUse(map, good.filter((m) => !m.called).map((m) => m.file))];
   const wordsOf = new Map(good.map((m) => [m.file.path, m.words]));
   const names = namesOfFiles(ordered.map((f) => f.path), map.files);
-  const stops = ordered.map((file): Stop => ({ path: file.path, title: names.get(file.path)!, caption: `${found(wordsOf.get(file.path)!)} ${facts(file, map)}` }));
+  const stops = ordered.map((file): Stop => ({ path: file.path, title: names.get(file.path)!, caption: `${found(wordsOf.get(file.path)!)} ${facts(file, map, askedPieces(map, question, file))}` }));
   return {
     question,
     text: called.length
@@ -60,10 +60,14 @@ function leadsTo(file: RepoFile, map: RepoMap): string | undefined {
   return `It leads on to ${left > 0 ? `${names[0]}, ${names[1]} and ${count(left, "other file")}` : names.join(" and ")}.`;
 }
 
-/** What its author wrote, or else "It holds 12 named pieces, such as login and logout." And then "7 other files use it." */
-function facts(file: RepoFile, map: RepoMap): string {
-  const names = [...new Set((file.symbols ?? []).filter((s) => s.kind !== "method" || !s.name.startsWith("_")).map((s) => s.name))];
-  const holds = inOwnWords(file) ?? (names.length ? `It holds ${names.length > 2 ? `${names.length} named pieces, such as ${names[0]} and ${names[1]}` : names.join(" and ")}.` : leadsTo(file, map) ?? `It has ${count(file.lines, "line")}.`);
+/**
+ * What its author wrote, or else "It holds 12 named pieces, such as login and logout." And then "7 other files use it."
+ * With one or two pieces that the question is about, it starts with "Look at resetPassword on line 62."
+ */
+function facts(file: RepoFile, map: RepoMap, asked: CodeSymbol[] = []): string {
+  const names = [...new Set([...asked, ...(file.symbols ?? []).filter((s) => s.kind !== "method" || !s.name.startsWith("_"))].map((s) => s.name))];
+  const look = names.length > 2 && asked.length > 0 && asked.length <= 2 ? `Look at ${asked.map((s) => `${s.name} on line ${s.line}`).join(" and ")}.` : "";
+  const holds = [look, inOwnWords(file)].filter(Boolean).join(" ") || (names.length ? `It holds ${names.length > 2 ? `${names.length} named pieces, such as ${names[0]} and ${names[1]}` : names.join(" and ")}.` : leadsTo(file, map) ?? `It has ${count(file.lines, "line")}.`);
   const used = file.importedBy ? ` ${count(file.importedBy, "other file")} ${file.importedBy === 1 ? "uses" : "use"} it.` : "";
   return holds + used;
 }

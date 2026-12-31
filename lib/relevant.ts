@@ -2,7 +2,7 @@
 // No AI involved. It picks what the AI gets to read, and answers by itself when there is no AI.
 import { besideTheCode, isSupporting, isUnread } from "./files.ts";
 import { isSecretFile } from "./secrets.ts";
-import type { RepoFile, RepoMap } from "./types.ts";
+import type { CodeSymbol, RepoFile, RepoMap } from "./types.ts";
 
 const SMALL_WORDS = new Set(("a against all an and any are as at be between by can come comes coming could do does doing done each every find for from function functions get gets go goes happen happening happens handle handled handles handling has have how i if in into is it " +
   "its just know like look made make makes me most my need of on one or our out over part place please project right remember code file files app application program repo repository see should show shown " +
@@ -112,8 +112,12 @@ function hasName({ path, symbols = [] }: RepoFile, name: string): boolean {
   const end = `/${wanted.replace(/\\/g, "/")}`;
   const whole = `/${path.toLowerCase()}`;
   if (whole.endsWith(end) || whole.replace(/\.[^./]+$/, "").endsWith(end)) return true;
-  const inside = wanted.replace(/::/g, ".");
-  return symbols.some((s) => s.name.toLowerCase() === inside || (s.in && `${s.in}.${s.name}`.toLowerCase() === inside));
+  return symbols.some((s) => isCalled(s, name));
+}
+/** "total", "Cart.total" and "Cart::total" are all names for `total` in the class Cart. */
+function isCalled(piece: CodeSymbol, name: string): boolean {
+  const wanted = name.toLowerCase().replace(/::/g, ".");
+  return piece.name.toLowerCase() === wanted || (!!piece.in && `${piece.in}.${piece.name}`.toLowerCase() === wanted);
 }
 
 /** True for questions about the whole project, such as "How does this work?" */
@@ -153,17 +157,44 @@ export function wordIndex(map: RepoMap): WordIndex {
   return index;
 }
 
+/** An asked word, plus weaker matches for words that mean the same. */
+function sameWords(word: string): Map<string, number> {
+  const same = new Map<string, number>([[stem(word), 1]]);
+  for (const group of SAME_THING) if (group.some((g) => stem(g) === stem(word))) for (const g of group) if (!same.has(stem(g))) same.set(stem(g), 0.45);
+  return same;
+}
+
+/**
+ * The pieces inside a file that a question is about, in the order of the file: "resetPassword" for "How does a password reset work?".
+ * Only those that fit best, so "forgotPassword" isn't one of them, and each name once. A function says more than
+ * the description of what goes into it, so "LoginForm" comes without "LoginFormProps".
+ */
+export function askedPieces(map: RepoMap, question: string, file: RepoFile): CodeSymbol[] {
+  const pieces = (file.symbols ?? []).filter((s, i, all) => all.findIndex((other) => other.name === s.name) === i);
+  const names = codeNames(question);
+  const called = pieces.filter((s) => names.some((name) => isCalled(s, name)));
+  if (called.length) return called;
+  const { common } = wordIndex(map);
+  const wanted = askedWords(question, (word) => common.has(stem(word))).map(sameWords);
+  const scored = pieces.map((piece) => {
+    const own = new Set(wordsIn(piece.name)), around = new Set(wordsIn(piece.in ?? ""));
+    // "create" in a class "OrderService" is about creating an order.
+    const fits = (words: Set<string>, same: Map<string, number>) => Math.max(0, ...Array.from(same, ([w, weight]) => (words.has(w) ? weight : 0)));
+    const inName = wanted.reduce((sum, same) => sum + fits(own, same), 0);
+    return { piece, score: inName && inName + wanted.reduce((sum, same) => sum + (fits(own, same) ? 0 : fits(around, same) / 2), 0) };
+  });
+  const top = Math.max(0, ...scored.map((s) => s.score));
+  const best = top ? scored.filter((s) => s.score === top).map((s) => s.piece) : [];
+  const doing = best.filter((s) => s.kind !== "type");
+  return doing.length ? doing : best;
+}
+
 export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[] {
   const { files, known, common } = wordIndex(map);
   const asked = askedWords(question, (word) => common.has(stem(word)));
   const names = codeNames(question);
   if (!asked.length && !names.length) return [];
-  // Each asked word, plus weaker matches for words that mean the same.
-  const wanted = asked.map((word) => {
-    const same = new Map<string, number>([[stem(word), 1]]);
-    for (const group of SAME_THING) if (group.some((g) => stem(g) === stem(word))) for (const g of group) if (!same.has(stem(g))) same.set(stem(g), 0.45);
-    return { word, same };
-  });
+  const wanted = asked.map((word) => ({ word, same: sameWords(word) }));
 
   // "auth" is the word "authentication" itself, only shorter. The project's own name is in many paths and says nothing.
   const ownName = new Set(wordsIn(map.repo.name));
