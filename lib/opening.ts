@@ -221,7 +221,7 @@ const tellsASecret = (text: string) => TELLS_A_SECRET.test(text) || hideSecrets(
 
 /** The first sentence that says something, from the lines of one comment. */
 function firstSentence(comment: string[], name: string): string | undefined {
-  const written = comment.map((l) => l.slice(0, 1000).trim().replace(/^\*+(?!\*)\s?/, "").trim());
+  const written = comment.map((l) => l.slice(0, 1000).trim().replace(/^\*+(?!\*)\s?/, "").replace(/^\|(?=\s)/, "").trim()); // Laravel draws a line of "|" in front
   if (written.some((l) => SMALL_PRINT.test(l) || /^<reference\b/.test(l))) return undefined;
   // Here the quotes and marks around a password are still there, which is how it's recognized.
   const lines = hideSecrets(written.join("\n")).split("\n");
@@ -234,7 +234,11 @@ function firstSentence(comment: string[], name: string): string | undefined {
   };
   for (const line of lines) {
     const text = line.replace(/^[@\\](file|fileoverview|overview|brief|summary|description)\b:?\s*/, "");
-    const isTag = /^[@\\]\w/.test(text);
+    const isTag = /^([@\\]\w|<(param|typeparam|returns|exception)\b)/.test(text);
+    if (/^<(\/summary|remarks|example)\b/.test(text)) {
+      close(); // C# puts what follows right below it
+      inTag = false;
+    }
     if (!/[\p{L}\p{N}]/u.test(text) || isTag) {
       close();
       inTag = isTag; // a tag such as "@param" goes on until the next empty line
@@ -259,11 +263,33 @@ function firstSentence(comment: string[], name: string): string | undefined {
   return undefined;
 }
 
+/**
+ * Tags that can stand without a closing one, or have it in another paragraph. Any other name in "<…>" is a word of the
+ * author's, unless it's closed or has settings: "packages/<name>/index.ts", "draws a <select>".
+ */
+const LOOKS = new Set("blockquote br center dd details div dl dt example h1 h2 h3 h4 h5 h6 hr img inheritdoc li list ol p para picture pre remarks summary table tbody td th thead tr ul value".split(" "));
+/** "<" and ">" that belong to the text, while the tags are taken out. No text has these two signs. */
+const [LESS, MORE] = ["\uE000", "\uE001"];
+const keepSigns = (text: string) => text.replace(/</g, LESS).replace(/>/g, MORE);
+/** Next to other words, a picture is a logo or a badge such as "build passing", mostly with a link around it. */
+const PICTURE = /\[!\[([^[\]]{0,120})\]\([^()\s]{0,400}(?: "[^"()]{0,100}")?\)\]\([^()\s]{0,400}\)|!\[([^[\]]{0,120})\]\([^()\s]{0,400}(?: "[^"()]{0,100}")?\)/g;
+
+function withoutTags(text: string): string {
+  return text
+    // C# writes "Policy{TResult}" there for "Policy<TResult>".
+    .replace(/<(?:see|seealso|paramref|typeparamref|c)\s+\w+="(?:\w:)?([^"<>]{1,80})"\s*\/?>/g, (_, it: string) => keepSigns(it.replace(/\{/g, "<").replace(/\}/g, ">")))
+    .replace(/`[^`]{1,200}`/g, keepSigns)
+    .replace(/<(\/?)([a-z][a-z0-9-]{0,20})(\s[^<>]{0,300})?\/?>/g, (tag, closes: string, name: string, more = "") =>
+      closes || LOOKS.has(name) || more.includes("=") || text.includes(`</${name}>`) ? " " : tag)
+    .replace(/&(#39|[a-z]{2,6});/g, (sign) => keepSigns(SIGNS[sign] ?? sign))
+    .replaceAll(LESS, "<").replaceAll(MORE, ">");
+}
+
 /** Without the marks of HTML, Markdown and documentation tools. */
 function plain(text: string, name = ""): string {
-  const tidy = text
-    .replace(/<(see|paramref|c)\s+\w+="(?:\w:)?([^"<>]{1,80})"\s*\/?>/g, "$2")
-    .replace(/<\/?[a-z][a-z0-9]{0,11}(\s[^<>]{0,80})?\/?>/g, " ")
+  const words = text.replace(PICTURE, " ");
+  // A title can also be nothing but the logo.
+  const tidy = withoutTags(/\p{L}/u.test(words.replace(/<[^<>]*>/g, "")) ? words : text.replace(PICTURE, "$1$2"))
     .replace(/\{@\w{1,12} ([^{}]{1,100})\}/g, "$1")
     .replace(/:\w{1,12}:`~?(?:[\w.]{0,80}\.)?([\w ]{1,60})`/g, "$1")
     .replace(/!?\[([^[\]]{0,120})\]\([^()\s]{0,200}\)/g, "$1")
@@ -278,7 +304,7 @@ function plain(text: string, name = ""): string {
   return name && tidy.toLowerCase().startsWith(name.toLowerCase()) ? tidy.slice(name.length).replace(/^\s*[-–—:]+\s*/, "").trim() : tidy;
 }
 
-const looksLikeCode = (text: string) => (text.match(/ --?[a-z]/g)?.length ?? 0) >= 3 || /\b(the following|as follows)\s*([:.]|$)|^(import|require) .{0,300}["']|^from \S+ import |[;{}]$|=>|\w:: |^[@$\w.]+\(.*\)$|^(import|const|let|var|return|function|def|class|public|private|using|if|for|while|SELECT|CREATE|DROP)\b.*[({=;]/.test(text);
+const looksLikeCode = (text: string) => (text.match(/ --?[a-z]/g)?.length ?? 0) >= 3 || /\b(the following|as follows)\s*([:.]|$)|^(import|require) .{0,300}["']|^from \S+ import |[;{}]$|=>|\w:: |^[@$\w.]+\(.*\)$|^(import|const|let|var|return|function|def|class|public|private|using|if|for|while|SELECT|CREATE|DROP)\b.*[({=;]|^\[\w+(\(.*\))?\] ?(\[|public|private|internal)\b/.test(text);
 /** At least three words, and not only an address or a path. Or as much in a language that writes them without spaces. */
 const saysSomething = (text: string) => text.split(/\s+/).filter((word) => /\p{L}{2}/u.test(word)).length >= 3 || /[\p{Lo}]{6,}/u.test(text);
 
@@ -317,7 +343,7 @@ function titleOfNotebook(content: string): string | undefined {
 }
 
 function titleOfDocument(top: string): string | undefined {
-  const lines = top.replace(/^\uFEFF/, "").split("\n").map((l) => l.trim().slice(0, 400));
+  const lines = top.replace(/^\uFEFF/, "").split("\n").map((l) => l.trim().slice(0, 1000));
   let i = 0;
   let inFront = "";
   if (lines[0] === "---") {
@@ -338,7 +364,7 @@ function titleOfDocument(top: string): string | undefined {
 
 const titleFrom = (written: string) => {
   const title = plain(hideSecrets(written));
-  return /\p{L}/u.test(title) && !tellsASecret(title) ? clip(title, 90) : undefined;
+  return /\p{L}/u.test(title) && !/\{\{|\{%/.test(title) && !tellsASecret(title) ? clip(title, 90) : undefined; // "{{ page.title }}" is filled in later
 };
 
 const SIGNS: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&apos;": "'", "&nbsp;": " ", "&middot;": "·", "&ndash;": "–", "&mdash;": "—" };

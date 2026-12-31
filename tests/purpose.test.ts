@@ -353,6 +353,37 @@ test("a command, a list or a note that's the same everywhere isn't the author's 
   assert.equal(openingWords("a.rb", "# Sets the {Cookie header}[https://example.com/cookies] with +options+, *not* the body.\nrequire 'a'\n"), "Sets the Cookie header with options, not the body.");
 });
 
+test("the author's words stay whole, and only the marks around them go", () => {
+  const says = (path: string, content: string) => openingWords(path, content);
+  // What's between "<" and ">" is often a word, and not a tag.
+  assert.equal(says("a.mjs", "// Writes `packages/<name>/index.md` again.\nimport a from 'a';\n"), "Writes packages/<name>/index.md again.");
+  assert.equal(says("a.ts", "// Breadcrumb (Docs / <version> / <part>), made from the address.\nimport a from 'a';\n"), "Breadcrumb (Docs / <version> / <part>), made from the address.");
+  assert.equal(says("a.tsx", "/** Draws a <select> with <b>every</b> country,<br> and a <img src='x.png' alt='flag'/> flag. */\nimport a from 'a';\n"), "Draws a <select> with every country, and a flag.");
+  // C#: names in tags of their own, and the notes about each input right below the sentence.
+  const cs = (text: string) => says("A.cs", `/// <summary>\n/// ${text}\n/// </summary>\n/// <typeparam name="T">The kind of thing.</typeparam>\nnamespace A;\n`);
+  assert.equal(cs('A list of rules, found by <typeparamref name="TKey"/>.'), "A list of rules, found by TKey.");
+  assert.equal(cs('Makes a <see cref="Policy{TResult}"/> out of <c>null</c>'), "Makes a Policy<TResult> out of null.");
+  assert.equal(cs("The outcome of one Func&lt;T&gt; &amp; its name."), "The outcome of one Func<T> & its name.");
+  assert.equal(cs('Reads a list.<code lang="cs" source="..\\Tests\\LinqTests.cs" region="LinqToJsonCreateParseArray" title="Reading a list from a text that is a bit longer" />'), undefined, "too short");
+  assert.equal(says("A.cs", '//[Collection("Sequential")]\n//public class SignInTest : IClassFixture<App>\n//{\nnamespace A;\n'), undefined);
+  // PHP: Laravel's comments have a line in front.
+  const laravel = (title: string, text: string) => says("a.php", `<?php\n\n/*\n|-----------\n| ${title}\n|-----------\n|\n| ${text}\n|\n*/\n\nRoute::get('/');\n`);
+  assert.equal(laravel("Web Routes", "Here is where you can add\n| pages to your website. These are loaded later."), "Here is where you can add pages to your website.");
+  // Titles of documents, with badges, a logo, or something that's filled in later.
+  const badge = "[![Build status](https://x.dev/a.svg?branch=dev)](https://x.dev/a)";
+  assert.equal(says("a.md", `# Serilog&nbsp;${badge}&nbsp;${badge}&nbsp;${badge}&nbsp;${badge}&nbsp;${badge}&nbsp;${badge}&nbsp;${badge}\n`), "Serilog");
+  assert.equal(says("a.md", "# koel ![Code Quality](https://x.dev/b.svg)\n"), "koel");
+  assert.equal(says("a.md", "# [![Chart.js](https://x.dev/logo.svg)](https://x.dev)\n"), "Chart.js");
+  assert.equal(says("a.md", `# <a href='https://x.dev'><img src='https://x.dev/${"1".repeat(90)}?s=200' height='60' alt='Redux Logo'/>Redux</a>\n`), "Redux");
+  assert.equal(says("a.md", "# {{ page.title }}\n\n## What you need\n"), "What you need");
+  // A file that's made to cause trouble is read as fast as any other.
+  for (const part of ["<a ", "<a b=", "<name>", "[![", "[![a](b)](", "`<a", "![a](", "&lt;", "<see cref=\"", "| "]) {
+    const text = `/** ${part.repeat(4000)} */\nimport a from 'a';\n`;
+    const ms = quickest(100, () => () => { says("a.ts", text); says("a.md", `# ${part.repeat(4000)}\n`); });
+    assert.ok(ms < 100, `${ms} ms for ${part}`);
+  }
+});
+
 test("a sentence we work out reads like a sentence", async () => {
   const map = await mapOf({
     "Shop.ts": "export class Shop {\n  static create() {}\n  #hidden() {}\n  name() {}\n}\n",
