@@ -46,6 +46,8 @@ export interface RepoFile {
   starts?: true;
   /** Only for JavaScript, where the name of the file doesn't always say it: it draws a part of the screen, with React or something like it. */
   draws?: true;
+  /** What people see of this file when they use the program: a window on a computer, a screen on a phone, a part of one of those, or something in a game. */
+  onScreen?: "window" | "screen" | "part" | "game";
   /** Nobody writes this file by hand: a tool made it, or it's a copy of a library. */
   made?: true;
   /** The library by other people that this file is a copy of, as it calls itself: "Skeleton V2.0.4". */

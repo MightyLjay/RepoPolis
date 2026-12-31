@@ -554,6 +554,43 @@ export function roleOf(file: RepoFile, leadsOn: boolean): string | undefined {
   return role && `${role}${about ? `: ${about}` : ""}.`;
 }
 
+const SEEN = { window: "window of the app", screen: "screen of the app", part: "Draws a part of the screen", game: "Controls a part of the game" };
+/** What a name says about the kind of file, and not about the file: "LoginFrame", "frmLogin", "MainActivity", "Form1". */
+const KIND_IN_NAME = {
+  window: /^([Jj]?[Ff]rame|[Ff]rm|[Jj]?[Dd]ialog|[Dd]lg|[Ff]orm|[Ww]indow)(?=[A-Z_]|\d*$)|(?<=.)[-_]?(J?(Internal)?Frame|j?frame|[Ww]indow|J?Dialog|GUI|Gui|gui|(?<=[a-z])UI)\d*$|^(New)?J?(Frame|Form|Window|Dialog)\d*$/,
+  screen: /(?<=.)[-_]?(Activity|(UI|Table|Collection)?ViewController|(?<!splash[-_]?)[Ss]creen|[Pp]age|View)$/,
+  part: /(?<=.)[-_]?(Fragment|View|Widget|Panel)$/,
+  game: /(?<=.)[-_]?((Mono)?Behaviou?r|Script)$/,
+};
+/** The tools call these themselves: "build" in Flutter, "onCreate" in Android, "Update" in Unity. */
+const CALLED_BY_ITSELF = /^(build|create(State|View)|(init|did)(State|\w*Dependencies)|dispose|body|on[A-Z]\w*|On[A-Z]\w*|Start|Update|FixedUpdate|LateUpdate|Awake|Reset|initComponents?|setupUi|InitializeComponent|view(Did|Will)\w+|paint(Component|Event)?|(action|state|item|value)(Performed|Changed)|(key|mouse|window|focus)[A-Z]\w+|newInstance|new_instance|prepare|run|setVisible)$/;
+/** In SwiftUI the parts of a screen look like things that it can do: "searchField", "emptyState". */
+const A_PART = /(Field|View|State|Button|Results?|Label|List|Header|Footer|Section|Row|Content|Bar|Text|Image|Icon)$/;
+/** What happens when someone clicks: "btnSaveActionPerformed" saves, and "jButton1ActionPerformed" doesn't say what it does. */
+const ON_A_CLICK = /_?(ActionPerformed|MouseClicked|MouseReleased|[Cc]lick(ed)?)$/;
+const A_BUTTON = /^(?:j?(?:btn|button|bt|menu|mnu|label|lbl)(?=[A-Z_\d]|$))?_?(.*?)_?(?:btn|button)?_?$/i;
+
+/** A window, a screen, a part of one, or something in a game. The class that it's built on says so. */
+function forTheScreen(file: RepoFile, kind: NonNullable<RepoFile["onScreen"]>): string {
+  const fileName = nameOfFile(file.path), symbols = file.symbols ?? [];
+  const named = mainSymbol(fileName, symbols), main = named?.kind === "class" || /^[A-Z]/.test(named?.name ?? "") ? named : undefined; // in Android, "HomeScreen" can be a function
+  // Python files often hold a "MainWindow", and then the file's name says more.
+  // "widgets.py" with a class for each of them.
+  const parts = outerSymbols(fileName, symbols).filter((s) => says(s) && /^[A-Z]/.test(s.name) && (s.kind === "class" || s.kind === "function"));
+  if (!main && kind === "part" && parts.length > 1) return `Draws parts of the screen: ${listed(parts.map((s) => wordsOf(s.name)))}.`;
+  const names = [main?.name ?? "", baseOf(file.path)].filter(Boolean).map((name) => wordsOf(name.replace(KIND_IN_NAME[kind], "")));
+  const isWhole = kind === "window" || kind === "screen";
+  const topic = names.find((name) => /\p{L}{2}/u.test(name) && !/^(main|app|index)$/.test(name)) ?? (isWhole ? undefined : wordsOf(baseOf(file.path)));
+  const isMain = !topic && names.includes("main");
+  const what = isWhole ? `${isMain ? "The main" : "A"} ${SEEN[kind]}` : SEEN[kind];
+  const does = symbols.filter((s) => (s.kind === "function" || s.kind === "method") && says(s) && !/^[_#]/.test(s.name) && (!s.in || main?.kind !== "class" || s.in === main.name) && s !== main && s.name !== main?.name && !CALLED_BY_ITSELF.test(s.name));
+  const can = does.map((s) => (ON_A_CLICK.test(s.name) ? { ...s, name: A_BUTTON.exec(s.name.replace(ON_A_CLICK, ""))![1] } : s)).filter((s) => s.name && doesSomething(s) && !(file.language === "swift" && A_PART.test(s.name)));
+  const own = [...can.filter((s) => s.in), ...can.filter((s) => !s.in)].map((s) => wordsOf(s.name));
+  // "login: It can login" and "It can clear" tell nothing new.
+  const listing = [...new Set(own)].filter((name, _, all) => name !== topic && (all.length > 1 || !/^(clear|update|move|set|get|start|stop|connect|open|close|show|hide|display|refresh|reset|load)$/.test(name)));
+  return `${what}${topic ? `: ${topic}` : ""}.${listing.length ? ` It can ${listedLoosely(listing, listing.length)}.` : ""}`;
+}
+
 /** What the functions, classes and roads say. */
 function byContents(file: RepoFile, { to, from }: Around): string {
   const base = baseOf(file.path);
@@ -578,6 +615,7 @@ function byContents(file: RepoFile, { to, from }: Around): string {
     return `A program for an electronics board, such as an Arduino: ${topic}.${does.length ? ` It can ${listedLoosely(does, does.length)}.` : ""}`;
   }
   if ((STARTS.test(base) || OPENS_AN_APP.test(nameOfFile(file.path))) && !from.length && leads.length) return `Where the program starts. It leads to ${listed(leads, 3)}.`;
+  if (file.onScreen) return forTheScreen(file, file.onScreen);
   const settings = /(^|\/)(config|configs|initializers)\//i.test(file.path);
   const starts = (STARTS.test(base) && (base !== "index" || /^(src|server|backend|bot|cli|public)?$/i.test(folder)) || OPENS_AN_APP.test(nameOfFile(file.path))) && !from.length;
   // Java and C# need a class around it: "class Main" with only a "main" in it.

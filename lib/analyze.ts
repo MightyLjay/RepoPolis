@@ -10,6 +10,7 @@ import { openingWords } from "./opening.ts";
 import { firstInExamples, runInReadme } from "./readme.ts";
 import { Resolver } from "./resolve.ts";
 import { isMade, libraryIn, madeFromSass } from "./made.ts";
+import { onScreen } from "./screens.ts";
 import { drawsWithReact } from "./symbols.ts";
 import type { District, Edge, RepoFile, RepoMap, SourceFile } from "./types.ts";
 import { isReadme } from "./words.ts";
@@ -99,7 +100,7 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
     edges.push(...found.roads);
     const { source, language, refs } = file;
     const library = libraryIn(source.path, source.content, input.repo);
-    const about = openingWords(source.path, source.content, refs.symbols);
+    const about = openingWords(source.path, source.content, refs.symbols), seen = onScreen(source.path, language, source.content);
     files.push({
       path: source.path,
       language,
@@ -112,6 +113,7 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
       importedBy: 0,
       ...(about ? { about } : {}),
       ...(language === "javascript" && drawsWithReact(source.path, source.content) ? { draws: true } : {}),
+      ...(seen ? { onScreen: seen } : {}),
       ...(SAYS_HOW_IT_STARTS[language]?.test(source.content) ? { starts: true } : {}),
       ...(library || isMade(source.path, source.content, input.repo.name) ? { made: true } : {}),
       ...(library ? { library } : {}),
