@@ -1,5 +1,6 @@
 // Which files nobody writes by hand: a tool made them, or they're a copy of a library.
 
+import { isDrawing } from "./files.ts";
 import type { RepoFile } from "./types.ts";
 import { nameOfFile } from "./words.ts";
 
@@ -19,6 +20,8 @@ const SAYS_SO = [
 const BUNDLED = /typeof exports === ['"]object['"] && typeof module !== ['"]undefined['"] \?|webpackUniversalModuleDefinition|\/\*{6}\/|\b__defProp = Object\.defineProperty\b|Cannot find module '"\s*\+|\(this && this\.__\w+\)|^\s*["']use strict["'];?\s*Object\.defineProperty\(exports, ["']__esModule/;
 /** "user.pb.go", "user_pb2.py", "types.gen.ts", "routes.g.dart", "Form.Designer.cs", "shop.esm.js" and "Generated/Strings.swift". */
 const NAMED_SO = /\.pb\.\w+$|_pb2?(_grpc)?\.(py|pyi|js|ts|d\.ts)$|\.(gen|generated|freezed)\.\w+$|\.g\.(dart|cs)$|\.designer\.(cs|vb)$|\.(esm|cjs|umd|iife)\.js$|(^|\/)(__)?generated(__)?\//i;
+/** NetBeans' own folder, and what Java and .NET put next to the code when they build it. */
+const MADE_IN = /(^|\/)(nbproject|build\/classes|out\/production|target\/classes|(bin|obj)\/(debug|release))\//i;
 /** "jquery-3.7.1.js" */
 const WITH_VERSION = /[-.]v?\d+\.\d+(\.\d+)*([-.](min|slim|esm|umd))*\.(js|mjs|cjs|css)$/i;
 /** The line a library keeps at the top of its published file: "/*! normalize.css v3.0.2 | MIT License". */
@@ -58,13 +61,16 @@ export function libraryIn(path: string, content: string, { name: project, owner 
 
 /** True when changing this file by hand makes no sense, because a tool made it or it's a copy of a library. */
 export function isMade(path: string, content: string, project: string): boolean {
-  if (NAMED_SO.test(path) || WITH_VERSION.test(path)) return true;
+  if (NAMED_SO.test(path) || MADE_IN.test(path) || WITH_VERSION.test(path)) return true;
   const top = content.slice(0, TOP);
+  // Windows are drawn with the mouse in NetBeans, IntelliJ and Qt, which keep the drawing next to the code.
+  if (isDrawing(path) && /<(form|ui)[\s>]/i.test(top)) return true;
   if (/\.(js|mjs|cjs)$/.test(path) && BUNDLED.test(top)) return true;
   const published = PUBLISHED.exec(top)?.[1];
   if (published && plain(published) !== plain(project)) return true;
   const notes = NOTES.exec(top)![0].split("\n").map((line) => line.replace(/^[\s/*#<!"'-]+/, "").trim());
-  return notes.some((line) => SAYS_SO.some((says) => says.test(line)));
+  // Colab only turned a notebook into a script. People wrote what's in it.
+  return notes.some((line) => !/\bcolab/i.test(line) && SAYS_SO.some((says) => says.test(line)));
 }
 
 /** Stylesheets that are made from one in Sass or Less with the same name: "petclinic.css" comes from "petclinic.scss". */

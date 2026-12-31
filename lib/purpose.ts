@@ -1,7 +1,7 @@
 // One plain sentence for every file: what is it for? Made from the map alone, so it's there at once, for every
 // project, without AI. Famous names come first, then the author's own words, then what the file's name, its
 // contents and its roads say.
-import { besideTheCode, FILLED_IN, isInTests, isStillWithoutTests, isSupporting, isTestsInOneFile, isUnread, mediaKind, pageRole, withoutPackage } from "./files.ts";
+import { besideTheCode, FILLED_IN, isDrawing, isInTests, isStillWithoutTests, isSupporting, isTestsInOneFile, isUnread, mediaKind, pageRole, withoutPackage } from "./files.ts";
 import { filesByUse } from "./city/floors.ts";
 import { mainSymbol, outerSymbols } from "./opening.ts";
 import { isSecretFile } from "./secrets.ts";
@@ -49,6 +49,8 @@ const FAMOUS: [RegExp, string][] = [
   [/^(docker-)?compose.*\.ya?ml$/, "Starts the project and what it needs together, with Docker."],
   [/^(gnu)?makefile$|^justfile$|^rakefile$|^taskfile\.ya?ml$/, "Short names for long commands, such as building and testing."],
   [/^cmakelists\.txt$|\.cmake$/, "Steps to build the project, for a tool called CMake."],
+  [/^build\.xml$/, "Steps to build the project, for a tool called Ant."],
+  [/^manifest\.mf$/, "Facts about the finished program, such as where it starts."],
   [/^\.pre-commit-config\.ya?ml$/, "Checks that run by themselves before every commit."],
   [/^robots\.txt$/, "Tells search engines which pages they may visit."],
   [/^sitemap.*\.xml$/, "Lists the site's pages for search engines."],
@@ -284,6 +286,11 @@ function namedTests(files: RepoFile[]): (path: string) => boolean {
 const EVERY_FOLDER_HAS = /^(index|show|edit|create|new|_?form)$/;
 /** Kinds of files that say what they're for, whatever is in them. The words of the file's name come after it. */
 const KINDS: [RegExp, string][] = [
+  [/(^|\/)nbproject\//, "Settings for NetBeans, the program this project was made with."],
+  [/(^|\/)\.settings\/|(^|\/)\.(classpath|project)$/, "Settings for Eclipse, the program this project was made with."],
+  [/(^|\/)\.idea\/|\.iml$/, "Settings for the code editor this project was made with."],
+  [/(^|\/)(build|target)\/classes\/|(^|\/)out\/production\//, "Made by a tool when the project was built"],
+  [/\.(storyboard|xib)$/, "How a part of the app's screen is laid out"],
   [/(^|\/)res\/layout[\w-]*\/[^/]+\.xml$/, "How a part of the app's screen is laid out"],
   [/(^|\/)res\/(drawable|mipmap)[\w-]*\/[^/]+\.xml$/, "A drawing for the app"],
   [/(^|\/)res\/(values|color)[\w-]*\/[^/]+\.xml$/, "Fixed values for the app"],
@@ -295,6 +302,7 @@ const KINDS: [RegExp, string][] = [
   [/\.rake$/, "Commands to run by hand"],
   [/\.(ps1|bat|cmd)$/, "A script to run by hand"],
   [/\.slnx?$/, "Lists the parts of the project, for Visual Studio."],
+  [/\.(vcxproj(\.filters)?|dsp|dsw)$/, "Lists the files of the project, for Visual Studio."],
   [/\.(gd)?shader$|\.(glsl|hlsl|cginc|wgsl|frag|vert|shadergraph)$/, "Tells the graphics card how to draw something"],
   [/\.(fbx|obj|gltf|glb|dae|blend|stl)$/i, "A 3D model"],
   [/(^|\/)\.husky\/[^/.]+$/, "Runs by itself at this moment in git"],
@@ -405,6 +413,7 @@ function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames }:
     return twin ? `How ${shortName(twin)} looks: its colours, sizes and layout.` : `How things look: colours, sizes and layout${/^(index|main|styles?|globals?|app)$/i.test(base) ? "" : `, for ${wordsOf(base)}`}.`;
   }
   if (language === "text") return `A text, judging by its name about: ${wordsOf(base)}.`;
+  if (file.made && isDrawing(path)) return withName("How a window of the app looks, as the tool that drew it keeps it", path);
   return withName(KINDS.find(([pattern]) => pattern.test(path))?.[1], path) ?? pageOfTheSite(path);
 }
 

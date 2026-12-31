@@ -1,6 +1,6 @@
 // Finds the files a question is about, by comparing its words with file, folder and function names.
 // No AI involved. It picks what the AI gets to read, and answers by itself when there is no AI.
-import { besideTheCode, isSupporting, isTest, isUnread } from "./files.ts";
+import { besideTheCode, isDrawing, isSupporting, isTest, isUnread } from "./files.ts";
 import { isSecretFile } from "./secrets.ts";
 import type { CodeSymbol, RepoFile, RepoMap } from "./types.ts";
 import { cutAtCapitals, cutNamesIn, nameOfFile, writtenAs } from "./words.ts";
@@ -325,7 +325,12 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
   }
   const bestFirst = (a: Match, b: Match) => b.score - a.score || a.file.path.localeCompare(b.file.path);
   // Tests and documents use the same words as the code they're about. Show them only when asked, or when there's nothing else.
-  const beside = asked.some((w) => ["website", "site", "homepage"].includes(w)) ? isSupporting : besideTheCode(map);
+  const support = asked.some((w) => ["website", "site", "homepage"].includes(w)) ? isSupporting : besideTheCode(map);
+  // "LoginFrame.form" is the drawing of the window in "LoginFrame.java", and "build/classes" can hold a copy of it. The code is enough.
+  const firstName = (path: string) => nameOfFile(path).split(".")[0].toLowerCase();
+  const written = new Set(files.filter((f) => f.parsedBy !== "none" && !support(f.path)).map((f) => firstName(f.path)));
+  const again = new Set(files.filter((f) => isDrawing(f.path) && written.has(firstName(f.path))).map((f) => f.path));
+  const beside = (path: string) => again.has(path) || support(path);
 
   // "How does useCart() work?" is about the file with useCart first, and then about others with a cart.
   const top = Math.max(1, ...Array.from(scores.values(), (m) => m.score));

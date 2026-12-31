@@ -208,3 +208,6 @@ export function toSourceFiles(entries: RawFile[]): { files: SourceFile[]; binary
   const readable = entries.filter((e) => !looksBinary(e.data));
   return { files: readable.map((e) => ({ path: e.path, content: decoder.decode(e.data), bytes: e.size })), binary: entries.length - readable.length };
 }
+
+/** How a window looks, as the tool that drew it keeps it: "LoginFrame.form" from NetBeans or IntelliJ, "main.ui" from Qt. */
+export const isDrawing = (path: string) => /\.(form|ui)$/i.test(path);
