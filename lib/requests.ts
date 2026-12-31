@@ -1,10 +1,12 @@
 // Which file of the server answers when a page asks for "/api/orders". The two halves of a website never import each
-// other: the page only knows an address, and the server says in another place which code belongs to that address. For
-// servers in JavaScript: Express and others like it, Nest, and the files that answer in Next.js, Nuxt and SvelteKit.
+// other: the page only knows an address, and the server says in another place which code belongs to that address. This
+// file reads servers in JavaScript: Express and others like it, Nest, and the files that answer in Next.js, Nuxt and
+// SvelteKit. The ones in other languages are in lib/server-addresses.ts.
 import { isTest } from "./files.ts";
 import type { ReadFile } from "./names.ts";
 import { closest, dirOf } from "./paths.ts";
 import type { Resolver } from "./resolve.ts";
+import { addressesTaken, isServerLanguage, type Taken } from "./server-addresses.ts";
 
 /** An address that the server knows, cut at its slashes. "*" stands for a part that can be anything, and "**" for all the rest. */
 interface Answer {
@@ -22,7 +24,6 @@ interface Place {
   answers: Answer[];
   next: Map<string, Place>;
 }
-type Taken = Pick<Answer, "parts" | "method">;
 /** One router puts another one behind the start of an address. */
 interface Mount {
   start: string;
@@ -75,6 +76,8 @@ const NO_REQUEST = /^(?:navigate|redirect|push|replace|goto|route|use|describe|i
 const NAMED_URL = /\b(?:url|endpoint|action|hx-(?:get|post|put|patch|delete))\s{0,3}[:=]\s{0,3}(?=["'`\w$])/g;
 /** Redux Toolkit: query: (id) => `/orders/${id}`. */
 const IN_QUERY = /\bquery\s{0,3}:\s{0,3}\(?[\w$,{}: ]{0,80}\)?\s{0,3}=>\s{0,3}(?=["'`])/g;
+/** A line of a type only says what an address looks like: "url: '/api/v1/items/';". */
+const IN_TYPE = /\burl\s{0,3}:\s{0,3}(?=(["'])[^"'\n]{0,200}\1\s{0,3};)/g;
 /** Any other text with such an address in it. Not one that settings are listed under: { "/api/orders": … }. */
 const PLAIN = /(["'`])\/api\/[\w$][^"'`\n]{0,200}\1(?!\s{0,9}:)/g;
 
@@ -84,8 +87,8 @@ const OWN_SITE = /^https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|[\w.-]{1,100}
 /** The parts of an address, without what every address of a server starts with: "/api/v1/orders/:id" is orders and anything. */
 export function partsOf(address: string): string[] {
   const parts = address.split(/[?#]/)[0].split("/").filter(Boolean).map((part) => {
-    if (/^\*\*|^\[{1,2}\.{3}|^:\w+\*$/.test(part)) return "**";
-    if (/^[:*]|^[[{(]|^\$\{/.test(part)) return "*";
+    if (/^\*\*|^\[{1,2}\.{3}|^:\w+\*$|^<path:|^\{\*/.test(part)) return "**";
+    if (/^[:*<]|^[[{(]|^\$\{/.test(part)) return "*";
     // "orders${query}" is about orders, and nobody knows what "photo-${id}" is.
     const at = part.indexOf("${");
     return at < 0 ? part.toLowerCase() : /[\w]$/.test(part.slice(0, at)) ? part.slice(0, at).toLowerCase() : "*";
@@ -120,9 +123,27 @@ export class Requests {
 
   constructor(read: ReadFile[], private readonly resolver: Resolver) {
     this.files = new Map(read.map((file) => [file.source.path, file]));
-    const own = new Map<string, Taken[]>(), mounts = new Map<string, Mount[]>();
+    const own = new Map<string, Taken[]>(), mounts = new Map<string, Mount[]>(), homes = new Map<string, string>();
+    const routers = new Map<string, Map<string, string>>(), borrowed: { from: string; name: string; file: string }[] = [];
     for (const { source, language } of read) {
       const { path } = source;
+      if (isServerLanguage(language) && source.content.length <= LONGEST && !isTest(path)) {
+        const said = addressesTaken(language, source.content, path), fileOf = (spec: string) => {
+          const r = this.resolver.resolve(language, spec, path);
+          return r?.kind === "file" && r.to !== path ? r.to : undefined;
+        };
+        if (!said) continue;
+        homes.set(path, said.home);
+        if (said.takes.length) own.set(path, said.takes);
+        if (said.routers) routers.set(path, said.routers);
+        const passes = said.passes.slice(0, MOST_MOUNTS).map(({ start, spec }) => ({ start, file: fileOf(spec) })).filter((m): m is Mount => !!m.file);
+        if (passes.length) mounts.set(path, passes);
+        for (const spec of said.behind) {
+          const from = fileOf(spec);
+          if (from) borrowed.push({ from, name: spec.slice(spec.lastIndexOf(".") + 1), file: path });
+        }
+        continue;
+      }
       if (!IN_SCRIPTS.has(language) || source.content.length > LONGEST || isTest(path)) continue;
       const place = placeOf(path);
       if (place) {
@@ -135,6 +156,8 @@ export class Requests {
       if (found.length) own.set(path, found);
       if (behind.length) mounts.set(path, behind);
     }
+    // "auth/__init__.py" makes the router that "auth/routes.py" fills.
+    for (const { from, name, file } of borrowed) mounts.set(from, [...(mounts.get(from) ?? []), { start: routers.get(from)?.get(name) ?? "", file }]);
     // From the file that opens the server to the routers behind it, and on to the ones behind those.
     const starts = new Map<string, Map<string, string>>(), behind = new Set([...mounts.values()].flat().map((m) => m.file));
     const go = (path: string, start: string, home: string, depth: number) => {
@@ -143,8 +166,8 @@ export class Requests {
       starts.set(path, known.set(start, home));
       for (const m of mounts.get(path) ?? []) if (m.file !== path) go(m.file, `${start}/${m.start}`, home, depth + 1);
     };
-    for (const path of new Set([...mounts.keys(), ...own.keys()])) if (!behind.has(path)) go(path, "", dirOf(path), 0);
-    for (const [path, found] of own) for (const [start, home] of starts.get(path) ?? [["", dirOf(path)]]) {
+    for (const path of new Set([...mounts.keys(), ...own.keys()])) if (!behind.has(path)) go(path, "", homes.get(path) ?? dirOf(path), 0);
+    for (const [path, found] of own) for (const [start, home] of starts.get(path) ?? [["", homes.get(path) ?? dirOf(path)]]) {
       for (const { parts, method } of found) this.add({ parts: partsOf([start, ...parts].join("/")), method, file: path, home });
     }
     for (const path of mounts.keys()) this.servers.add(path);
@@ -261,6 +284,7 @@ export class Requests {
       ask(m.index + m[0].length, new RegExp(`^(?:${METHOD})$`).test(last) ? last : "");
     }
     if (isServer) return [...found];
+    for (const m of text.matchAll(IN_TYPE)) isNew(m.index + m[0].length);
     for (const pattern of [NAMED_URL, IN_QUERY]) for (const m of text.matchAll(pattern)) ask(m.index + m[0].length);
     for (const m of text.matchAll(PLAIN)) {
       // "ORDERS_URL = '/api/orders'" asks for nothing yet. The file that uses this name does.
@@ -299,7 +323,8 @@ export class Requests {
       i++;
     }
     // Pages that a server fills in: "/orders/<%= order.id %>", "/orders/{{id}}" and "/orders/#{id}".
-    let address = said.replace(/<%.*?%>|\{\{.*?\}\}|#\{.*?\}/g, "${}");
+    // Spring's own pages write "@{/orders/{id}(id=${order.id})}".
+    let address = said.replace(/^@\{([^()]*)(?:\(.*)?\}$/, "$1").replace(/<%.*?%>|\{\{.*?\}\}|#\{.*?\}/g, "${}");
     for (let round = 0; round < 3; round++) {
       address = address.replace(/\$\{\s*([\w$.]{1,80})\s*\}/g, (whole, name: string) => {
         const last = name.slice(name.lastIndexOf(".") + 1);

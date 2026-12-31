@@ -19,7 +19,7 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
   const ordered = [...called.map((m) => m.file), ...inOrderOfUse(map, [...good.filter((m) => !m.called).map((m) => m.file), ...(middle ? [middle.file] : [])])];
   const wordsOf = new Map(good.map((m) => [m.file.path, m.words]));
   const names = namesOfFiles(ordered.map((f) => f.path), map.files);
-  const why = (file: RepoFile) => (file === middle?.file ? `${names.get(middle.asks.path)} asks the server here, and ${names.get(middle.does.path)} does the work.` : found(wordsOf.get(file.path)!));
+  const why = (file: RepoFile) => (file === middle?.file ? middle.why((f) => names.get(f.path)!) : found(wordsOf.get(file.path)!));
   const stops = ordered.map((file): Stop => ({ path: file.path, title: names.get(file.path)!, caption: `${why(file)} ${facts(file, map, askedPieces(map, question, file))}` }));
   return {
     question,
@@ -40,14 +40,23 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
  * The file between a page and the code that does the work. "How does login work?" finds "userActions.js" in the browser and
  * "userController.js" on the server by their names, but not "userRoutes.js", which the first one asks and which leads to the second.
  */
-function inBetween(map: RepoMap, found: RepoFile[]): { file: RepoFile; asks: RepoFile; does: RepoFile } | undefined {
-  const inside = new Map(found.map((f) => [f.path, f])), asked = new Map<string, RepoFile>();
+function inBetween(map: RepoMap, found: RepoFile[]): { file: RepoFile; why: (nameOf: (file: RepoFile) => string) => string } | undefined {
+  const inside = new Map(found.map((f) => [f.path, f])), asked = new Map<string, RepoFile>(), asking = new Map<string, Set<string>>();
   for (const e of map.edges) {
-    if (!e.asks || !inside.has(e.from)) continue;
-    if (inside.has(e.to)) return undefined; // the two sides are connected already
-    if (!asked.has(e.to)) asked.set(e.to, inside.get(e.from)!);
+    if (!e.asks) continue;
+    if (inside.has(e.from) && inside.has(e.to)) return undefined; // the two sides are connected already
+    if (inside.has(e.from) && !asked.has(e.to)) asked.set(e.to, inside.get(e.from)!);
+    if (inside.has(e.to)) asking.set(e.from, (asking.get(e.from) ?? new Set()).add(e.to));
   }
-  if (!asked.size) return undefined;
+  const fileAt = (path?: string) => map.files.find((f) => f.path === path);
+  // Or "Login.js" asks nothing itself, but uses "APIUtils.js", which asks "AuthController.java".
+  const helper = () => {
+    const uses = map.edges.filter((e) => e.type === "import" && inside.has(e.from) && asking.has(e.to) && !asking.get(e.to)!.has(e.from) && fileAt(e.to)?.language !== "html"); // a page only borrows its frame from "base.html"
+    const page = found.find((f) => uses.some((e) => e.from === f.path)), file = fileAt(uses.find((e) => e.from === page?.path)?.to);
+    const answers = file && found.find((f) => asking.get(file.path)!.has(f.path));
+    return page && answers ? { file, why: (nameOf: (file: RepoFile) => string) => `${nameOf(page)} uses it to ask the server, and ${nameOf(answers)} answers.` } : undefined;
+  };
+  if (!asked.size) return asking.size ? helper() : undefined;
   const leads = map.edges.filter((e) => e.type === "import" && inside.has(e.to) && e.from !== e.to);
   const works = new Map<string, RepoFile[]>();
   for (const f of found) {
@@ -56,11 +65,12 @@ function inBetween(map: RepoMap, found: RepoFile[]): { file: RepoFile; asks: Rep
     if (only && !others.length && asked.get(only.from) !== f) works.set(only.from, [...(works.get(only.from) ?? []), f]);
   }
   const [path, all] = [...works].sort((a, b) => b[1].length - a[1].length)[0] ?? [];
-  const file = path && map.files.find((f) => f.path === path);
-  if (!file || !all) return undefined;
+  const file = fileAt(path);
+  if (!path || !file || !all) return helper();
   // "auth.js" logs people in with the help of "jwts.js", and "authMiddleware.js" only stands at the door.
   const own = all.filter((f) => !/middleware|guard/i.test(f.path)), helps = (f: RepoFile) => leads.some((e) => e.to === f.path && all.some((g) => g.path === e.from));
-  return { file, asks: asked.get(path)!, does: own.find((f) => !helps(f)) ?? own[0] ?? all[0] };
+  const does = own.find((f) => !helps(f)) ?? own[0] ?? all[0];
+  return { file, why: (nameOf) => `${nameOf(asked.get(path)!)} asks the server here, and ${nameOf(does)} does the work.` };
 }
 
 /** '"useCart" is in useCart.ts. 2 other files match your question by name.' */
