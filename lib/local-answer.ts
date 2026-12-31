@@ -111,7 +111,7 @@ const IN_README = "It's the first file that the examples in the readme use, so t
 const RUNS_FIRST = "The program starts here: this file holds main, which runs first.";
 const SAYS_SO_ITSELF = "The program starts here: this file says itself what to do when you run it.";
 /** Why the program starts in this file. */
-const whyFirst = (file: RepoFile) => (file.starts ? SAYS_SO_ITSELF : RUNS_FIRST);
+const whyFirst = (file: RepoFile) => (file.language === "visual_basic" && file.starts ? "The program opens this window first, as its settings say." : file.starts ? SAYS_SO_ITSELF : RUNS_FIRST);
 const isStyle = (f: RepoFile) => /^(css|scss|sass|less)$/.test(f.language);
 
 /** A page in "templates" is one that code fills in. So the code is where a site starts, and not its "templates/index.html". */
@@ -231,7 +231,9 @@ function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, numbe
     return opener && inFirstChapter(opener, files);
   };
   const plain = project.replace(/[-.](js|ts|py|go|rs|rb|php|net|swift)$/, ""); // "Immutable.js" in the project immutable-js
-  const withName = code.filter((f) => isFirst(f) || isNamesake(f) || [project, plain].includes(stem(f).toLowerCase()));
+  // The settings of a program in Visual Basic name its first window. Another one can be called "main".
+  const saysFirst = (f: RepoFile) => f.language === "visual_basic" && !!f.starts, isSaid = code.some(saysFirst);
+  const withName = code.filter((f) => isSaid && f.language === "visual_basic" ? saysFirst(f) : isFirst(f) || isNamesake(f) || [project, plain].includes(stem(f).toLowerCase()));
   const written = withName.filter((f) => !/(^|\/)dist\//.test(f.path)); // a tool made what's in "dist"
   const named = first(written.length ? written : withName);
   const inExample = map.files.filter((f) => f.begins && (depth(f) === 1 || isInOwn(f, map))).sort((a, b) => depth(a) - depth(b))[0]?.begins;

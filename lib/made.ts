@@ -21,7 +21,7 @@ const BUNDLED = /typeof exports === ['"]object['"] && typeof module !== ['"]unde
 /** "user.pb.go", "user_pb2.py", "types.gen.ts", "routes.g.dart", "Form.Designer.cs", "shop.esm.js" and "Generated/Strings.swift". */
 const NAMED_SO = /\.pb\.\w+$|_pb2?(_grpc)?\.(py|pyi|js|ts|d\.ts)$|\.(gen|generated|freezed)\.\w+$|\.g\.(dart|cs)$|\.designer\.(cs|vb)$|\.(esm|cjs|umd|iife)\.js$|(^|\/)(__)?generated(__)?\//i;
 /** NetBeans' own folder, and what Java and .NET put next to the code when they build it. */
-const MADE_IN = /(^|\/)(nbproject|build\/classes|out\/production|target\/classes|(bin|obj)\/(debug|release))\//i;
+const MADE_IN = /(^|\/)(nbproject|my project|build\/classes|out\/production|target\/classes|(bin|obj)\/((x86|x64|any ?cpu)\/)?(debug|release))\//i;
 /** "jquery-3.7.1.js" */
 const WITH_VERSION = /[-.]v?\d+\.\d+(\.\d+)*([-.](min|slim|esm|umd))*\.(js|mjs|cjs|css)$/i;
 /** The line a library keeps at the top of its published file: "/*! normalize.css v3.0.2 | MIT License". */
@@ -62,7 +62,7 @@ export function libraryIn(path: string, content: string, { name: project, owner 
 /** True when changing this file by hand makes no sense, because a tool made it or it's a copy of a library. */
 export function isMade(path: string, content: string, project: string): boolean {
   if (NAMED_SO.test(path) || MADE_IN.test(path) || WITH_VERSION.test(path)) return true;
-  const top = content.slice(0, TOP);
+  const start = content.slice(0, TOP), top = /\.vb$/i.test(path) ? start.replace(/^[ \t]*'/gm, "//") : start; // a comment in Visual Basic starts with a quote
   // Windows are drawn with the mouse in NetBeans, IntelliJ and Qt, which keep the drawing next to the code.
   if (isDrawing(path) && /<(form|ui)[\s>]/i.test(top)) return true;
   if (/\.(js|mjs|cjs)$/.test(path) && BUNDLED.test(top)) return true;
@@ -80,6 +80,12 @@ export function madeFromSass(files: RepoFile[]): RepoFile[] {
   const sources = new Map<string, number>();
   for (const f of files) if (/\.(scss|sass|less|styl)$/.test(f.path)) sources.set(plain(nameOfFile(f.path)), f.lines);
   return files.filter((f) => f.path.endsWith(".css") && f.lines >= (sources.get(plain(nameOfFile(f.path))) ?? Infinity));
+}
+
+/** The pictures and texts that Visual Studio keeps for a window: "Login.resx" next to "Login.vb". Other files like it hold texts that people wrote. */
+export function drawnBeside(files: RepoFile[]): RepoFile[] {
+  const code = new Set(files.filter((f) => /\.(cs|vb)$/i.test(f.path)).map((f) => f.path.toLowerCase().replace(/\.\w+$/, "")));
+  return files.filter((f) => /\.resx$/i.test(f.path) && code.has(f.path.toLowerCase().replace(/(\.[a-z]{2}(-\w{2,4})?)?\.resx$/, "")));
 }
 
 const plain = (name: string) => name.toLowerCase().replace(/[-_.](js|css|scss|sass|less|styl)$/, "").replace(/[^a-z0-9]/g, "");

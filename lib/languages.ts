@@ -16,7 +16,7 @@ const EXTENSIONS = new Map(Object.entries({
   rb: "ruby",
   c: "c", h: "c",
   cpp: "cpp", cc: "cpp", cxx: "cpp", hpp: "cpp", hh: "cpp", hxx: "cpp", ino: "cpp", // a sketch for Arduino is C++
-  cs: "c_sharp",
+  cs: "c_sharp", vb: "visual_basic",
   php: "php", phtml: "php",
   swift: "swift",
   dart: "dart",

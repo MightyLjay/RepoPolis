@@ -29,7 +29,7 @@ const FAMOUS: [RegExp, string][] = [
   [/^_viewimports\.\w+html$|^_imports\.razor$/, "Lists what every page around it can use, so that they don't have to say so themselves."],
   [/^web\.xml$/, "Settings for a website made with Java, such as its first page and which class answers which address."],
   [/^package\.json$/, `${PACKAGES}, its name and its commands.`],
-  [/^(requirements.*\.txt|pipfile|go\.mod|gemfile|composer\.json|build\.gradle(\.kts)?|pom\.xml|package\.swift|podfile|pubspec\.yaml|mix\.exs|.+\.(csproj|fsproj|gemspec)|deno\.jsonc?|environment\.ya?ml)$/, `${PACKAGES}, and how to build it.`],
+  [/^(requirements.*\.txt|pipfile|go\.mod|gemfile|composer\.json|build\.gradle(\.kts)?|pom\.xml|package\.swift|podfile|pubspec\.yaml|mix\.exs|.+\.(csproj|vbproj|fsproj|gemspec)|deno\.jsonc?|environment\.ya?ml)$/, `${PACKAGES}, and how to build it.`],
   [/^(pyproject\.toml|setup\.(py|cfg)|cargo\.toml)$/, `Says what this package is called, which outside packages it needs and how to build it.`],
   [/^(package-lock\.json|.+\.lock|.*-lock\.ya?ml|go\.sum)$/, "The exact version of every outside package. A tool writes it."],
   [/^(tsconfig|jsconfig).*\.json$/, "Settings for TypeScript, which checks the code for mistakes."],
@@ -74,7 +74,7 @@ const FAMOUS: [RegExp, string][] = [
   [/^settings\.gradle(\.kts)?$/, "Lists the parts that the project is built from."],
   [/^proguard-rules\.pro$/, "Rules for making the finished app smaller."],
   [/^directory\.(build|packages)\.(props|targets)$/, "Settings that all parts of a .NET project share."],
-  [/^assemblyinfo\.cs$/, "Facts about the finished program, such as its name and version."],
+  [/^assemblyinfo\.(cs|vb)$/, "Facts about the finished program, such as its name and version."],
   [/^(vite|next|react-app)-env\.d\.ts$/, "Tells TypeScript what the build tool adds. A tool made this file."],
   [/^_redirects$/, "Sends visitors from one address to another."],
   [/^(wsgi|asgi)\.py$/, "Where a web server starts this Python project."],
@@ -323,6 +323,8 @@ const KINDS: [RegExp, string][] = [
   [/\.feature$/, "Says in plain sentences what must work"],
   [/\.rake$/, "Commands to run by hand"],
   [/\.(ps1|bat|cmd)$/, "A script to run by hand"],
+  [/^resources\.resx$/, "Pictures and texts that the program uses."],
+  [/\.myapp$/, "Settings of the program for Visual Studio, such as which window opens first."],
   [/\.slnx?$/, "Lists the parts of the project, for Visual Studio."],
   [/\.(vcxproj(\.filters)?|dsp|dsw)$/, "Lists the files of the project, for Visual Studio."],
   [/\.(gd)?shader$|\.(glsl|hlsl|cginc|wgsl|frag|vert|shadergraph)$/, "Tells the graphics card how to draw something"],
@@ -438,7 +440,8 @@ function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames, s
     return twin ? `How ${shortName(twin)} looks: its colours, sizes and layout.` : `How things look: colours, sizes and layout${/^(index|main|styles?|globals?|app)$/i.test(base) ? "" : `, for ${wordsOf(base)}`}.`;
   }
   if (language === "text") return `A text, judging by its name about: ${wordsOf(base)}.`;
-  if (file.made && isDrawing(path)) return withName("How a window of the app looks, as the tool that drew it keeps it", path);
+  const isDrawn = /\.designer\.(cs|vb)$/i.test(path) && !!file.symbols?.some((s) => s.name === "InitializeComponent");
+  if (file.made && (isDrawn || isDrawing(path))) return withName("How a window of the app looks, as the tool that drew it keeps it", path.replace(/\.designer(?=\.\w+$)/i, ""));
   // ASP.NET keeps the code of a page in a file of its own, next to it.
   const behind = /([^/]+)\.(cshtml|vbhtml|razor|aspx|ascx|master)\.(cs|vb)$/i.exec(path)?.[1];
   if (behind) return `The code behind ${/\.(ascx|master)\./i.test(path) ? "a part of the pages" : "a page"}: ${withFolder(path, behind)}.`;
@@ -561,7 +564,7 @@ export const OPENS_AN_APP = /^(\w*Application\.(java|kt|groovy)|MainActivity\.(j
 export const isSketch = (file: RepoFile) => /\.ino$/i.test(file.path) && ["setup", "loop"].every((name) => file.symbols?.some((s) => s.name === name));
 /** Python and Ruby say so in the file. In the other languages a program starts with "main", whatever the file is called. A header can only have one for trying it out. */
 export const isProgram = ({ language, path, symbols, starts }: RepoFile) =>
-  !!starts || /^(java|kotlin|scala|c|cpp|c_sharp|go|rust|dart|swift)$/.test(language) && !/\.(h|hh|hpp|hxx)$/i.test(path) && !!symbols?.some((s) => /^([mM]ain|w?WinMain)$/.test(s.name) && (s.kind === "function" || s.kind === "method"));
+  !!starts || /^(java|kotlin|scala|c|cpp|c_sharp|visual_basic|go|rust|dart|swift)$/.test(language) && !/\.(h|hh|hpp|hxx)$/i.test(path) && !!symbols?.some((s) => /^([mM]ain|w?WinMain)$/.test(s.name) && (s.kind === "function" || s.kind === "method"));
 /** Said after what a file holds. In a window made with Java's tools every form has a "main", but the program opens most of them itself. */
 const canRun = (file: RepoFile, { from, onlyProgram }: Around) =>
   !isProgram(file) ? "" : onlyProgram ? " The program starts here." : from.length ? "" : " You can run it on its own.";
@@ -571,7 +574,7 @@ const FOR_PAGES = /(^|\/)(public|static|assets|wwwroot)\/(.+\/)?[^/]+\.m?js$/;
 /** What any program or class can have. Such a name says nothing about the file it's in. */
 const EMPTY_NAMES: Partial<Record<CodeSymbol["kind"], RegExp>> = {
   function: /^_*(main|init|initialize|setup|run|start|handler|exports)$/i, // "module.exports = function () {}"
-  method: /^(constructor|init|initialize|main)$/i,
+  method: /^(constructor|new|init|initialize|main)$/i,
 };
 const says = ({ name, kind }: CodeSymbol) => !EMPTY_NAMES[kind]?.test(name) && !/^(~|operator\b)/.test(name); // "~Shop" cleans up a Shop in C++
 /** Puts "_names" last. In Python they're helpers that only the file itself uses. */
@@ -611,7 +614,7 @@ export function roleOf(file: RepoFile, leadsOn: boolean): string | undefined {
 const SEEN = { window: "window of the app", screen: "screen of the app", part: "Draws a part of the screen", game: "Controls a part of the game" };
 /** What a name says about the kind of file, and not about the file: "LoginFrame", "frmLogin", "MainActivity", "Form1". */
 const KIND_IN_NAME = {
-  window: /^([Jj]?[Ff]rame|[Ff]rm|[Jj]?[Dd]ialog|[Dd]lg|[Ff]orm|[Ww]indow)(?=[A-Z_]|\d*$)|(?<=.)[-_]?(J?(Internal)?Frame|j?frame|[Ww]indow|J?Dialog|GUI|Gui|gui|(?<=[a-z])UI)\d*$|^(New)?J?(Frame|Form|Window|Dialog)\d*$/,
+  window: /^([Jj]?[Ff]rame|[Ff]rm|[Jj]?[Dd]ialog|[Dd]lg|[Ff]orm|[Ww]indow)(?=[A-Z_]|\d*$)|(?<=.)[-_]?(J?(Internal)?Frame|j?frame|[Ww]indow|J?Dialog|GUI|Gui|gui|(?<=[a-z])(UI|[Ff]rm))\d*$|^(New)?J?(Frame|Form|Window|Dialog)\d*$/,
   screen: /(?<=.)[-_]?(Activity|(UI|Table|Collection)?ViewController|(?<!splash[-_]?)[Ss]creen|[Pp]age|View)$/,
   part: /(?<=.)[-_]?(Fragment|View|Widget|Panel)$/,
   game: /(?<=.)[-_]?((Mono)?Behaviou?r|Script)$/,
@@ -620,9 +623,13 @@ const KIND_IN_NAME = {
 const CALLED_BY_ITSELF = /^(build|create(State|View)|(init|did)(State|\w*Dependencies)|dispose|body|on[A-Z]\w*|On[A-Z]\w*|Start|Update|FixedUpdate|LateUpdate|Awake|Reset|initComponents?|setupUi|InitializeComponent|view(Did|Will)\w+|paint(Component|Event)?|(action|state|item|value)(Performed|Changed)|(key|mouse|window|focus)[A-Z]\w+|newInstance|new_instance|prepare|run|setVisible)$/;
 /** In SwiftUI the parts of a screen look like things that it can do: "searchField", "emptyState". */
 const A_PART = /(Field|View|State|Button|Results?|Label|List|Header|Footer|Section|Row|Content|Bar|Text|Image|Icon)$/;
+/** In C# and Visual Basic, what happens to a window or to something in it: "FrmBooks_Load", "txtSearch_TextChanged". */
+const AN_EVENT = /_(Load|Shown|Paint|Tick|Enter|Leave|Resize|\w*(Changed|Changing|Press|Down|Up|Closing|Closed|Activated|Validating|Validated|Completed|DoWork))$/i;
 /** What happens when someone clicks: "btnSaveActionPerformed" saves, and "jButton1ActionPerformed" doesn't say what it does. */
-const ON_A_CLICK = /_?(ActionPerformed|MouseClicked|MouseReleased|[Cc]lick(ed)?)$/;
-const A_BUTTON = /^(?:j?(?:btn|button|bt|menu|mnu|label|lbl)(?=[A-Z_\d]|$))?_?(.*?)_?(?:btn|button)?_?$/i;
+const ON_A_CLICK = /_?(ActionPerformed|MouseClicked|MouseReleased|(Double)?[Cc]lick(ed)?)$/;
+/** Not every name that starts with a verb does something: "ListView1", "CheckBox2". */
+const A_CONTROL = /^(list(view|box)|check(ed)?(list)?box)\d*$/i;
+const A_BUTTON = /^(?:j?(?:btn|button|bt|menu|mnu|label|lbl)(?=[A-Z_\d]|$))?_?(.*?)_?(?:(?:btn|button)\d*)?_?$/i;
 
 /** A window, a screen, a part of one, or something in a game. The class that it's built on says so. */
 function forTheScreen(file: RepoFile, kind: NonNullable<RepoFile["onScreen"]>): string {
@@ -638,8 +645,8 @@ function forTheScreen(file: RepoFile, kind: NonNullable<RepoFile["onScreen"]>): 
   const topic = names.find((name) => /\p{L}{2}/u.test(name) && !/^(main|app|index)$/.test(name)) ?? (isWhole ? undefined : wordsOf(baseOf(file.path)));
   const isMain = !topic && names.includes("main");
   const what = isWhole ? `${isMain ? "The main" : "A"} ${SEEN[kind]}` : SEEN[kind];
-  const does = symbols.filter((s) => (s.kind === "function" || s.kind === "method") && says(s) && !/^[_#]/.test(s.name) && (!s.in || main?.kind !== "class" || s.in === main.name) && s !== main && s.name !== main?.name && !CALLED_BY_ITSELF.test(s.name));
-  const can = does.map((s) => (ON_A_CLICK.test(s.name) ? { ...s, name: A_BUTTON.exec(s.name.replace(ON_A_CLICK, ""))![1] } : s)).filter((s) => s.name && (kind === "game" ? playsAPart(s) : doesSomething(s)) && !(file.language === "swift" && A_PART.test(s.name)));
+  const does = symbols.filter((s) => (s.kind === "function" || s.kind === "method") && says(s) && !/^[_#]/.test(s.name) && (!s.in || main?.kind !== "class" || s.in === main.name) && s !== main && s.name !== main?.name && !CALLED_BY_ITSELF.test(s.name) && !(/^(c_sharp|visual_basic)$/.test(file.language) && AN_EVENT.test(s.name)));
+  const can = does.map((s) => (ON_A_CLICK.test(s.name) ? { ...s, name: A_BUTTON.exec(s.name.replace(ON_A_CLICK, ""))![1] } : s)).filter((s) => s.name && !A_CONTROL.test(s.name) && (kind === "game" ? playsAPart(s) : doesSomething(s)) && !(file.language === "swift" && A_PART.test(s.name)));
   const own = [...can.filter((s) => s.in), ...can.filter((s) => !s.in)].map((s) => wordsOf(s.name));
   // "login: It can login" and "It can clear" tell nothing new.
   const listing = [...new Set(own)].filter((name, _, all) => name !== topic && (all.length > 1 || !/^(clear|update|move|set|get|start|stop|connect|open|close|show|hide|display|refresh|reset|load)$/.test(name)));
@@ -670,7 +677,7 @@ function byContents(file: RepoFile, { to, from }: Around): string {
     return `A program for an electronics board, such as an Arduino: ${topic}.${does.length ? ` It can ${listedLoosely(does, does.length)}.` : ""}`;
   }
   // In a game made with Godot a scene starts it, whatever the scripts are called.
-  if (file.language !== "gdscript" && (STARTS.test(base) || OPENS_AN_APP.test(nameOfFile(file.path))) && !from.length && leads.length) return `Where the program starts. It leads to ${listed(leads, 3)}.`;
+  if (!/^(gdscript|visual_basic)$/.test(file.language) && (STARTS.test(base) || OPENS_AN_APP.test(nameOfFile(file.path))) && !from.length && leads.length) return `Where the program starts. It leads to ${listed(leads, 3)}.`;
   if (file.onScreen) return forTheScreen(file, file.onScreen);
   if (file.language === "gdscript") {
     const does = outer.filter((s) => s.kind === "function" && !s.name.startsWith("_") && playsAPart(s)).map((s) => wordsOf(s.name));

@@ -33,6 +33,7 @@ const MARKS = new Map<string, Marks>([
     detail: /^(@?(export|onready|rpc|warning_ignore)\w*\b|(static\s)?(var|func)\b|(const|signal|enum|class)\b)/,
   }],
   ["php", { line: /^(\/\/|#(?!\[))/, blocks: SLASHES.blocks }],
+  ["visual_basic", { line: /^'{1,3}/, blocks: [], before: /^(Option|Imports)\b/i }],
   ["sql", { line: /^--/, blocks: SLASHES.blocks }],
   ...["vue", "svelte", "astro", "html"].map((l) => [l, { ...SLASHES, blocks: [...SLASHES.blocks, ["<!--", "-->"]] }] as [string, Marks]),
 ]);
@@ -49,7 +50,7 @@ const OPENS = /^(import|from|use|using|package|namespace|module|require|require_
 
 const SMALL_PRINT = /copyright|\(c\) *\d{4}|©|licen[sc]ed? |@licen[sc]e|licen[sc]e\)|spdx-|all rights reserved|permission is hereby|created by .+ on /i;
 /** Other notes for tools, and to the author. */
-const FOR_TOOLS = /^((es|js|ts)(lint|hint) [\w@/-]+:|globals? |type:|webpack|<reference|#?(end)?region|(todo|fixme|hack|xxx|note)\b|syntax ?=|yaml-language|source(mapping)?url|flow-typed|warning\b|(this (file|code) (is|was|has been) )?(auto(matically)?[- ]?generated\b|generated (by|from|with|on|using)\b)|(revision id|revises|create date|author|date|version|file(name)?)\s*:)/i;
+const FOR_TOOLS = /^(changes to this file may cause incorrect|(es|js|ts)(lint|hint) [\w@/-]+:|globals? |type:|webpack|<reference|#?(end)?region|(todo|fixme|hack|xxx|note)\b|syntax ?=|yaml-language|source(mapping)?url|flow-typed|warning\b|(this (file|code) (is|was|has been) )?(auto(matically)?[- ]?generated\b|generated (by|from|with|on|using)\b)|(revision id|revises|create date|author|date|version|file(name)?)\s*:)/i;
 /** One line that's only for a tool, also right above or below what the author says: "eslint-disable no-console". */
 const TOOL_LINE = /^[\s#*]*((es|js|ts|style|swift|ox|markdown|html)(lint|hint)([-: ]+(disable|enable|env|ignore|configure)\b| [\w@/-]+: ?\S)|(prettier|biome|deno|istanbul|c8|v8|swiftformat|shellcheck|phpcs|rubocop|psalm|codespell|cspell|spell-checker)[-: ]+(ignore|disable|enable|words?|source|skip|suppress)\b|clang-format (off|on)\b|(isort|ruff|pyright|pyre|yapf|fmt|flake8|pylint|mypy|noqa|typed|vim?): ?\w|type: ?ignore|go:[a-z]|@?ts-(check|nocheck|ignore|expect-error)\b|@((no)?flow|format|generated|prettier|jest-environment|jsx\w*)\b|-\*-|(file)?(en)?coding ?[:=] ?[\w-]+\W*$|(frozen_string_literal|warn_indent|shareable_constant_value):|(noqa|nosec|nolint|\+build)\b)/i;
 const LIST_OF_PARTS = /^(table of )?contents\W*$/i;
@@ -328,7 +329,7 @@ function firstSentence(comment: string[], name: string): string | undefined {
   for (const paragraph of paragraphs) {
     const text = plain(paragraph, name);
     if (SAME_EVERYWHERE.test(text)) return undefined;
-    if (FOR_TOOLS.test(text) || LIST_OF_PARTS.test(text) || TO_DO_FIRST.test(text) || looksLikeCode(text) || !saysSomething(text)) continue;
+    if (FOR_TOOLS.test(text.replace(/^<(?=auto-?generated\b)/i, "")) || LIST_OF_PARTS.test(text) || TO_DO_FIRST.test(text) || looksLikeCode(text) || !saysSomething(text)) continue;
     const first = sentence(text);
     const shown = clip(first, LONGEST);
     if (saysSomething(first) && !tellsASecret(shown) && hideSecrets(first) === first) return shown;

@@ -24,17 +24,14 @@ export function joinPath(dir: string, relative: string): string {
 /** Among several matches, prefer the one that shares the most folders with the importing file. */
 export function closest(paths: string[], from: string): string {
   if (paths.length === 1) return paths[0];
-  const fromParts = from.split("/");
-  let best = paths[0];
-  let bestScore = -1;
-  for (const p of paths) {
-    const parts = p.split("/");
-    let score = 0;
-    while (score < parts.length && score < fromParts.length && parts[score] === fromParts[score]) score++;
-    if (score > bestScore || (score === bestScore && p.length < best.length)) {
-      best = p;
-      bestScore = score;
-    }
+  const shortest = (all: string[]) => all.reduce((best, path) => (path.length < best.length ? path : best));
+  // From the inside out: its own folder first, then the one around that. A project can have 2,000 files with the same name,
+  // so no path is cut in pieces here: that took most of the time.
+  for (let folder = from; ; ) {
+    const inside = `${folder}/`, near = paths.filter((path) => path.startsWith(inside) || path === folder);
+    if (near.length) return shortest(near);
+    const end = folder.lastIndexOf("/");
+    if (end < 0) return shortest(paths);
+    folder = folder.slice(0, end);
   }
-  return best;
 }

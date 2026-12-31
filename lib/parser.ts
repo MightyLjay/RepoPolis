@@ -4,6 +4,7 @@
 import { LANGUAGES, cleanSpec, expandUse } from "./languages.ts";
 import { SYMBOL_QUERIES, arrangeSymbols, isWrappedFunction, listedExports, pagePartName, plainCppName, sharesName, type FoundSymbol } from "./symbols.ts";
 import { readGodotScript } from "./gdscript.ts";
+import { readVisualBasic } from "./visual-basic.ts";
 import { repairGrammar } from "./grammar-fixes.ts";
 import type { CodeSymbol, ParsedBy } from "./types.ts";
 import type { Language, Node, Parser, Query } from "web-tree-sitter";
@@ -139,6 +140,8 @@ export function createParser(wasm: WasmSource): CodeParser {
   async function readCode(language: string, content: string, quick = false): Promise<FileRefs> {
     // The scenes and scripts that it uses are found in games.ts.
     if (language === "gdscript") return { imports: [], urls: [], parsedBy: "lines", symbols: readGodotScript(content) };
+    // So are the files that it uses, in visual-basic.ts.
+    if (language === "visual_basic") return { imports: [], urls: [], parsedBy: "lines", symbols: readVisualBasic(content) };
     const spec = LANGUAGES[language];
     if (!spec) return { imports: [], urls: [], parsedBy: "none" };
 

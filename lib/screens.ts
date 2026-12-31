@@ -45,6 +45,9 @@ const WORTH_A_LOOK = /\b(\w*(Frame|Dialog|Window|Activity|Panel|JComponent|Pane|
 
 const plain = (name: string) => name.toLowerCase().replaceAll("_", "");
 
+/** What a class is on the screen when it's built on this one. */
+export const kindOfClass = (language: string, parent: string) => KINDS[language]?.find(([, names]) => names.test(parent.split(".").pop()!))?.[0];
+
 /** What the class with the file's own name is, or else the first class in the file that is something to see. */
 export function onScreen(path: string, language: string, content: string): OnScreen | undefined {
   const kinds = KINDS[language];

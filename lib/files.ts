@@ -227,5 +227,5 @@ export function toSourceFiles(entries: RawFile[]): { files: SourceFile[]; binary
   return { files: readable.map((e) => ({ path: e.path, content: decoder.decode(e.data), bytes: e.size })), binary: entries.length - readable.length };
 }
 
-/** How a window looks, as the tool that drew it keeps it: "LoginFrame.form" from NetBeans or IntelliJ, "main.ui" from Qt. */
-export const isDrawing = (path: string) => /\.(form|ui)$/i.test(path);
+/** How a window looks, as the tool that drew it keeps it: "LoginFrame.form" from NetBeans or IntelliJ, "main.ui" from Qt, "Login.resx" from Visual Studio. */
+export const isDrawing = (path: string) => /\.(form|ui)$|(?<!(^|\/)resources)\.resx$/i.test(path);

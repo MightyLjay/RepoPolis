@@ -15,7 +15,7 @@ const TOOLS = new Set([
   ".vs", ".godot", ".import",
 ]);
 /** A folder with one of these files is where a project starts. Its tools put their results next to it. */
-const MANIFEST = /^(package\.json|Cargo\.toml|pom\.xml|build\.gradle(\.kts)?|build\.sbt|composer\.json|pyproject\.toml|setup\.py|pubspec\.yaml|Podfile|.+\.(csproj|fsproj|sln|xcodeproj))$/;
+const MANIFEST = /^(package\.json|Cargo\.toml|pom\.xml|build\.gradle(\.kts)?|build\.sbt|composer\.json|pyproject\.toml|setup\.py|pubspec\.yaml|Podfile|.+\.(csproj|vbproj|fsproj|sln|xcodeproj))$/;
 /** In an online shop, "app/vendor" is about the people who sell something. Anywhere else it's copied code. */
 const OWN_VENDOR = /(^|\/)(app|apps|pages|routes|features|modules|screens)$/;
 
@@ -55,7 +55,7 @@ export function folderRule(name: string, { parent, beside, inside, namesIn }: Su
       return has("lcov.info", "lcov-report", "coverage-final.json", "clover.xml", "coverage.xml") ? "never" : "read";
     case "bin":
     case "obj":
-      return besideA(/\.(cs|fs)proj$/) ? "never" : "read";
+      return besideA(/\.(cs|vb|fs)proj$/) ? "never" : "read";
     case "Library":
     case "Temp":
     case "Logs":
