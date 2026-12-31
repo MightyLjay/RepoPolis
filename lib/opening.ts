@@ -42,6 +42,17 @@ const TOOL_LINE = /^[\s#*]*((es|js|ts|style|swift|ox|markdown|html)(lint|hint)([
 const LIST_OF_PARTS = /^(table of )?contents\W*$/i;
 /** What GitHub puts in the workflow files it makes for you, and Create React App in "setupTests.js". It's the same in every project. */
 const SAME_EVERYWHERE = /^(for most projects, this workflow file will not need|this workflow uses actions that are not certified|jest-dom adds custom jest matchers)/i;
+/** "Complete project details at https://…" says where to read on, and not what the file does. */
+const READ_ON = /^(?:(?:read|see|visit|find|check out) )?(?:(?:our|the|for|all) ){0,2}(?:(?:more|complete|full|further) (?:[\w-]+ ){0,3}(?:details|info(?:rmation)?|instructions|guide|tutorials?|documentation|projects?)|resources for this project)\b[^.:]{0,20}(?::?\s*https?:\/\/\S+|:|\bat)$/i;
+/** Who made it, and that everyone may use it. The rest of the comment can still be about the file. */
+const SIGNED = /^(?:(?:\w+ )?[Aa]uthors?\s*:|[Cc]reated on\b|(?:(?:[Cc]reated|[Ww]ritten|[Mm]ade|[Dd]eveloped|[Mm]odified) )?[Bb]y \p{Lu}[\p{L}.'-]*(?:[\s,&]+\p{Lu}[\p{L}.'-]*){0,4}(?:\W+\d{4})?$|[Tt]his (?:example|code|sketch|program)(?: code)? is (?:in |released into )?the [Pp]ublic [Dd]omain)/u;
+/** "Rui Santos & Sara Santos - Random Nerd Tutorials": only names, no sentence. */
+const ONLY_NAMES = /^[^\p{Ll}\s]\S*(?:\s+[^\p{Ll}\s]\S*){0,9}$/u;
+/** "Import required libraries", right above the imports. */
+const ABOUT_IMPORTS = /^(?:(?:import|include|load|add)(?:ing)? .{0,40}\b(?:library|libraries|modules?|packages?|headers?)|(?:(?:the|required|necessary|needed) )*libraries(?: .{1,40})?)\W*$/i;
+/** "The button is connected to GPIO 4", right above the line that says so in code. */
+const ABOUT_PINS = /\b(pins?|gpio)\b/i;
+const SETS_A_PIN = /^(#define|const|int|byte|uint8_t|static)\b/;
 /** What to do before you run an example. */
 const TO_DO_FIRST = /^(first,? )?install .{1,60} first\b/i;
 /** "Exit when a command fails", right above "set -e", explains that line and not the script. */
@@ -118,6 +129,8 @@ function fromTheTop(top: string, marks: Marks, name: string, main: CodeSymbol | 
     // And further down, a comment that touches a line of code is about that line.
     // At the very top it can still be about the file, unless it names the value that the line sets.
     const next = lines[i]?.trim().slice(0, 200) ?? "";
+    const note = comment.text.join(" ").trim().slice(0, 200);
+    if ((OPENS.test(next) && ABOUT_IMPORTS.test(note)) || (SETS_A_PIN.test(next) && ABOUT_PINS.test(note) && comment.text.length === 1)) continue;
     const aboutALine = below ? below !== main : (!isFirst || (SHELL_SETTING.test(next) && ABOUT_SETTING.test(comment.text[0]))) && !!next && !OPENS.test(next);
     const about = aboutALine ? undefined : firstSentence(comment.text, name);
     if (about && !namesTheValue(about, next, name)) return about;
@@ -237,7 +250,9 @@ function firstSentence(comment: string[], name: string): string | undefined {
     open = "";
   };
   for (const line of lines) {
-    if (TOOL_LINE.test(line)) {
+    const readOn = READ_ON.test(line);
+    if (readOn && ONLY_NAMES.test(open.trim())) open = "";
+    if (readOn || TOOL_LINE.test(line) || SIGNED.test(line)) {
       close();
       continue;
     }

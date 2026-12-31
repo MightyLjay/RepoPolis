@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { libraryIn } from "../lib/made.ts";
+import { highlightsTour } from "../lib/local-answer.ts";
 import { openingWords } from "../lib/opening.ts";
 import { filesToExplain, foldersToRead, nextToExplain, purposesOf, TOGETHER } from "../lib/purpose.ts";
 import { mapOf, quickest } from "./helpers.ts";
@@ -479,7 +480,7 @@ test("the author's words stay whole, and only the marks around them go", () => {
   assert.equal(says("a.md", `# <a href='https://x.dev'><img src='https://x.dev/${"1".repeat(90)}?s=200' height='60' alt='Redux Logo'/>Redux</a>\n`), "Redux");
   assert.equal(says("a.md", "# {{ page.title }}\n\n## What you need\n"), "What you need");
   // A file that's made to cause trouble is read as fast as any other.
-  for (const part of ["<a ", "<a b=", "<name>", "[![", "[![a](b)](", "`<a", "![a](", "&lt;", "<see cref=\"", "| "]) {
+  for (const part of ["<a ", "<a b=", "<name>", "[![", "[![a](b)](", "`<a", "![a](", "&lt;", "<see cref=\"", "| ", "by A", "A", "by A B ", "complete a ", "import a "]) {
     const text = `/** ${part.repeat(4000)} */\nimport a from 'a';\n`;
     const ms = quickest(100, () => () => { says("a.ts", text); says("a.md", `# ${part.repeat(4000)}\n`); });
     assert.ok(ms < 100, `${ms} ms for ${part}`);
@@ -568,12 +569,14 @@ test("a name that is one word isn't cut in two in a sentence", async () => {
     "app/youTubeVideo.ts": "export const youTubeVideo = 1;\n",
     "app/memos.ts": "export function listMemoIDs() {}\nexport function parseURLs() {}\nexport function readJSONAsText() {}\n",
     "app/pay.ts": "export function getPayPalToken() {}\n",
+    "app/radio.ts": "export function connectWiFi() {}\n",
     "app/github.ts": "export function fetchStars() {}\n",
     "app/IPv4Address.ts": "export class IPv4Address {\n  part = 1;\n}\n",
   });
   const says = (path: string, words: RegExp) => assert.match(about[path], words, path);
   says("Assets/CharacterController2D.cs", /character controller 2D\b/);
   says("Assets/2D Movement.layout", /about: 2D movement\./);
+  says("app/radio.ts", /connect WiFi/);
   says("Core/IEmailSender.cs", /every email sender must be able to do/);
   says("Core/IPrinter.cs", /every printer must be able to do/);
   says("app/ITunesService.php", /iTunes service/);
@@ -582,6 +585,49 @@ test("a name that is one word isn't cut in two in a sentence", async () => {
   says("app/pay.ts", /get PayPal token/);
   says("app/github.ts", /GitHub|fetch stars/);
   says("app/IPv4Address.ts", /IPv4 address/);
+});
+
+test("a sketch for an Arduino is read as the program that it is", async () => {
+  const project = {
+    "README.md": "# Plant waterer\n",
+    "Waterer/Waterer.ino": '#include <Servo.h>\n#include "pump.h"\n\nint dry = 300;\n\nvoid setup() {\n  startPump();\n}\n\nint readSoil() {\n  return analogRead(A0);\n}\n\nvoid loop() {\n  if (readSoil() < dry) startPump();\n}\n',
+    "Waterer/pump.h": "void startPump() {\n  digitalWrite(4, HIGH);\n}\n",
+  };
+  const map = await mapOf(project);
+  const sketch = map.files.find((f) => f.path === "Waterer/Waterer.ino")!;
+  assert.equal(sketch.language, "cpp");
+  assert.deepEqual(sketch.symbols?.map((s) => s.name), ["setup", "readSoil", "loop"]);
+  assert.deepEqual(map.edges.map((e) => `${e.from} ${e.to}`), ["Waterer/Waterer.ino Waterer/pump.h"]);
+  assert.equal(purposesOf(map).get("Waterer/Waterer.ino")?.text, "A program for an electronics board, such as an Arduino: waterer. It can read soil.");
+  const door = highlightsTour(map).stops.find((s) => s.title === "The front door")!;
+  assert.equal(door.path, "Waterer/Waterer.ino");
+  assert.match(door.caption, /^The board starts here: it runs setup once, and then loop again and again\./);
+
+  // Lessons are many programs next to each other, so none of them is where "the project" starts. A name with "Test" is no test.
+  const lesson = "void setup() {\n}\n\nvoid loop() {\n}\n";
+  const lessons = await mapOf({ "Blink/Blink.ino": lesson, "Servo/Servo.ino": lesson, "SD_Test/SD_Test.ino": lesson });
+  const tour = highlightsTour(lessons);
+  assert.match(tour.stops[0].caption, /^The project holds 3 separate programs for an electronics board\. This one is a place to begin\./);
+  assert.ok(!tour.stops.some((s) => s.title === "The inspector"));
+  assert.equal(purposesOf(lessons).get("SD_Test/SD_Test.ino")?.text, "A program for an electronics board, such as an Arduino: SD test.");
+});
+
+test("a signature or a line that says where to read on isn't what a file is for", async () => {
+  const code = "\nvoid setup() {\n}\n\nvoid loop() {\n}\n";
+  const says = await purposes({
+    "a/a.ino": `/*********\n  Ana Cruz & Ben Reyes - Easy Tutorials\n  Complete project details at https://example.com/a\n*********/\n${code}`,
+    "b/b.ino": `/*\n  Turns on a lamp when it gets dark.\n  Complete project details at https://example.com/b\n*/\n${code}`,
+    "c/c.ino": `/*\n  created 8 May 2011\n  by Ana Cruz\n\n  This example code is in the public domain.\n\n  Counts how often a button is pressed.\n*/\n${code}`,
+    "d/d.ino": `// Import required libraries\n#include <WiFi.h>\n${code}`,
+    "e/e.ino": `// The button is connected to GPIO 4\nconst int button = 4;\n${code}`,
+    "f/f.ino": `// Plays a song on pin 8.\n\nconst int speaker = 8;\n${code}`,
+    "g.py": '# Ana Cruz\n# Complete project details at https://example.com/g\n\ndef read_sensor():\n    return 1\n',
+  });
+  for (const path of ["a/a.ino", "d/d.ino", "e/e.ino"]) assert.equal(says[path], `A program for an electronics board, such as an Arduino: ${path[0]}.`, path);
+  assert.equal(says["b/b.ino"], "Turns on a lamp when it gets dark.");
+  assert.equal(says["c/c.ino"], "Counts how often a button is pressed.");
+  assert.equal(says["f/f.ino"], "Plays a song on pin 8.");
+  assert.equal(says["g.py"], "What it does: read sensor.");
 });
 
 test("the files of a game say what they do in the game", async () => {

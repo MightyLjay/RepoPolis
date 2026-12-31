@@ -43,7 +43,7 @@ export const cutAtCapitals = (name: string) =>
     .replace(/(?<!\d)([1-4]) D(?!\p{L})/gu, " $1D");
 
 // Names with a capital halfway that are one word all the same.
-const ONE_WORD = ("GitHub GitLab YouTube JavaScript TypeScript jQuery iPhone iPad iTunes iCloud iFrame iOS macOS MySQL PostgreSQL SQLite MongoDB GraphQL " +
+const ONE_WORD = ("WiFi GitHub GitLab YouTube JavaScript TypeScript jQuery iPhone iPad iTunes iCloud iFrame iOS macOS MySQL PostgreSQL SQLite MongoDB GraphQL " +
   "OAuth OpenAI OpenGL WebGL PayPal LinkedIn WordPress WhatsApp IPv4 IPv6 IPinfo").split(" ");
 const WRITTEN = new Map(ONE_WORD.map((name) => [name.toLowerCase(), name]));
 const CUT_APART = new RegExp(`\\b(${ONE_WORD.map((name) => cutAtCapitals(name).replace(" ", " ?")).join("|")})(?=\\d*\\b)`, "gi");

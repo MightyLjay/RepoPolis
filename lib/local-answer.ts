@@ -1,6 +1,6 @@
 // Answers without AI: which files a question is about, with facts from the map as captions.
 import { besideTheCode, isStillWithoutTests, isSupporting, isTest, isUnread } from "./files.ts";
-import { authorsWords, OPENS_AN_APP } from "./purpose.ts";
+import { authorsWords, isSketch, OPENS_AN_APP } from "./purpose.ts";
 import { askedPieces, goodMatches, isGeneral, relevantFiles, type Match, wordIndex, wordsIn } from "./relevant.ts";
 import { isSecretFile } from "./secrets.ts";
 import { diagramOf, type Answer, type Stop } from "./tour.ts";
@@ -174,7 +174,7 @@ function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, numbe
   if (addresses) return { file: addresses, why: ADDRESSES };
   const stem = (f: RepoFile) => nameOfFile(f.path).replace(/\.[^.]+$/, "");
   const roads = (f: RepoFile) => leaving.get(f.path) ?? 0;
-  const isFirst = (f: RepoFile) => FIRST_NAMES.test(nameOfFile(f.path)) || OPENS_AN_APP.test(nameOfFile(f.path));
+  const isFirst = (f: RepoFile) => FIRST_NAMES.test(nameOfFile(f.path)) || OPENS_AN_APP.test(nameOfFile(f.path)) || isSketch(f);
   const project = map.repo.name.toLowerCase();
   const isNamesake = (f: RepoFile) => nameOfFile(f.path).toLowerCase() === project; // "normalize.css" in the project normalize.css
   // Nothing else starts with a style sheet, unless there's only that.
@@ -213,7 +213,9 @@ function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, numbe
   // Flask's "__init__.py" only passes on the names of other files. The readme's first name leads to "app.py", with Flask itself.
   if (other && stem(other) === "__init__" && shown && isInOwn(shown, map)) return { file: shown, why: IN_README };
   if (other) return { file: other, why: "Tests and examples use the project through this file, so that's where other people's code comes in." };
-  if (named && !isBetter) return { file: named, why: isFirst(named) ? "Judging by its name, the project starts here." : "It has the name of the project itself, so that's most likely where it starts." };
+  const sketches = code.filter(isSketch).length > 1 ? map.files.filter(isSketch).length : 1;
+  if (named && !isBetter && isSketch(named) && sketches > 1) return { file: named, isGuess: true, why: `The project holds ${sketches} separate programs for an electronics board. This one is a place to begin.` };
+  if (named && !isBetter) return { file: named, why: isSketch(named) ? "The board starts here: it runs setup once, and then loop again and again." : isFirst(named) ? "Judging by its name, the project starts here." : "It has the name of the project itself, so that's most likely where it starts." };
   const pack = first(code.filter((f) => stem(f) === "__init__" && f.path.includes("/")));
   if (pack) return { file: pack, why: `Python opens this file first when other code asks for "${pack.path.split("/").at(-2)}".` };
   if (shown) return { file: shown, why: IN_README };
@@ -223,7 +225,7 @@ function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, numbe
 
 // What a first tour can stop at.
 const isCode = (f: RepoFile) => !isUnread(f) && f.parsedBy !== "none" && !isSupporting(f.path);
-const isTestCode = (f: RepoFile) => f.parsedBy !== "none" && isTest(f.path) && !isStillWithoutTests(f);
+const isTestCode = (f: RepoFile) => f.parsedBy !== "none" && !isSketch(f) && isTest(f.path) && !isStillWithoutTests(f);
 
 /** What the stops of a first tour tell, with only what this tour really has. */
 function aboutTour(stops: Stop[], knowsStart: boolean): string {

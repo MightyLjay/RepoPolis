@@ -350,6 +350,7 @@ function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames }:
 
   const isData = ["json", "yaml", "toml", "text", "other"].includes(language);
   const isPage = isStyle(file) || ["html", "markdown"].includes(language);
+  if (isSketch(file)) return undefined; // "SPIFFS_Test" tries out a part of the board, and has no tests in it
   if (isTestFile(path) && file.parsedBy !== "none" && !isPage) {
     if (isStillWithoutTests(file)) return "A place for tests. There are none in it yet.";
     const tested = whatItTests(base, to);
@@ -436,6 +437,8 @@ const STARTS = /^(main|index|app|server|cli|__main__|program|start|run)$/i;
 const JUST_CODE = /^(scripts?|main|app|index|code|js|custom|site)$/i;
 /** The names that Spring, Android and Apple's apps start with: "PetClinicApplication.java", "MainActivity.kt", "ShopApp.swift". */
 export const OPENS_AN_APP = /^(\w*Application\.(java|kt|groovy)|MainActivity\.(java|kt)|AppDelegate\.(swift|m)|\w+App\.swift)$/;
+/** A whole program for an Arduino or a board like it. The board runs its "setup" once, and then its "loop" again and again. */
+export const isSketch = (file: RepoFile) => /\.ino$/i.test(file.path) && ["setup", "loop"].every((name) => file.symbols?.some((s) => s.name === name));
 const HELPERS = /^(utils?|helpers?|common|shared|misc|tools?)$/i;
 /** Code in these folders goes to the visitor's browser as it is. */
 const FOR_PAGES = /(^|\/)(public|static|assets|wwwroot)\/(.+\/)?[^/]+\.m?js$/;
@@ -458,6 +461,10 @@ function byContents(file: RepoFile, { to, from }: Around): string {
   /** What it's about, by its name. A file that's called "index" or "utils" is about its folder. */
   const topic = wordsOf(/^(index|mod|lib|main|__init__|__main__|types?|constants?|utils?|helpers?)$/i.test(base) && folder ? folder : base) || nameOfFile(file.path);
 
+  if (isSketch(file)) {
+    const does = outer.filter((s) => s.kind === "function" && s.name !== "loop" && doesSomething(s)).map((s) => wordsOf(s.name));
+    return `A program for an electronics board, such as an Arduino: ${topic}.${does.length ? ` It can ${listedLoosely(does, does.length)}.` : ""}`;
+  }
   if ((STARTS.test(base) || OPENS_AN_APP.test(nameOfFile(file.path))) && !from.length && leads.length) return `Where the program starts. It leads to ${listed(leads, 3)}.`;
   const settings = /(^|\/)(config|configs|initializers)\//i.test(file.path);
   const starts = (STARTS.test(base) && (base !== "index" || /^(src|server|backend|bot|cli|public)?$/i.test(folder)) || OPENS_AN_APP.test(nameOfFile(file.path))) && !from.length;

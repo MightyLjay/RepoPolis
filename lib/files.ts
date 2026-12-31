@@ -33,7 +33,7 @@ const LINKABLE = /\.(html?|css|m?js|pdf|docx?|xlsx?|pptx?|epub|zip)$/i;
 /** True for the kinds of files a web page links to. */
 export const canBeLinked = (path: string) => LINKABLE.test(path) || mediaKind(path) !== undefined;
 
-const CODE = /\.(html?|s?css|less|[cm]?[jt]sx?|vue|svelte|astro|py|go|java|kts?|scala|rs|rb|cs?|h|cpp|cc|php|swift|dart)$/i;
+const CODE = /\.(html?|s?css|less|[cm]?[jt]sx?|vue|svelte|astro|py|go|java|kts?|scala|rs|rb|cs?|h|cpp|cc|ino|php|swift|dart)$/i;
 
 /** Some repos hold only a finished website, in a folder like "dist". Leaving that out would leave an empty map. */
 export function isOnlyABuild(files: { path: string }[], leftOut: LeftOut[]): boolean {
