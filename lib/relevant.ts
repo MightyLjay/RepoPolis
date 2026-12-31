@@ -15,7 +15,7 @@ const SAME_THING = [
   "save store storage persist database db sql query model models schema migration repository record",
   "request http fetch api endpoint route routes router routing handler controller url",
   "page screen view template render layout html display draw",
-  "error errors exception fail failure crash catch retry",
+  "error errors exception fail failure crash catch retry panic recover recovery",
   "setting settings config configuration option options env preference",
   "test tests testing spec check verify assert",
   "start begin main entry boot bootstrap init launch run cli command index server",
@@ -26,10 +26,18 @@ const SAME_THING = [
   "cache caching memo store redis",
   "search find filter lookup index",
   "upload download attachment blob stream",
+  "compress compression decompress zip unzip gzip archive",
+  "delete remove destroy erase",
   "security secure protect protection attack attacks permission permissions role access policy guard csrf cors xss sanitize escape",
   "log logs logger logging trace debug monitor metric",
   "time date schedule cron job queue worker background task",
 ].map((line) => line.split(" "));
+
+/** People ask how something is sent, and the function is called "send". */
+const PAST = new Map(Object.entries({
+  sent: "send", built: "build", written: "write", wrote: "write", kept: "keep", caught: "catch", thrown: "throw", threw: "throw",
+  chosen: "choose", hidden: "hide", broken: "break", lost: "lose", paid: "pay", bought: "buy", sold: "sell", held: "hold", begun: "begin", began: "begin",
+}));
 
 /** "parseRequestBody" → ["pars", "request", "body"]. Endings go, so "routes" and "routing" are the same word. */
 export function wordsIn(text: string): string[] {
@@ -41,9 +49,11 @@ export function wordsIn(text: string): string[] {
     .filter(Boolean)
     .map(stem);
 }
-function stem(word: string): string {
+function stem(written: string): string {
+  const word = PAST.get(written) ?? written;
   if (word.length < 4) return word;
-  const base = word.replace(/(ies|ied)$/, "y").replace(/s$/, "").replace(/(ing|ers|er|ed|e)$/, "");
+  // "cookie" gets a "y" too, or it would be another word than "cookies". And "validator" and "validation" are about "validate".
+  const base = word.replace(/(ies|ied|ie)$/, "y").replace(/s$/, "").replace(/(ing|ers|er|ed|e|(?<=\w{3}[st])(ion|or))$/, "");
   return (base.length < 3 ? word : base).replace(/([bdglmnprt])\1$/, "$1"); // "running" → "runn" → "run"
 }
 
@@ -69,8 +79,9 @@ export interface Match {
 
 /** The words in a question that could be in a name. */
 function askedWords(question: string): string[] {
+  // "How is a cookie set?" isn't about settings, though both words lose their ending and look the same then.
   const plain = question.toLowerCase().replace(/\b(log|sign)(s|ged|ging|ed|ing)?[ -](in|on|out|up)\b/g, "login"); // "logged in" isn't about logs
-  return [...new Set(plain.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1 && !SMALL_WORDS.has(w)))];
+  return [...new Set(plain.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1 && w !== "set" && w !== "sets" && !SMALL_WORDS.has(w)))];
 }
 
 /** True for questions about the whole project, such as "How does this work?" */
@@ -94,9 +105,13 @@ export function wordIndex(map: RepoMap): WordIndex {
   const files = map.files.filter((f) => !isUnread(f) && !isSecretFile(f.path));
   const known = files.map((file) => {
     const parts = file.path.split("/");
+    const name = wordsIn(parts.pop()!.replace(/\.[^.]+$/, ""));
+    // "compress/index.ts" is the file about compressing. Its folder says so, unless that's called after the whole project.
+    const folder = parts.at(-1) ?? "";
+    if (/^(index|mod|init)$/.test(name.join(" ")) && folder.toLowerCase() !== map.repo.name.toLowerCase()) name.push(...wordsIn(folder));
     const inside = new Map<string, number>();
     for (const s of file.symbols ?? []) for (const w of wordsIn(s.name)) inside.set(w, (inside.get(w) ?? 0) + 1);
-    return { file, name: new Set(wordsIn(parts.pop()!.replace(/\.[^.]+$/, ""))), folders: new Set(parts.flatMap(wordsIn)), inside };
+    return { file, name: new Set(name), folders: new Set(parts.flatMap(wordsIn)), inside };
   });
   // A word that's everywhere says little: "flask" in the flask project, for example.
   const common = new Map<string, number>();

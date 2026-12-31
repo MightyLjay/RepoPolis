@@ -6,7 +6,7 @@ import { POST as explain } from "../app/api/explain/route.ts";
 import { POST as names } from "../app/api/names/route.ts";
 import { POST as purposes } from "../app/api/purposes/route.ts";
 import { contextForFile, contextForNames, contextForPurposes, contextForQuestion } from "../lib/ai/context.ts";
-import { answerBySearch, highlightsTour } from "../lib/local-answer.ts";
+import { answerBySearch, highlightsTour, suggestQuestions } from "../lib/local-answer.ts";
 import { relevantFiles, wordIndex } from "../lib/relevant.ts";
 import { plainFolderName } from "../lib/city/signs.ts";
 import { hideSecrets, isSecretFile } from "../lib/secrets.ts";
@@ -395,4 +395,41 @@ test("without a key the routes say so", async () => {
   assert.equal(res.status, 503);
   assert.equal((await res.json()).reason, "off");
   process.env.GOOGLE_GENERATIVE_AI_API_KEY = key;
+});
+
+test("a question finds a word in every form", async () => {
+  const js = (...names: string[]) => names.map((n) => `export function ${n}() {}\n`).join("");
+  const map = await mapOf({
+    "src/jar.js": js("getCookie", "clearCookie"),
+    "src/reply.js": js("sendFile"),
+    "src/validator.js": js("check"),
+    "src/compress/index.js": js("shrink"),
+    "src/recovery.js": js("again"),
+    "src/settings.js": js("load"),
+    "src/other.js": js("one", "two"),
+  });
+  const first = (question: string) => relevantFiles(map, question, 3)[0]?.file.path;
+  assert.equal(first("How are cookies read?"), "src/jar.js");
+  assert.equal(first("How is a cookie set?"), "src/jar.js"); // "set" isn't about settings
+  assert.equal(first("How are the settings loaded?"), "src/settings.js");
+  assert.equal(first("How are replies sent?"), "src/reply.js");
+  assert.equal(first("How are the fields of a form validated?"), "src/validator.js");
+  assert.equal(first("How does the validation work?"), "src/validator.js");
+  assert.equal(first("How are responses compressed?"), "src/compress/index.js"); // an index is named after its folder
+  assert.equal(first("What happens when my code panics?"), "src/recovery.js");
+});
+
+test("the search box only suggests questions about something the project has", async () => {
+  const files = {
+    "src/reply.ts": "export function sendFile() {}\nexport function send() {}\n",
+    "src/handlers.ts": "export function handle() {}\nexport function readAll() {}\n",
+    "src/errors.ts": "export class NotFoundError {}\n",
+    "tests/with-page.ts": "export function showPage() {}\n",
+  };
+  const suggested = suggestQuestions(await mapOf(files), 11);
+  assert.ok(suggested.includes("How are errors handled?"));
+  // It has functions called "send" and "handle", but no emails, payments or settings. And only its tests have pages.
+  assert.deepEqual(suggested.filter((q) => /emails|payments|settings|pages/.test(q)), []);
+  const shop = suggestQuestions(await mapOf({ ...files, "src/mail.ts": "export function sendMail() {}\n", "src/checkout/index.ts": "export function pay() {}\n" }), 11);
+  assert.deepEqual(shop.filter((q) => /emails|payments/.test(q)).sort(), ["How are emails sent?", "How are payments handled?"]);
 });

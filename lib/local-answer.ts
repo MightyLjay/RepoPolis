@@ -1,6 +1,6 @@
 // Answers without AI: which files a question is about, with facts from the map as captions.
 import { isUnread } from "./files.ts";
-import { isGeneral, isSupporting, relevantFiles } from "./relevant.ts";
+import { isGeneral, isSupporting, relevantFiles, wordsIn } from "./relevant.ts";
 import { isSecretFile } from "./secrets.ts";
 import { diagramOf, type Answer, type Stop } from "./tour.ts";
 import type { RepoFile, RepoMap } from "./types.ts";
@@ -163,17 +163,32 @@ export function highlightsTour(map: RepoMap): Answer {
 export const hasFirstTour = (map: RepoMap, withAi = false) =>
   map.files.some((f) => isReadme(f) || isCode(f) || isTest(f) || (withAi && !isUnread(f) && !isSecretFile(f.path)));
 
-const QUESTIONS = [
-  "How does logging in work?", "How are payments handled?", "How are errors handled?", "How is data saved?", "What happens when a request comes in?",
-  "How are pages shown?", "How are settings read?", "How are emails sent?", "How does caching work?", "How does searching work?", "How is it tested?",
+/** Each question with words for its subject. A function called "send" doesn't mean that a project sends emails. */
+const QUESTIONS: [question: string, subject: string][] = [
+  ["How does logging in work?", "login signin auth authentication password session"],
+  ["How are payments handled?", "pay payment checkout billing invoice stripe"],
+  ["How are errors handled?", "error exception"],
+  ["How is data saved?", "save store storage database db sql persist repository"],
+  ["What happens when a request comes in?", "request route router endpoint handler controller"],
+  ["How are pages shown?", "page view template render screen"],
+  ["How are settings read?", "setting config configuration option preference env"],
+  ["How are emails sent?", "email mail mailer smtp"],
+  ["How does caching work?", "cache"],
+  ["How does searching work?", "search"],
+  ["How is it tested?", "test spec"],
 ];
 
 /** Example questions this project can actually answer, judged by the names in it. */
 export function suggestQuestions(map: RepoMap, most = 3): string[] {
-  return QUESTIONS.map((question) => ({ question, best: relevantFiles(map, question, 1)[0] }))
-    // Only when real code matches. GitHub's "pull request" template doesn't say how requests work.
-    .filter((q) => q.best?.score > 4 && q.best.file.parsedBy !== "none")
-    .map(({ question, best }) => ({ question, score: best.score }))
+  return QUESTIONS.map(([question, subject]) => {
+    const words = new Set(wordsIn(subject));
+    const isAbout = ({ path, symbols }: RepoFile) => [path, ...(symbols ?? []).map((s) => s.name)].some((name) => wordsIn(name).some((w) => words.has(w)));
+    // Only when the project's own code is about it. GitHub's "pull request" template doesn't say how requests work.
+    const found = relevantFiles(map, question, 3).filter(({ file }) => file.parsedBy !== "none" && (subject.startsWith("test") || !isSupporting(file.path)));
+    return { question, best: found.find(({ file }) => isAbout(file)) };
+  })
+    .filter((q) => q.best && q.best.score > 4)
+    .map(({ question, best }) => ({ question, score: best!.score }))
     .sort((a, b) => b.score - a.score)
     .slice(0, most)
     .map((q) => q.question);
