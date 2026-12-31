@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { AutoImports } from "../lib/auto-imports.ts";
 import { chooseFiles } from "../lib/folders.ts";
 import { answerBySearch, highlightsTour } from "../lib/local-answer.ts";
 import { purposesOf } from "../lib/purpose.ts";
@@ -252,4 +253,83 @@ test("the pages of a blog lead to their layout, and layouts to their parts and s
   ]);
   const article = await mapOf({ "article.ejs": '<article id="<%= item.id %>" class="entry"></article>\n' });
   assert.deepEqual(article.files[0].symbols?.map((s) => s.name), ["article"]);
+});
+
+test("pages made with SvelteKit lead to the project's own folder and to the file that gets their data", async () => {
+  const site = {
+    "package.json": "{}\n",
+    "src/routes/+page.svelte": "<script>\n  import Nav from '$lib/Nav.svelte';\n  import { goto } from '$app/navigation';\n  let { data } = $props();\n</script>\n<Nav />\n",
+    "src/routes/+page.server.ts": "import * as api from '$lib/server/api';\nexport const load = () => api.get();\n",
+    "src/routes/+layout@.svelte": "<slot />\n",
+    "src/routes/+layout.js": "export const ssr = false;\n",
+    "src/lib/Nav.svelte": "<nav></nav>\n",
+    "src/lib/server/api.ts": "export const get = () => 1;\n",
+  };
+  const roads = [
+    "src/routes/+page.server.ts -> src/lib/server/api.ts (import)", "src/routes/+page.svelte -> src/lib/Nav.svelte (import)",
+    "~src/routes/+layout@.svelte -> src/routes/+layout.js (import)", "~src/routes/+page.svelte -> src/routes/+page.server.ts (import)",
+  ];
+  assert.deepEqual(await roadsOf(site), roads);
+  const map = await mapOf(site);
+  assert.deepEqual(map.files.flatMap((f) => f.external), ["@sveltejs/kit"], "SvelteKit's own names are the only package");
+
+  // Two sites in one project each have their own "$lib".
+  const both = Object.fromEntries(["apps/shop", "docs"].flatMap((dir) => Object.entries(site).map(([path, code]) => [`${dir}/${path}`, code])));
+  assert.deepEqual(await roadsOf(both), ["apps/shop", "docs"].flatMap((dir) => roads.map((road) => road.replaceAll("src/", `${dir}/src/`))).sort());
+  // A project's own settings come first, as in SvelteKit itself, where "$app" is a folder.
+  const itself = await roadsOf({ "tsconfig.json": '{ "compilerOptions": { "paths": { "$app/*": ["src/app/*"] } } }', "src/a.ts": "import { x } from '$app/x';\n", "src/app/x.d.ts": "export const x: 1;\n" });
+  assert.deepEqual(itself, ["src/a.ts -> src/app/x.d.ts (import)"]);
+});
+
+test("what a Nuxt project uses by its name alone gets a road", async () => {
+  const project = {
+    "app/pages/index.vue": `<script setup lang="ts">
+import type { Film } from '~~/types/film'
+import { list } from '~/data/list'
+const { cart } = useCart()
+const { formatDate } = useDates()
+const photo = ref<PhotoModal>()
+</script>
+<template>
+  <!-- <OldCard /> -->
+  <media-card :film="list[0]" @click="formatDate(cart)" />
+  <LazyPhotoModal v-if="photo" />
+  <NuxtLink to="/">Home</NuxtLink>
+</template>
+`,
+    "app/components/media/Card.vue": "<template><StarsRate /> {{ formatVote(1) }}</template>\n",
+    "app/components/StarsRate.vue": "<template><i></i></template>\n",
+    "app/components/OldCard.vue": "<template><i></i></template>\n",
+    "app/components/photo/PhotoModal.vue": "<template><b></b></template>\n",
+    "app/composables/useCart.ts": "export const useCart = () => ({ cart: formatVote(2) });\n",
+    "app/utils/format.ts": "export function formatVote(n: number) { return n; }\nexport function formatDate(d: Date) { return d; }\n",
+    "app/data/list.ts": "export const list = [];\n",
+    "types/film.ts": "export type Film = { name: string };\n",
+    "server/api/pay.post.ts": "export default defineEventHandler(() => charge(formatVote(1)));\n",
+    "server/utils/charge.ts": "export function charge(n: number) { return n; }\n",
+  };
+  const exact = ["app/pages/index.vue -> app/data/list.ts (import)", "app/pages/index.vue -> types/film.ts (import)"];
+  assert.deepEqual(await roadsOf({ "nuxt.config.ts": "export default defineNuxtConfig({});\n", ...project }), [
+    ...exact,
+    "~app/components/media/Card.vue -> app/components/StarsRate.vue (import)", "~app/components/media/Card.vue -> app/utils/format.ts (import)",
+    "~app/composables/useCart.ts -> app/utils/format.ts (import)", "~app/pages/index.vue -> app/components/media/Card.vue (import)",
+    "~app/pages/index.vue -> app/components/photo/PhotoModal.vue (import)", "~app/pages/index.vue -> app/composables/useCart.ts (import)",
+    "~server/api/pay.post.ts -> server/utils/charge.ts (import)",
+  ]);
+  // Other projects have to say where a name comes from, so there the same code uses something else. Vite needs a plugin for it.
+  assert.deepEqual(await roadsOf({ "vite.config.ts": "export default {};\n", ...project }), exact);
+  assert.equal((await roadsOf({ "vite.config.ts": "import Components from 'unplugin-vue-components/vite';\nexport default {};\n", ...project })).length, 9);
+  // Two files with the same name: nobody can tell which one it is.
+  const twice = await roadsOf({ "nuxt.config.ts": "", "pages/a.vue": "<template><Card /></template>\n", "components/a/Card.vue": "<template></template>\n", "components/b/Card.vue": "<template></template>\n" });
+  assert.deepEqual(twice, []);
+});
+
+test("a page made to be slow is searched for names in a moment", () => {
+  const utils = { source: { path: "utils/x.ts", content: "export const go = 1;\n", bytes: 1 }, language: "typescript", refs: { imports: [], urls: [], parsedBy: "none" as const } };
+  const settings = { ...utils, source: { path: "nuxt.config.ts", content: "", bytes: 1 } };
+  for (const piece of ["<!--", "const {", `const {${"a".repeat(1990)}!}`, "<a-a", "const ", "a"]) {
+    const page = { ...utils, source: { path: "pages/a.vue", content: piece.repeat(Math.ceil(300_000 / piece.length)), bytes: 1 }, language: "vue" };
+    const took = quickest(200, () => () => new AutoImports([settings, utils, page]).filesUsedBy(page));
+    assert.ok(took < 200, `${piece.slice(0, 10)} took ${Math.round(took)} ms`);
+  }
 });

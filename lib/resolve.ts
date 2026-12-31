@@ -149,12 +149,13 @@ export class Resolver {
     const aliased = local(shortcuts.all, known ? shortcuts.written : shortcuts.all);
     const onlyTypes = aliased?.kind === "file" && TYPES_ONLY.test(aliased.to); // then the package itself may have the code
     if (aliased && !onlyTypes) return aliased;
-    if (clean.startsWith("#")) return local(this.privateImports(clean, from));
-    if (clean.startsWith("@/") || clean.startsWith("~/")) {
-      // No settings file explains the shortcut, so try the folders it usually means.
-      const rest = clean.slice(2);
-      return local([`src/${rest}`, rest, `app/${rest}`]);
-    }
+    if (clean.startsWith("#")) return local([...this.privateImports(clean, from), ...this.inProject(from, clean.startsWith("#shared/") ? [clean.slice(1)] : [])]);
+    // "$app" and "$env" are SvelteKit's own, and "$lib" is a folder that every project made with it has.
+    if (/^\$(app|env|service-worker)(\/|$)/.test(clean)) return aliased ?? { kind: "external", name: "@sveltejs/kit" };
+    if (/^\$lib(\/|$)/.test(clean)) return local(this.inProject(from, [`src/${clean.slice(1)}`])) ?? aliased;
+    // No settings file explains the shortcut, so try the folders it usually means. Two signs is the top folder in Nuxt.
+    if (/^(~~|@@)\//.test(clean)) return local(this.inProject(from, [clean.slice(3)]));
+    if (/^[~@]\//.test(clean)) return local(this.inProject(from, [`src/${clean.slice(2)}`, clean.slice(2), `app/${clean.slice(2)}`]));
     if (clean.startsWith("/")) return local([clean.slice(1), `public${clean}`]);
 
     const name = packageName(clean);
@@ -188,6 +189,13 @@ export class Resolver {
       if (config.baseUrl !== undefined) all.push(joinPath(config.baseUrl, spec));
     }
     return { all, written };
+  }
+
+  /** These places in the project a file belongs to: the nearest folder above it with a package.json, and then the top folder. */
+  private inProject(from: string, places: string[]): string[] {
+    const found: string[] = [];
+    for (let dir = dirOf(from); dir; dir = dirOf(dir)) if (this.files.has(`${dir}/package.json`)) found.push(...places.map((place) => `${dir}/${place}`));
+    return [...found, ...places];
   }
 
   private privateImports(spec: string, from: string): string[] {

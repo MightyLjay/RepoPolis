@@ -182,6 +182,12 @@ function doorForOthers(map: RepoMap, door: RepoFile, doors: RepoFile[], isBeside
 function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, number>, isBeside: (path: string) => boolean): { file: RepoFile; why: string; isGuess?: boolean } | null {
   const site = allCode.find((f) => FIRST_OF_A_SITE.has(f.path));
   if (site) return { file: site, why: FIRST_OF_A_SITE.get(site.path)! };
+  if (map.files.some((f) => /^nuxt\.config\.\w+$/.test(f.path))) {
+    const find = (path: string) => allCode.find((f) => f.path === `app/${path}` || f.path === path);
+    const app = find("app.vue"), page = find("pages/index.vue");
+    if (app) return { file: app, why: "Nuxt opens this file first and puts every page of the site inside it." };
+    if (page) return { file: page, why: "The first page people see." };
+  }
   const around = layoutOfAll(allCode);
   if (around) return { file: around, why: "This layout goes around the pages of the site, so you see it wherever you are." };
   const addresses = addressesOfDjango(map, allCode);

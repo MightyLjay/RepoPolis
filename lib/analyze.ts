@@ -1,5 +1,6 @@
 // Builds the map data for the city: files (buildings), districts (neighbourhoods) and
 // edges (roads between files that use each other).
+import { AutoImports } from "./auto-imports.ts";
 import { isSupporting, mediaKind, type LeftOut } from "./files.ts";
 import { mayBeLeftOut } from "./folders.ts";
 import { languageOf } from "./languages.ts";
@@ -86,11 +87,12 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
   const tooBig = hurried > 0 && `This project is so big that ${many(hurried)} files were only searched quickly. Their roads are estimates.`;
   const tooLate = unopened > 0 && `There was no time left for ${many(unopened)} files, so they have no roads.`;
   const names = new NameIndex(read);
+  const unsaid = new AutoImports(read);
 
   const files: RepoFile[] = [];
   const edges: Edge[] = [];
   for (const file of read) {
-    const found = findRoads(file, resolver, names, spare);
+    const found = findRoads(file, resolver, names, unsaid, spare);
     edges.push(...found.roads);
     const { source, language, refs } = file;
     const library = libraryIn(source.path, source.content, input.repo);
@@ -163,7 +165,7 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
 }
 
 /** Works out where one file's roads lead, which outside packages it uses, and which addresses are broken. */
-function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, spare: Resolver | null) {
+function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, unsaid: AutoImports, spare: Resolver | null) {
   const { source, language, refs } = file;
   const roads = new Map<string, Edge>();
   const external = new Set<string>();
@@ -204,7 +206,7 @@ function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, spare: 
     else if (!ref.estimated && refs.parsedBy === "tree-sitter" && looksBroken(ref.url)) broken.add(ref.url);
   }
 
-  for (const to of declaring) addRoad(to, "file", false, true);
+  for (const to of [...declaring, ...unsaid.filesUsedBy(file)]) addRoad(to, "file", false, true);
   const narrowed = new Set<string>();
   for (const { to, folder } of names.filesUsedBy(file, folders, external)) {
     addRoad(to, "file", false, true);

@@ -162,7 +162,7 @@ export function viewNames(language: string, content: string): UrlRef[] {
 }
 
 /** Drops <!-- ... --> so images and links that were switched off don't become roads. */
-function withoutComments(content: string): string {
+export function withoutComments(content: string): string {
   let out = "";
   let at = 0;
   for (;;) {

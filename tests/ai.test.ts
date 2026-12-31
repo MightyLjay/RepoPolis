@@ -166,6 +166,10 @@ test("a first tour starts at the file that opens the project, and says honestly 
   const blog = { "_layouts/page.html": "<p>Page</p>", "_layouts/base.html": "<p>Base</p>", "main.css": "p { color: red }" };
   assert.match(await door(blog), /^_layouts\/base\.html: This layout goes around the pages of the site/);
   assert.match(await door({ ...blog, "index.html": "---\nlayout: base\n---\n" }), /^index\.html: Judging by its name, the project starts here\. It leads to 1 other place\./);
+  // A site made with Nuxt opens "app.vue" first, however many files another page uses. Without that one it's the first page.
+  const nuxt = { "nuxt.config.ts": "export default {};", "app/pages/index.vue": "<template><Card /></template>", "app/pages/mail/index.vue": "<template><Card /><Box /></template>", "app/components/Card.vue": "<template></template>", "app/components/Box.vue": "<template></template>" };
+  assert.match(await door({ ...nuxt, "app/app.vue": "<template><NuxtPage /></template>" }), /^app\/app\.vue: Nuxt opens this file first and puts every page of the site inside it\.$/);
+  assert.match(await door(nuxt), /^app\/pages\/index\.vue: The first page people see\. It leads to 1 other place\.$/);
   assert.match(await door({ "main.scss": '@use "colours";', "colours.scss": "$red: #f00;" }), /^main\.scss: Judging by its name/);
   assert.match(await door({ "normalize.css": "p { margin: 0 }", "test.html": '<link rel="stylesheet" href="normalize.css">' }, "normalize.css"), /^normalize\.css: It has the name of the project itself/);
   // Of many packages, the one named after the project. And never a file that a tool built.
