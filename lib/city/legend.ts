@@ -6,6 +6,8 @@ export interface LegendKey {
   /** How many roads are estimates. */
   estimated: number;
   types: Set<Edge["type"]>;
+  /** What the roads of the type "link" mean here. */
+  links: string;
   languages: { color: string; name: string }[];
 }
 
@@ -18,6 +20,7 @@ export function legendKey(map: RepoMap): LegendKey {
     key = {
       estimated: map.edges.filter((e) => e.estimated).length,
       types: new Set(map.edges.map((e) => e.type)),
+      links: [map.edges.some((e) => e.type === "link" && !e.asks) && "links to a page", map.edges.some((e) => e.asks) && "asks the server"].filter(Boolean).join(", or "),
       languages: colorKey(Object.keys(map.stats.languages), Infinity),
     };
     keys.set(map, key);

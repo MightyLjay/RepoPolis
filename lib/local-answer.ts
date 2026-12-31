@@ -166,7 +166,7 @@ function doorForOthers(map: RepoMap, door: RepoFile, doors: RepoFile[], isBeside
   const packageOf = (path: string) => /^(?:.*?\/)?(?=(?:src|lib|source)\/|[^/]+$)/.exec(path)?.[0];
   for (const e of map.edges) {
     const by = users.get(e.to);
-    if (!by || e.from === e.to) continue;
+    if (!by || e.asks || e.from === e.to) continue;
     by[isTest(e.from) ? "tests" : isBeside(e.from) ? "examples" : "code"]++;
     if (e.from === door.path && packageOf(e.from) === packageOf(e.to)) opened.add(e.to);
   }
@@ -226,6 +226,7 @@ function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, numbe
   const code = allCode.every((f) => isStyle(f) || isTemplate(f)) ? allCode : opens;
   const next = new Map<string, string[]>();
   for (const e of map.edges) {
+    if (e.asks) continue; // the site doesn't start the server
     if (!next.has(e.from)) next.set(e.from, []);
     next.get(e.from)!.push(e.to);
   }
@@ -347,7 +348,7 @@ export function highlightsTour(map: RepoMap): Answer {
   const isLook = (f: RepoFile) => f.language === "css" || !!pageRole(f.path), working = byHand.filter((f) => !isStyle(f) && f.language !== "html").length;
   const busiest = (working * 2 > byHand.length && used.some((f) => !isLook(f)) ? used.filter((f) => !isLook(f) || f === used.find(isLook)) : used).slice(0, 3);
   const titles = ["The power station", "The crossroads", "The shared workshop"];
-  busiest.forEach((f, i) => add(f, titles[i], `${facts(f, map)} A change here can be felt in ${usage.get(f.path)!.links ? "all that use it" : "all of them"}.`));
+  busiest.forEach((f, i) => add(f, titles[i], `${facts(f, map)} A change here can be felt in ${usage.get(f.path)!.links || usage.get(f.path)!.asks ? "all that use it" : "all of them"}.`));
   if (!busiest.length) {
     const links = (f: RepoFile) => usage.get(f.path)?.links ?? 0;
     const most = byHand.filter((f) => links(f) > 1 && f !== start).sort((a, b) => links(b) - links(a))[0];

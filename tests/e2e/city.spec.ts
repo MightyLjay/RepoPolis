@@ -382,6 +382,25 @@ test("a page of a website says which pages link to it, and what uses a file", as
   await expect(style.getByRole("heading", { level: 3 })).toHaveText(["Used by 3"]);
 });
 
+test("a page shows which file of the server answers it", async ({ page }, info) => {
+  await pickFolder(page, info.outputPath("market"), {
+    "server/app.js": 'const express = require("express");\nconst app = express();\napp.use("/api/orders", require("./orders"));\napp.listen(4000);\n',
+    "server/orders.js": 'const router = require("express").Router();\nrouter.get("/:id", (req, res) => res.json({}));\nmodule.exports = router;\n',
+    "site/basket.js": "export const load = (id) => fetch(`/api/orders/${id}`).then((answer) => answer.json());\n",
+  });
+  await expectCity(page);
+  await searchBox(page).fill("basket.js");
+  await page.getByRole("option", { name: /basket\.js/ }).first().click();
+  const basket = panel(page, "basket.js");
+  await expect(basket.getByRole("heading", { level: 3, name: "Asks the server at" })).toBeVisible();
+  await basket.getByRole("button", { name: /orders\.js/ }).click();
+  const orders = panel(page, "orders.js");
+  await expect(orders).toContainText("1 other file uses it, and 1 asks it for something.");
+  await expect(orders.getByRole("heading", { level: 3, name: "Asked by" })).toBeVisible();
+  await page.getByRole("button", { name: "List", exact: true }).click();
+  await expect(page.getByText("1 import, 1 request")).toBeVisible();
+});
+
 test("a folder opens from search by its own name", async ({ page }) => {
   await openCity(page);
   await searchBox(page).fill("checkout");

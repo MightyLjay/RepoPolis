@@ -146,7 +146,7 @@ const VERBS: Record<Edge["type"], string> = { import: "uses", link: "links to", 
 /** A diagram made from the real roads between these files. */
 export function diagramOf(stops: Stop[], { files, edges }: Pick<RepoMap, "files" | "edges">): Diagram | null {
   const paths = new Set(stops.map((s) => s.path));
-  const arrows = edges.filter((e) => paths.has(e.from) && paths.has(e.to) && e.from !== e.to).slice(0, LIMITS.arrows).map((e) => ({ from: e.from, to: e.to, label: VERBS[e.type] }));
+  const arrows = edges.filter((e) => paths.has(e.from) && paths.has(e.to) && e.from !== e.to).slice(0, LIMITS.arrows).map((e) => ({ from: e.from, to: e.to, label: e.asks ? "asks" : VERBS[e.type] }));
   const used = new Set(arrows.flatMap((a) => [a.from, a.to]));
   const names = namesOfFiles(stops.map((s) => s.path), files);
   const boxes = stops.filter((s) => used.has(s.path)).map((s) => ({ id: s.path, label: names.get(s.path)!, path: s.path }));

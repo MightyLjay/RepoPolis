@@ -42,7 +42,7 @@ export const Legend = memo(function Legend({ map, layer, onLayer, camera, quiet 
     if (quiet) before.current = open;
     setOpen(quiet ? false : before.current);
   }, [quiet]);
-  const { estimated, types, languages } = legendKey(map);
+  const { estimated, types, links, languages } = legendKey(map);
   const [allLanguages, setAllLanguages] = useState(false);
   const shown = allLanguages || languages.length <= LANGUAGES_SHOWN + 1 ? languages : languages.slice(0, LANGUAGES_SHOWN);
   return (
@@ -79,7 +79,7 @@ export const Legend = memo(function Legend({ map, layer, onLayer, camera, quiet 
             {layer === "all" && map.edges.length > MOST_ROADS && <p className="muted small">This project has {count(map.edges.length, "road")}. You see the {MOST_ROADS.toLocaleString("en-US")} that lead to its busiest files.</p>}
             <ul className="road-key">
               {types.has("import") && <li><span className="road-line road-import" aria-hidden />uses code from</li>}
-              {types.has("link") && <li><span className="road-line road-link" aria-hidden />links to a page</li>}
+              {types.has("link") && <li><span className="road-line road-link" aria-hidden />{links}</li>}
               {types.has("media") && <li><span className="road-line road-media" aria-hidden />shows an image or font</li>}
               {estimated > 0 && <li><span className="road-line estimated" aria-hidden />estimated, {count(estimated, "road")}</li>}
             </ul>

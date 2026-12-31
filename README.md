@@ -12,7 +12,7 @@ Explore any codebase as a 3D city. Paste a GitHub link, or pick any code folder 
 
 - **Buildings** are files. Taller means more lines, wider means more files use it, and each row of windows is a function.
 - **Districts** are folders near the top of the repo. Big ones are split into their subfolders automatically.
-- **Roads** show which file uses which: imports, links between web pages, and pages showing images. Roads found by searching text instead of reading the code properly are marked as estimates.
+- **Roads** show which file uses which: imports, links between web pages, pages that ask the server for something, and pages showing images. Roads found by searching text instead of reading the code properly are marked as estimates.
 - **Images, fonts, video and audio** are small buildings. They're never opened, only listed.
 
 **Look inside.** Click a folder's sign and its buildings make way for one open building, where every floor is a file. Click a floor to go into that file: now the floors are its functions and classes, or, in a web page, its parts (the header, each section, each form), and clicking one shows its code. In a very big folder, a floor can also be a subfolder, which opens the same way. The arrow keys work too, and the Back button closes what you opened. Scroll up to any building to see its doors, its window frames and the rooms behind the glass.
@@ -75,6 +75,7 @@ Each run saves `maps/<owner>-<repo>.json`.
 | `lib/files.ts` | Leaves out lockfiles and binaries, recognizes images and other media, and picks the most telling files when a project has too many |
 | `lib/urls.ts` | Finds the pages, styles and media that HTML, CSS and other code point to |
 | `lib/java-web.ts` | Websites made with Java: which class answers which address, and which classes the code in a JSP page uses |
+| `lib/requests.ts` | Which file of the server answers when a page asks for an address like `/api/orders` |
 | `lib/pages-by-name.ts` | Websites made with ASP.NET and Ruby on Rails: which page a controller shows, and which parts and code a page uses |
 | `lib/php-by-name.ts` | Websites made with CodeIgniter, or with PHP and the same folders: which models, helpers and pages a file loads by name, and which code answers an address |
 | `lib/languages.ts` | Works out each file's language, plus the tree-sitter queries and regex fallbacks for imports |

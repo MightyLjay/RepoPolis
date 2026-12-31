@@ -53,9 +53,9 @@ export function ListView({ map, labels, purposes, atGuide, explainFolder, onGo }
   const maxLines = useMemo(() => map.files.reduce((max, f) => Math.max(max, f.lines), 1), [map]);
   const media = useMemo(() => map.files.filter((f) => mediaKind(f.path)).length, [map]);
   const roads = useMemo(() => {
-    const totals = { import: 0, link: 0, media: 0, estimated: 0 };
+    const totals = { import: 0, link: 0, media: 0, asks: 0, estimated: 0 };
     for (const e of map.edges) {
-      totals[e.type]++;
+      totals[e.asks ? "asks" : e.type]++;
       if (e.estimated) totals.estimated++;
     }
     return totals;
@@ -63,6 +63,7 @@ export function ListView({ map, labels, purposes, atGuide, explainFolder, onGo }
   const roadKinds = [
     roads.import && count(roads.import, "import"),
     roads.link && count(roads.link, "page link"),
+    roads.asks && count(roads.asks, "request"),
     roads.media && `${roads.media.toLocaleString()} to media`,
   ].filter(Boolean);
 

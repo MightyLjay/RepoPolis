@@ -101,7 +101,7 @@ export function purposesOf(map: RepoMap): Map<string, Purpose> {
     const [from, to] = [byPath.get(e.from), byPath.get(e.to)];
     if (!from || !to) continue;
     roads.get(e.from)!.to.push(to);
-    roads.get(e.to)!.from.push(from);
+    if (!e.asks) roads.get(e.to)!.from.push(from); // a server still starts by itself when pages ask it for something
   }
   return new Map(map.files.map((f) => [f.path, purposeOf(f, roads.get(f.path)!)]));
 }

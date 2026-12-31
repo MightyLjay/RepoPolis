@@ -82,6 +82,8 @@ export interface Edge {
   kind: "file" | "folder";
   /** Why the road exists: code that uses other code (with or without an import), a link to a page, or media being shown. */
   type: "import" | "link" | "media";
+  /** For a link: the file doesn't lead a visitor there, but asks the server for something, and this is the code that answers. */
+  asks?: true;
   /** True when the road was found by searching text instead of by tree-sitter, so it may be wrong. */
   estimated: boolean;
 }

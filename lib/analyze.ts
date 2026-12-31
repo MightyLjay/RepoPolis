@@ -9,6 +9,7 @@ import type { CodeParser } from "./parser.ts";
 import { openingWords } from "./opening.ts";
 import { Games, type UnityCodes } from "./games.ts";
 import { firstInExamples, runInReadme } from "./readme.ts";
+import { Requests } from "./requests.ts";
 import { Resolver } from "./resolve.ts";
 import { classesInWebXml, gapsOf, javaOnPage, pagesInWebXml } from "./java-web.ts";
 import { drawnBeside, isMade, libraryIn, madeFromSass } from "./made.ts";
@@ -101,12 +102,12 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
   const names = new NameIndex(read);
   const unsaid = new AutoImports(read);
   const games = new Games(sources, input.codes);
-  const pages = new PagesByName(sources), loads = new LoadedByName(sources), basic = new VisualBasic(sources), parts = new PartsOfPages(read, resolver);
+  const pages = new PagesByName(sources), loads = new LoadedByName(sources), basic = new VisualBasic(sources), parts = new PartsOfPages(read, resolver), requests = new Requests(read, resolver);
 
   const files: RepoFile[] = [];
   const edges: Edge[] = [];
   for (const file of read) {
-    const found = findRoads(file, resolver, names, unsaid, spare, games, pages, loads, basic, parts);
+    const found = findRoads(file, resolver, names, unsaid, spare, games, pages, loads, basic, parts, requests);
     edges.push(...found.roads);
     const { source, language, refs } = file;
     const library = libraryIn(source.path, source.content, input.repo);
@@ -151,7 +152,8 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
   }
 
   // Busy roads: how many files lead to each file.
-  for (const e of edges) if (e.kind === "file") byPath.get(e.to)!.importedBy++;
+  // A page that asks a server for something doesn't use its code.
+  for (const e of edges) if (e.kind === "file" && !e.asks) byPath.get(e.to)!.importedBy++;
 
   for (const { source } of read) {
     const scene = byPath.get(games.firstScene(source) ?? "");
@@ -191,7 +193,7 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
 }
 
 /** Works out where one file's roads lead, which outside packages it uses, and which addresses are broken. */
-function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, unsaid: AutoImports, spare: Resolver | null, games: Games, pages: PagesByName, loads: LoadedByName, basic: VisualBasic, parts: PartsOfPages) {
+function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, unsaid: AutoImports, spare: Resolver | null, games: Games, pages: PagesByName, loads: LoadedByName, basic: VisualBasic, parts: PartsOfPages, requests: Requests) {
   const { source, language, refs } = file;
   const roads = new Map<string, Edge>();
   const external = new Set<string>();
@@ -250,6 +252,11 @@ function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, unsaid:
   for (const { to, folder } of names.filesUsedBy(onPage ? { ...file, language: onPage.language, source: { ...source, content: onPage.code } } : file, folders, external)) {
     addRoad(to, "file", false, true);
     if (folder !== undefined) narrowed.add(folder);
+  }
+  for (const to of requests.askedBy(file)) {
+    addRoad(to, "file", true, true);
+    const road = roads.get(to);
+    if (road?.type === "link") road.asks = true;
   }
   // Keep the road to the whole folder only when we couldn't tell which files in it are used.
   const reaches = (dir: string) => narrowed.has(dir) || (dir !== "" && [...roads.keys()].some((to) => to.startsWith(`${dir}/`)));

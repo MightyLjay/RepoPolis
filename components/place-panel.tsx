@@ -92,10 +92,10 @@ interface FileProps extends FloorLink {
 }
 
 export function FilePanel({ map, file, purpose, source, focus, explanation, floor, mark, onFloor, inBuilding, allFloors, onGo, onGoFolder, onOpenFolder, onShowCode, onClose }: FileProps) {
-  const { uses, linksTo, usedBy, linkedFrom } = useMemo(() => {
+  const { uses, linksTo, asks, usedBy, linkedFrom, askedBy } = useMemo(() => {
     const from = map.edges.filter((e) => e.from === file.path), to = map.edges.filter((e) => e.to === file.path);
-    const isLink = (e: Edge) => e.type === "link", isUse = (e: Edge) => !isLink(e);
-    return { uses: from.filter(isUse), linksTo: from.filter(isLink), usedBy: to.filter(isUse), linkedFrom: to.filter(isLink) };
+    const isLink = (e: Edge) => e.type === "link" && !e.asks, isUse = (e: Edge) => e.type !== "link", isAsk = (e: Edge) => !!e.asks;
+    return { uses: from.filter(isUse), linksTo: from.filter(isLink), asks: from.filter(isAsk), usedBy: to.filter(isUse), linkedFrom: to.filter(isLink), askedBy: to.filter(isAsk) };
   }, [map, file]);
   const media = mediaKind(file.path);
   const found = file.symbols?.find((s) => keyOf(s) === mark);
@@ -137,8 +137,10 @@ export function FilePanel({ map, file, purpose, source, focus, explanation, floo
       <Floors file={file} floor={floor} mark={mark} onFloor={onFloor} inBuilding={inBuilding} allFloors={allFloors} onShowCode={onShowCode} />
       <Roads title="Uses" roads={uses} end="to" onGo={onGo} onGoFolder={onGoFolder} />
       <Roads title="Links to" roads={linksTo} end="to" onGo={onGo} onGoFolder={onGoFolder} />
+      <Roads title="Asks the server at" roads={asks} end="to" onGo={onGo} onGoFolder={onGoFolder} />
       <Roads title="Used by" roads={usedBy} end="from" onGo={onGo} onGoFolder={onGoFolder} />
       <Roads title="Linked from" roads={linkedFrom} end="from" onGo={onGo} onGoFolder={onGoFolder} />
+      <Roads title="Asked by" roads={askedBy} end="from" onGo={onGo} onGoFolder={onGoFolder} />
       {file.external.length > 0 && (
         <section>
           <h3>Outside packages</h3>
