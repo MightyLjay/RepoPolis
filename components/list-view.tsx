@@ -92,7 +92,7 @@ export function ListView({ map, labels, purposes, atGuide, explainFolder, onGo }
       </div>
 
       <div className="stats">
-        <Stat label="Files (buildings)" value={s.files} detail={media ? `${media.toLocaleString()} are images or other media` : undefined} />
+        <Stat label="Files (buildings)" value={s.files} detail={media ? `${media.toLocaleString()} ${media === 1 ? "is an image" : "are images"} or other media` : undefined} />
         <Stat label="Lines" value={s.lines} />
         <Stat label="Districts" value={map.districts.length} />
         <Stat label="Roads" value={s.edges} detail={roadKinds.join(", ")} />

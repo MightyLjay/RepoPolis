@@ -201,6 +201,24 @@ test("a map that was made in a hurry is made again", async () => {
   assert.match(late.stats.parserNote!, /no time left for 2 files/);
 });
 
+test("when there's too little time, a project's own code comes before its tests and documents", async () => {
+  const { buildRepoMap } = await import("../lib/analyze.ts");
+  const { nodeParser } = await import("../lib/parser-node.ts");
+  const files = ["docs/api.js", "docs/index.html", "index.html", "src/main.js", "tests/main.test.js"].map((path) => ({ path, content: path.endsWith("js") ? `export function f() {} // ${path}` : `<p>${path}</p>`, bytes: 40 }));
+  const turns: string[] = [];
+  // The first file takes all the time there is.
+  const slow = { ...nodeParser, read: async (language: string, content: string, quick?: boolean) => {
+    turns.push(`${files.find((f) => f.content === content)!.path}${quick ? ", quickly" : ""}`);
+    const refs = await nodeParser.read(language, content, quick);
+    if (!quick) await new Promise((resume) => setTimeout(resume, 1100));
+    return refs;
+  } };
+  const map = await buildRepoMap({ repo: { source: "local", name: "x", ref: "" }, files, skipped: 0 }, slow, 1000);
+  assert.deepEqual(turns, ["src/main.js", "index.html, quickly", "docs/api.js, quickly", "tests/main.test.js, quickly", "docs/index.html, quickly"]);
+  assert.deepEqual(map.files.map((f) => f.path), files.map((f) => f.path), "on the map they're in order again");
+  assert.deepEqual(map.files.find((f) => f.path === "src/main.js")!.symbols?.map((s) => s.name), ["f"]);
+});
+
 test("works without its database, and doesn't keep asking for it", async () => {
   let hour = 1;
   for (const broken of [() => new Response("<html>Project paused</html>"), () => new Response("no", { status: 500 }), () => { throw new Error("timeout"); }]) {

@@ -6,6 +6,7 @@ import { languageOf } from "./languages.ts";
 import { NameIndex, goAliases, type ReadFile, type ImportedFolder } from "./names.ts";
 import type { CodeParser } from "./parser.ts";
 import { openingWords } from "./opening.ts";
+import { isSupporting } from "./relevant.ts";
 import { Resolver } from "./resolve.ts";
 import type { District, Edge, RepoFile, RepoMap, SourceFile } from "./types.ts";
 
@@ -26,6 +27,12 @@ export interface AnalyzeInput {
 const READING_MS = 25_000;
 const SEARCHING_MS = 8_000;
 
+/**
+ * Which files to read first, the lowest number first: the project's own code, then its tests and documents. A library
+ * can have hundreds of pages made from its comments in a folder "docs". Once they took all the time, and its code got none.
+ */
+const turnOf = ({ path }: SourceFile) => (isSupporting(path) ? 2 : 0) + (languageOf(path) === "html" ? 1 : 0);
+
 /** Hears now and then how many files have been read, out of how many. */
 export type OnRead = (read: number, of: number) => void;
 
@@ -41,7 +48,7 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
   let pause = start;
   let hurried = 0;
   let unopened = 0;
-  for (const source of sources) {
+  for (const source of [...sources].sort((a, b) => turnOf(a) - turnOf(b))) {
     const language = languageOf(source.path);
     const spent = Date.now() - start;
     if (spent > readingMs + SEARCHING_MS) {
@@ -60,6 +67,7 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
     if (quick && refs.parsedBy === "regex") hurried++;
     read.push({ source, language, refs });
   }
+  read.sort((a, b) => a.source.path.localeCompare(b.source.path));
   const many = (n: number) => n.toLocaleString("en");
   const tooBig = hurried > 0 && `This project is so big that ${many(hurried)} files were only searched quickly. Their roads are estimates.`;
   const tooLate = unopened > 0 && `There was no time left for ${many(unopened)} files, so they have no roads.`;

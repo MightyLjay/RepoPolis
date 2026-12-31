@@ -359,12 +359,14 @@ test("a sentence we work out reads like a sentence", async () => {
     "kitchen.ts": "export function openDoor() {}\nexport function bakeBread() {}\nexport class RetryMarker {}\nexport function closeDoor() {}\nexport function washUp() {}\n",
     "wrappers.ts": "export class Request {}\nexport class Response {}\n",
     "checks.ts": "export function isOpen() {}\nexport function hasBread() {}\n",
+    "LaTeX.gitignore": "*.aux\n",
   });
   const is = Object.fromEntries([...purposesOf(map)].map(([path, p]) => [path, p.text]));
   assert.equal(is["Shop.ts"], "The code for shop, with create and name.");
   assert.equal(is["kitchen.ts"], "The code for kitchen. It can open door, close door, and more.");
   assert.equal(is["wrappers.ts"], "The code for wrappers, with request and response.");
   assert.equal(is["checks.ts"], "Answers yes or no: is open and has bread.");
+  assert.equal(is["LaTeX.gitignore"], "Judging by its name, it's about: latex.");
 });
 
 test("the sentence names the file, not a word that every file could have", async () => {

@@ -83,6 +83,7 @@ const DOING = new Set(("abort accept add allow animate append apply ask assert a
 /** "parseGitHubURL" → "parse GitHub URL", "price-tag" → "price tag" */
 export function wordsOf(name: string): string {
   return name
+    .replace(/LaTeX/g, "Latex").replace(/TeX/g, "Tex") // each is one word
     .replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, "$1 $2")
     .replace(/(\p{Lu}+)(\p{Lu}\p{Ll})/gu, "$1 $2")
     .split(/[^\p{L}\p{N}]+/u)

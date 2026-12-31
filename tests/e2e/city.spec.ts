@@ -688,6 +688,7 @@ test("the list, day and night, and the share window work", async ({ page }) => {
   await page.getByRole("button", { name: "Day" }).click();
   await page.getByRole("button", { name: "List" }).click();
   await expect(page.getByRole("heading", { level: 2, name: "corner/shop" })).toBeVisible();
+  await expect(page.locator(".stats")).toContainText("1 is an image or other media");
   await page.getByRole("button", { name: "City", exact: true }).click();
   await expectCity(page);
 
