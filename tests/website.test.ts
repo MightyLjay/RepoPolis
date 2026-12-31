@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chooseFiles } from "../lib/folders.ts";
+import { answerBySearch, highlightsTour } from "../lib/local-answer.ts";
 import { purposesOf } from "../lib/purpose.ts";
+import { howUsed, howUsedShort, usageOf } from "../lib/usage.ts";
 import { mapOf, quickest, roadsFrom } from "./helpers.ts";
 
 /** Roads as text: "index.html -> about.html (link)", with "~" in front when it's an estimate. */
@@ -182,4 +184,23 @@ test("a page with gaps in it is read as a page, and a template that makes code i
     const ms = quickest(150, () => () => { for (const language of ["html", "pug", "php", "javascript"]) viewNames(language, text); });
     assert.ok(ms < 150, `${ms} ms for ${part}`);
   }
+});
+
+test("a link to a page isn't use, and a page does use its layout", async () => {
+  const menu = '<a href="index.html">Home</a> <a href="about.html">About</a> <a href="contact.html">Contact</a>\n';
+  const page = `<link rel="stylesheet" href="style.css">\n${menu}`;
+  const map = await mapOf({ "index.html": `${page}<p>Hello</p>\n`, "about.html": page, "contact.html": page, "style.css": "p { color: red; }\n" });
+  const usage = usageOf(map);
+  assert.deepEqual([usage.get("style.css"), usage.get("about.html"), usage.get("nothing.html")], [{ uses: 3, links: 0 }, { uses: 0, links: 2 }, undefined]);
+  const stops = highlightsTour(map).stops;
+  assert.deepEqual(stops.filter((s) => /can be felt/.test(s.caption)).map((s) => s.path), ["style.css"], "nothing leans on a page because others link to it");
+  const bare = await mapOf({ "index.html": menu, "about.html": menu, "contact.html": menu.replace('"index', '"home') });
+  assert.match(highlightsTour(bare).stops.find((s) => s.title === "The crossroads")!.caption, /[^.]\. 2 other files link to it\.$/, "the page with the most links, when there's nothing else");
+  assert.match(answerBySearch(map, "Where is the about page?").stops[0].caption, / 2 other files link to it\.$/);
+  assert.equal(howUsed({ uses: 1, links: 0 }) + howUsed({ uses: 0, links: 1 }) + howUsed({ uses: 2, links: 1 }), "1 other file uses it.1 other file links to it.2 other files use it, and 1 links to it.");
+  assert.deepEqual([howUsed(), howUsedShort(), howUsedShort({ uses: 1, links: 2 }), howUsedShort({ uses: 0, links: 1 })], ["", "used by 0 files", "used by 1 file, linked from 2", "linked from 1 file"]);
+
+  // Django, Flask and Jinja: `extends` takes a page in, although its name ends with ".html" like that of a link.
+  const site = { "app/views.py": 'from flask import render_template\ndef home():\n    return render_template("home.html")\n', "app/templates/home.html": '{% extends "base.html" %}\n{% include "menu.html" %}\n<a href="about.html">About</a>\n', "app/templates/base.html": "<html></html>\n", "app/templates/menu.html": "<nav></nav>\n", "app/templates/about.html": "<p></p>\n" };
+  assert.deepEqual(await roadsOf(site), ["app/templates/home.html -> app/templates/about.html (link)", "~app/templates/home.html -> app/templates/base.html (import)", "~app/templates/home.html -> app/templates/menu.html (import)", "~app/views.py -> app/templates/home.html (link)"]);
 });

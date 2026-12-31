@@ -185,7 +185,8 @@ export function createParser(wasm: WasmSource): CodeParser {
       if (language === "css" && refs.parsedBy === "tree-sitter") return refs;
       // Skip addresses we already know exactly. Guessing at those could turn a broken link into a working one.
       const known = new Set(refs.urls.map((u) => u.url));
-      refs.urls.push(...quotedUrls(content).filter((u) => !known.has(u.url)), ...viewNames(language, content));
+      // A page's layout is in quotes too. It comes first, because a page uses that one and doesn't link to it.
+      refs.urls.push(...viewNames(language, content), ...quotedUrls(content).filter((u) => !known.has(u.url)));
       return refs;
     },
     note() {

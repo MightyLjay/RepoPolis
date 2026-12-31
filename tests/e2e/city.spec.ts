@@ -309,6 +309,23 @@ test("a file opens from search, shows its code, and Back closes it", async ({ pa
   await expect(page).toHaveURL("/corner/shop");
 });
 
+test("a page of a website says which pages link to it, and what uses a file", async ({ page }, info) => {
+  const site = (body: string) => `<link rel="stylesheet" href="style.css">\n<a href="index.html">Home</a> <a href="about.html">About</a>\n${body}\n`;
+  await pickFolder(page, info.outputPath("bakery"), { "index.html": site("<h1>Bread</h1>"), "about.html": site("<h1>About us</h1>"), "contact.html": site("<h1>Contact</h1>"), "style.css": "h1 { color: brown; }\n" });
+  await expectCity(page);
+  const open = async (name: string) => {
+    await searchBox(page).fill(name);
+    await page.getByRole("option", { name: new RegExp(name.replace(".", "\\.")) }).first().click();
+    return panel(page, name);
+  };
+  const about = await open("about.html");
+  await expect(about).toContainText("2 other files link to it.");
+  await expect(about.getByRole("heading", { level: 3 })).toHaveText(["Uses 1", "Links to 1", "Linked from 2"]);
+  const style = await open("style.css");
+  await expect(style).toContainText("3 other files use it.");
+  await expect(style.getByRole("heading", { level: 3 })).toHaveText(["Used by 3"]);
+});
+
 test("a folder opens from search by its own name", async ({ page }) => {
   await openCity(page);
   await searchBox(page).fill("checkout");

@@ -16,6 +16,7 @@ import type { SearchHit } from "../lib/search.ts";
 import type { ProjectSource } from "../lib/source.ts";
 import type { SharedTour } from "../lib/share.ts";
 import type { RepoMap } from "../lib/types.ts";
+import { howUsedShort, usageOf } from "../lib/usage.ts";
 import { count, fileSize, nameOfFile, namesOfFiles } from "../lib/words.ts";
 import type { CameraHandle } from "./city/camera.tsx";
 import { lazyScene } from "./city/load-scene.ts";
@@ -445,7 +446,7 @@ export function Explorer({ map, source, shared = null }: Props) {
               />
             </SceneGuard>
             <Legend map={map} layer={layer} onLayer={setLayer} camera={camera} quiet={open} />
-            {hover && hover.pick.kind !== "floor" && <Tooltip plan={plan} hover={hover} purposes={purposes} />}
+            {hover && hover.pick.kind !== "floor" && <Tooltip map={map} plan={plan} hover={hover} purposes={purposes} />}
             <div className="over-city">
               {/* On a phone the note would lie on top of the building you walk to, so it waits until the tour is over. */}
               {!touring && toKnow(setNoticeCovers)}
@@ -530,7 +531,7 @@ export function Explorer({ map, source, shared = null }: Props) {
   );
 }
 
-function Tooltip({ plan, hover, purposes }: { plan: ReturnType<typeof planCity>; hover: { pick: NonNullable<Pick>; x: number; y: number }; purposes: Map<string, Purpose> }) {
+function Tooltip({ map, plan, hover, purposes }: { map: RepoMap; plan: ReturnType<typeof planCity>; hover: { pick: NonNullable<Pick>; x: number; y: number }; purposes: Map<string, Purpose> }) {
   const { pick, x, y } = hover;
   const style = { transform: `translate(${Math.min(x + 14, window.innerWidth - 300)}px, ${Math.min(y + 14, window.innerHeight - 130)}px)` };
   if (pick.kind === "district") {
@@ -542,7 +543,7 @@ function Tooltip({ plan, hover, purposes }: { plan: ReturnType<typeof planCity>;
     <div className="tooltip" style={style}>
       <strong>{nameOfFile(file.path)}</strong>
       <span className="tooltip-purpose"><PurposeText purpose={purposes.get(file.path)} /></span>
-      <span>{isUnread(file) ? fileSize(file.bytes) : count(file.lines, "line")}{file.importedBy ? `, used by ${file.importedBy}` : ""}</span>
+      <span>{isUnread(file) ? fileSize(file.bytes) : count(file.lines, "line")}{usageOf(map).has(file.path) ? `, ${howUsedShort(usageOf(map).get(file.path))}` : ""}</span>
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { askedPieces, goodMatches, isGeneral, relevantFiles, type Match, wordInd
 import { isSecretFile } from "./secrets.ts";
 import { diagramOf, type Answer, type Stop } from "./tour.ts";
 import type { CodeSymbol, RepoFile, RepoMap } from "./types.ts";
+import { howUsed, usageOf } from "./usage.ts";
 import { count, isInFolder, isReadme, nameOfFile, namesOfFiles } from "./words.ts";
 
 export function answerBySearch(map: RepoMap, question: string): Answer {
@@ -70,8 +71,7 @@ function facts(file: RepoFile, map: RepoMap, asked: CodeSymbol[] = []): string {
   const role = names.length ? undefined : roleOf(file, !!leads);
   const job = role && `It ${role[0].toLowerCase()}${role.slice(1)}`;
   const holds = [look, inOwnWords(file)].filter(Boolean).join(" ") || (names.length ? `It holds ${names.length > 2 ? `${names.length} named pieces, such as ${names[0]} and ${names[1]}` : names.join(" and ")}.` : [job, leads].filter(Boolean).join(" ") || `It has ${count(file.lines, "line")}.`);
-  const used = file.importedBy ? ` ${count(file.importedBy, "other file")} ${file.importedBy === 1 ? "uses" : "use"} it.` : "";
-  return holds + used;
+  return `${holds} ${howUsed(usageOf(map).get(file.path))}`.trim();
 }
 
 /** Files that use others come first, so a tour follows the same path as the program. */
@@ -261,9 +261,16 @@ export function highlightsTour(map: RepoMap): Answer {
 
   // Protocol code that a tool made can be used by everything, but nobody reads or changes it. Some projects have nothing else.
   const byHand = code.some((f) => !f.made) ? code.filter((f) => !f.made) : code;
-  const busiest = [...byHand].sort((a, b) => b.importedBy - a.importedBy).filter((f) => f.importedBy > 1 && f !== start).slice(0, 3);
+  // Pages of a website link to each other, but nothing leans on a page because of that.
+  const usage = usageOf(map), users = (f: RepoFile) => usage.get(f.path)?.uses ?? 0;
+  const busiest = [...byHand].sort((a, b) => users(b) - users(a)).filter((f) => users(f) > 1 && f !== start).slice(0, 3);
   const titles = ["The power station", "The crossroads", "The shared workshop"];
-  busiest.forEach((f, i) => add(f, titles[i], `${facts(f, map)} A change here can be felt in all of them.`));
+  busiest.forEach((f, i) => add(f, titles[i], `${facts(f, map)} A change here can be felt in ${usage.get(f.path)!.links ? "all that use it" : "all of them"}.`));
+  if (!busiest.length) {
+    const links = (f: RepoFile) => usage.get(f.path)?.links ?? 0;
+    const most = byHand.filter((f) => links(f) > 1 && f !== start).sort((a, b) => links(b) - links(a))[0];
+    if (most) add(most, "The crossroads", facts(most, map));
+  }
 
   const biggest = [...byHand].sort((a, b) => b.lines - a.lines)[0];
   const isLongest = !code.some((f) => f.made && f.lines > biggest.lines);

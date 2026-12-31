@@ -9,6 +9,7 @@ import { isUnread, mediaKind } from "../lib/files.ts";
 import type { Purpose } from "../lib/purpose.ts";
 import { rawFileUrl, type ProjectSource } from "../lib/source.ts";
 import type { CodeSymbol, Edge, RepoFile, RepoMap } from "../lib/types.ts";
+import { howUsed, usageOf } from "../lib/usage.ts";
 import { count, fileSize, nameOfFile } from "../lib/words.ts";
 import { LongName } from "./long-name.tsx";
 import { PurposeText } from "./purpose-text.tsx";
@@ -91,8 +92,11 @@ interface FileProps extends FloorLink {
 }
 
 export function FilePanel({ map, file, purpose, source, focus, explanation, floor, mark, onFloor, inBuilding, allFloors, onGo, onGoFolder, onOpenFolder, onShowCode, onClose }: FileProps) {
-  const uses = useMemo(() => map.edges.filter((e) => e.from === file.path), [map, file]);
-  const usedBy = useMemo(() => map.edges.filter((e) => e.to === file.path), [map, file]);
+  const { uses, linksTo, usedBy, linkedFrom } = useMemo(() => {
+    const from = map.edges.filter((e) => e.from === file.path), to = map.edges.filter((e) => e.to === file.path);
+    const isLink = (e: Edge) => e.type === "link", isUse = (e: Edge) => !isLink(e);
+    return { uses: from.filter(isUse), linksTo: from.filter(isLink), usedBy: to.filter(isUse), linkedFrom: to.filter(isLink) };
+  }, [map, file]);
   const media = mediaKind(file.path);
   const found = file.symbols?.find((s) => keyOf(s) === mark);
 
@@ -105,7 +109,7 @@ export function FilePanel({ map, file, purpose, source, focus, explanation, floo
       <p>
         {file.unread && !media ? `${file.language === "document" ? "Document" : `${languageName(file.language)} file`}, ${fileSize(file.bytes)}. A page links to it, so it's on the map, but RepoPolis doesn't read it.`
           : media ? `${languageName(file.language).replace(/s$/, "")} file, ${fileSize(file.bytes)}.` : `${languageName(file.language)}, ${count(file.lines, "line")}.`}{" "}
-        {usedBy.length ? `${count(usedBy.length, "other file")} ${usedBy.length === 1 ? "uses" : "use"} it.` : "No other file in this project uses it directly."}
+        {howUsed(usageOf(map).get(file.path)) || "No other file in this project uses it directly."}
       </p>
       {explanation}
       {media === "image" && source.kind === "github" && map.repo.owner && (
@@ -132,7 +136,9 @@ export function FilePanel({ map, file, purpose, source, focus, explanation, floo
 
       <Floors file={file} floor={floor} mark={mark} onFloor={onFloor} inBuilding={inBuilding} allFloors={allFloors} onShowCode={onShowCode} />
       <Roads title="Uses" roads={uses} end="to" onGo={onGo} onGoFolder={onGoFolder} />
+      <Roads title="Links to" roads={linksTo} end="to" onGo={onGo} onGoFolder={onGoFolder} />
       <Roads title="Used by" roads={usedBy} end="from" onGo={onGo} onGoFolder={onGoFolder} />
+      <Roads title="Linked from" roads={linkedFrom} end="from" onGo={onGo} onGoFolder={onGoFolder} />
       {file.external.length > 0 && (
         <section>
           <h3>Outside packages</h3>

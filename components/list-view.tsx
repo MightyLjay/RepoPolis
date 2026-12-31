@@ -6,6 +6,7 @@ import { plainFolderName } from "../lib/city/signs.ts";
 import { isUnread, mediaKind } from "../lib/files.ts";
 import type { Purpose } from "../lib/purpose.ts";
 import type { District, RepoFile, RepoMap } from "../lib/types.ts";
+import { howUsedShort, usageOf } from "../lib/usage.ts";
 import { count, fileSize, partOnly } from "../lib/words.ts";
 import { FileGuide } from "./file-guide.tsx";
 import { LongName } from "./long-name.tsx";
@@ -40,9 +41,7 @@ export function ListView({ map, labels, purposes, atGuide, explainFolder, onGo }
   // Counted from the roads, not from importedBy: Go and C# import whole folders, and
   // importedBy only counts single files, so their landmarks would be missing.
   const busiest = useMemo(() => {
-    const users = new Map<string, number>();
-    for (const e of map.edges) users.set(e.to, (users.get(e.to) ?? 0) + 1);
-    return [...users].sort((a, b) => b[1] - a[1]).slice(0, 10);
+    return [...usageOf(map)].filter(([, { uses }]) => uses).sort((a, b) => b[1].uses - a[1].uses).slice(0, 10);
   }, [map]);
 
   const packages = useMemo(() => {
@@ -113,7 +112,7 @@ export function ListView({ map, labels, purposes, atGuide, explainFolder, onGo }
       <p className="muted">Each bar is a file, and taller means more lines. Images and other media are the shortest bars. Point at or tap a bar to see which file it is.</p>
       <div className="districts">
         {map.districts.map((d) => (
-          <DistrictCard key={d.path} district={d} label={labels[d.path]} files={byDistrict.get(d.path) ?? []} maxLines={maxLines} />
+          <DistrictCard key={d.path} map={map} district={d} label={labels[d.path]} files={byDistrict.get(d.path) ?? []} maxLines={maxLines} />
         ))}
       </div>
 
@@ -123,17 +122,17 @@ export function ListView({ map, labels, purposes, atGuide, explainFolder, onGo }
           <p className="muted">The files and folders most others depend on. These become the city&apos;s landmarks.</p>
           {busiest.length ? (
             <ol className="list">
-              {busiest.map(([path, users]) => (
+              {busiest.map(([path, usage]) => (
                 <li key={path}>
                   <button type="button" className="link" onClick={() => onGo(path)}>
                     <code>{path}</code>
                   </button>{" "}
-                  <span className="muted">used by {count(users, "file")}</span>
+                  <span className="muted">{howUsedShort(usage)}</span>
                 </li>
               ))}
             </ol>
           ) : (
-            <p className="muted">No connections found between files.</p>
+            <p className="muted">No file here is used by another one.</p>
           )}
         </div>
         <div>
@@ -156,7 +155,7 @@ export function ListView({ map, labels, purposes, atGuide, explainFolder, onGo }
   );
 }
 
-function DistrictCard({ district, label, files, maxLines }: { district: District; label?: string; files: RepoFile[]; maxLines: number }) {
+function DistrictCard({ map, district, label, files, maxLines }: { map: RepoMap; district: District; label?: string; files: RepoFile[]; maxLines: number }) {
   const [picked, setPicked] = useState(-1);
   const bars = files.slice(0, MAX_BARS);
   const hidden = files.length - bars.length;
@@ -213,7 +212,7 @@ function DistrictCard({ district, label, files, maxLines }: { district: District
           <>
             <code>{file.path}</code>
             <span className="muted">
-              {isUnread(file) ? fileSize(file.bytes) : count(file.lines, "line")}, used by {count(file.importedBy, "file")}
+              {isUnread(file) ? fileSize(file.bytes) : count(file.lines, "line")}, {howUsedShort(usageOf(map).get(file.path))}
               {file.parsedBy === "regex" && ". Its roads are estimates."}
             </span>
           </>
