@@ -1,7 +1,7 @@
 // Answers without AI: which files a question is about, with facts from the map as captions.
 import { besideTheCode, isSupporting, isTest, isUnread } from "./files.ts";
 import { OPENS_AN_APP } from "./purpose.ts";
-import { isGeneral, relevantFiles, wordsIn } from "./relevant.ts";
+import { isGeneral, relevantFiles, wordsIn, type Match } from "./relevant.ts";
 import { isSecretFile } from "./secrets.ts";
 import { diagramOf, type Answer, type Stop } from "./tour.ts";
 import type { RepoFile, RepoMap } from "./types.ts";
@@ -12,13 +12,17 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
   // "How does this work?" names nothing in particular, so show the most important places.
   if (!matches.length && isGeneral(question)) return { ...highlightsTour(map), question };
   const good = matches.filter((m) => m.score >= matches[0].score * 0.3);
-  const ordered = inOrderOfUse(map, good.map((m) => m.file));
+  // What the question calls by its name comes first. That's what someone wants to see.
+  const called = good.filter((m) => m.called);
+  const ordered = [...called.map((m) => m.file), ...inOrderOfUse(map, good.filter((m) => !m.called).map((m) => m.file))];
   const wordsOf = new Map(good.map((m) => [m.file.path, m.words]));
   const names = namesOfFiles(ordered.map((f) => f.path));
   const stops = ordered.map((file): Stop => ({ path: file.path, title: names.get(file.path)!, caption: `${found(wordsOf.get(file.path)!)} ${facts(file)}` }));
   return {
     question,
-    text: stops.length === 1
+    text: called.length
+      ? whereItIs(called, stops)
+      : stops.length === 1
       ? "One file matches your question by name."
       : stops.length
       ? `${count(stops.length, "file")} match your question by name. Each one comes before the files it uses.`
@@ -27,6 +31,16 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
     diagram: diagramOf(stops, map.edges),
     by: "search",
   };
+}
+
+/** '"useCart" is in useCart.ts. 2 other files match your question by name.' */
+function whereItIs(called: Match[], stops: Stop[]): string {
+  const name = called[0].called!;
+  const isFile = `/${called[0].file.path}`.toLowerCase().endsWith(`/${name.replace(/\\/g, "/").toLowerCase()}`);
+  const where = called.length > 1 ? `The first ${called.length} stops have the name you asked about.` : isFile ? `${stops[0].title} is the first stop.` : `"${name}" is in ${stops[0].title}.`;
+  const others = stops.length - called.length;
+  if (!others && isFile && called.length === 1) return "One file has this name.";
+  return others ? `${where} ${count(others, "other file")} ${others === 1 ? "matches" : "match"} your question by name.` : where;
 }
 
 const found = (words: string[]) => (words.length ? `Found by ${words.slice(0, 3).map((w) => `"${w}"`).join(", ")}.` : "Found next to the others.");

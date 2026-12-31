@@ -39,12 +39,17 @@ const PAST = new Map(Object.entries({
   chosen: "choose", hidden: "hide", broken: "break", lost: "lose", paid: "pay", bought: "buy", sold: "sell", held: "hold", begun: "begin", began: "begin",
 }));
 
-/** "parseRequestBody" → ["pars", "request", "body"]. Endings go, so "routes" and "routing" are the same word. */
-export function wordsIn(text: string): string[] {
-  return text
+/** "parseRequestBody" → "parse request body". GitHub is one word, though it's written like two. */
+const spaced = (name: string) =>
+  name
+    .replace(/Git(Hub|Lab)|(Java|Type)Script|YouTube/g, (brand) => brand[0] + brand.slice(1).toLowerCase())
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
     .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
-    .toLowerCase()
+    .toLowerCase();
+
+/** "parseRequestBody" → ["pars", "request", "body"]. Endings go, so "routes" and "routing" are the same word. */
+export function wordsIn(text: string): string[] {
+  return spaced(text)
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean)
     .map(stem);
@@ -70,13 +75,35 @@ export interface Match {
   words: string[];
   /** False when only other words for the same thing led here, such as "session" for "login". */
   exact: boolean;
+  /** The name from the question that this file has, or something in it: "useCart" or "cart/total.ts". */
+  called?: string;
 }
 
-/** The words in a question that could be in a name. */
-function askedWords(question: string): string[] {
+/** The words in a question that could be in a name. "staffLogin" gives "staff" and "login" too, unless that word is `known` as it is. */
+function askedWords(question: string, known: (word: string) => boolean = () => false): string[] {
   // "How is a cookie set?" isn't about settings, though both words lose their ending and look the same then.
-  const plain = question.toLowerCase().replace(/\b(log|sign)(s|ged|ging|ed|ing)?[ -](in|on|out|up)\b/g, "login"); // "logged in" isn't about logs
-  return [...new Set(plain.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1 && w !== "set" && w !== "sets" && !SMALL_WORDS.has(w)))];
+  const plain = question.replace(/\b(log|sign)(s|ged|ging|ed|ing)?[ -](in|on|out|up)\b/gi, "login"); // "logged in" isn't about logs
+  const words = plain.split(/[^\p{L}\p{N}]+/u).flatMap((written) => {
+    const word = written.toLowerCase();
+    return known(word) ? [word] : [word, ...spaced(written).split(" ").filter((part) => part !== "id")];
+  });
+  return [...new Set(words.filter((w) => w.length > 1 && w !== "set" && w !== "sets" && !SMALL_WORDS.has(w)))];
+}
+
+/** What a question calls by its name in the code: "useCart", "total()", "cart/total.ts", "Cart.total" or "App\Cart". */
+function codeNames(question: string): string[] {
+  const names = question.matchAll(/([\p{L}\p{N}_$]+(?:(?:[./\\-]|::)[\p{L}\p{N}_$]+)*)(\(\))?/gu);
+  return Array.from(names).filter(([, name, call]) => call || /[\p{Ll}\p{N}]\p{Lu}|[_./\\:-]/u.test(name)).map(([, name]) => name);
+}
+
+/** True when a file has this name, or something with this name in it. */
+function hasName({ path, symbols = [] }: RepoFile, name: string): boolean {
+  const wanted = name.toLowerCase();
+  const end = `/${wanted.replace(/\\/g, "/")}`;
+  const whole = `/${path.toLowerCase()}`;
+  if (whole.endsWith(end) || whole.replace(/\.[^./]+$/, "").endsWith(end)) return true;
+  const inside = wanted.replace(/::/g, ".");
+  return symbols.some((s) => s.name.toLowerCase() === inside || (s.in && `${s.in}.${s.name}`.toLowerCase() === inside));
 }
 
 /** True for questions about the whole project, such as "How does this work?" */
@@ -117,8 +144,10 @@ export function wordIndex(map: RepoMap): WordIndex {
 }
 
 export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[] {
-  const asked = askedWords(question);
-  if (!asked.length) return [];
+  const { files, known, common } = wordIndex(map);
+  const asked = askedWords(question, (word) => common.has(stem(word)));
+  const names = codeNames(question);
+  if (!asked.length && !names.length) return [];
   // Each asked word, plus weaker matches for words that mean the same.
   const wanted = asked.map((word) => {
     const same = new Map<string, number>([[stem(word), 1]]);
@@ -130,7 +159,6 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
   const ownName = new Set(wordsIn(map.repo.name));
   const itself = (asked: string, w: string) => (asked.startsWith(w) || w.startsWith(asked)) && !ownName.has(asked);
 
-  const { files, known, common } = wordIndex(map);
   const rarity = (w: string) => Math.log(1 + files.length / (1 + (common.get(w) ?? 0)));
 
   const aboutTests = asked.some((w) => ["test", "tests", "testing", "benchmark", "benchmarks", "example", "examples", "docs", "documentation"].includes(w));
@@ -168,10 +196,20 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
       if (match) match.score += Math.min(score * 0.15, match.score);
     }
   }
+  // "How does useCart() work?" is about the file with useCart first, and then about others with a cart.
+  const top = Math.max(1, ...Array.from(scores.values(), (m) => m.score));
+  for (const file of names.length ? files : []) {
+    const name = names.find((n) => hasName(file, n));
+    if (!name) continue;
+    const match = scores.get(file.path);
+    const words = (match?.words ?? []).filter((w) => !name.toLowerCase().includes(w));
+    scores.set(file.path, { file, score: top + (match?.score ?? 0), words: [name, ...words], exact: true, called: name });
+  }
   const sorted = [...scores.values()].sort((a, b) => b.score - a.score || a.file.path.localeCompare(b.file.path));
   // Tests and documents use the same words as the code they're about. Show them only when asked, or when there's nothing else.
   const beside = asked.some((w) => ["website", "site", "homepage"].includes(w)) ? isSupporting : besideTheCode(map);
-  const main = sorted.filter((m) => aboutTests || !beside(m.file.path));
+  const inCode = sorted.some((m) => m.called && !beside(m.file.path));
+  const main = sorted.filter((m) => aboutTests || (m.called && !inCode) || !beside(m.file.path));
   if (!main.length) return sorted.slice(0, limit);
   // Flask itself has sessions but no login. The app in its tutorial has one, and that's what someone asking about it wants to see.
   const examples = main.some((m) => m.exact) ? [] : sorted.filter((m) => m.exact && isExample(m.file)).slice(0, MOST_EXAMPLES);

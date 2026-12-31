@@ -10,6 +10,7 @@ import { answerBySearch, highlightsTour, suggestQuestions } from "../lib/local-a
 import { relevantFiles, wordIndex } from "../lib/relevant.ts";
 import { plainFolderName } from "../lib/city/signs.ts";
 import { foldersToRead } from "../lib/purpose.ts";
+import { searchMap } from "../lib/search.ts";
 import { hideSecrets, isSecretFile } from "../lib/secrets.ts";
 import { checkAnswer, diagramOf, stopOf, toMermaid, type Answer } from "../lib/tour.ts";
 import type { RepoMap } from "../lib/types.ts";
@@ -534,4 +535,55 @@ test("an old change to the database comes after the code, unless the question is
   const paths = (question: string) => relevantFiles(map, question).map((m) => m.file.path);
   assert.deepEqual(paths("How is a story submitted?").slice(0, 2).filter((path) => path.startsWith("db/")), []);
   assert.match(paths("Which migration adds the submitter of a story?")[0], /^db\/migrate\//);
+});
+
+test("a question can name a function or a file the way it's written in the code", async () => {
+  const map = await mapOf({
+    "src/cart/useCart.ts": "import { add } from './total';\nexport function useCart() { return add(1, 2); }\n",
+    "src/cart/total.ts": "export function add(a: number, b: number) { return a + b; }\nexport class Total { inCents() { return 1; } }\n",
+    "src/pay/total.ts": "export const total = () => 1;\n",
+    "src/staff/StaffLogin.tsx": "export function StaffLogin() { return null; }\n",
+    "src/staff/list.ts": "export function listStaff() {}\n",
+    "src/github.ts": "export function push() {}\n",
+    "src/hub/lamp.ts": "export function on() {}\n",
+    "tests/cart.test.ts": "import { useCart } from '../src/cart/useCart';\nfunction add() {}\nuseCart();\n",
+  });
+  const first = (question: string) => relevantFiles(map, question)[0]?.file.path;
+  for (const question of ["useCart", "How does useCart() work?", "Where is the useCart function?", "What does usecart() do?"]) assert.equal(first(question), "src/cart/useCart.ts", question);
+  assert.equal(first("What does add() do?"), "src/cart/total.ts");
+  assert.equal(first("How does Total.inCents work?"), "src/cart/total.ts");
+  assert.equal(first("What is src/pay/total.ts for?"), "src/pay/total.ts");
+  assert.equal(first("Explain src\\pay\\total"), "src/pay/total.ts");
+  assert.equal(first("What does cart.test.ts check?"), "tests/cart.test.ts", "a test only when it's named");
+
+  const answer = answerBySearch(map, "Where is the add() function of the cart?");
+  assert.equal(answer.text, '"add" is in total.ts. 1 other file matches your question by name.'.replace("total.ts", answer.stops[0].title));
+  assert.deepEqual(answer.stops.map((s) => s.path), ["src/cart/total.ts", "src/cart/useCart.ts"], "first what's asked, though useCart.ts uses it");
+  assert.match(answer.stops[0].caption, /^Found by "add", "cart"\. /);
+  assert.equal(answerBySearch(map, "StaffLogin.tsx").text, "One file has this name.");
+  assert.match(answerBySearch(map, "Does useCart.ts use the total of the cart?").text, /^useCart\.ts is the first stop\. \d other/);
+  assert.match(answerBySearch(map, "total.ts").text, /^The first 2 stops have the name you asked about\./);
+
+  // A name that isn't there still says what it's about.
+  assert.deepEqual(relevantFiles(map, "How does staffAccess work?").map((m) => m.file.path).sort(), ["src/staff/StaffLogin.tsx", "src/staff/list.ts"]);
+  assert.equal(relevantFiles(map, "How does getUserById work?").length, 0);
+  // GitHub is one word, and not a hub.
+  assert.deepEqual(relevantFiles(map, "How does it talk to GitHub?").map((m) => m.file.path), ["src/github.ts"]);
+});
+
+test("the search list finds a name the way people paste or say it", async () => {
+  const map = await mapOf({
+    "src/cart/useCart.ts": "export function useCart() {}\nexport class Total { inCents() { return 1; } }\n",
+    "src/staff/StaffLogin.tsx": "export const x = 1;\n",
+    "src/staff/help-requests.ts": "export const y = 1;\n",
+    "tests/help.test.ts": "function helpRequest() {}\nhelpRequest();\n",
+  });
+  const first = (text: string) => searchMap(map, text)[0]?.title;
+  for (const text of ["useCart()", "useCart(", "`useCart`", " usecart "]) assert.equal(first(text), "useCart.ts", text);
+  for (const text of ["src\\cart\\useCart.ts", "./src/cart/useCart.ts", "/src/cart/useCart.ts"]) assert.equal(first(text), "useCart.ts", text);
+  for (const text of ["inCents", "Total.inCents", "Total::inCents()"]) assert.equal(first(text), "Total.inCents", text);
+  assert.equal(first("staff login"), "StaffLogin.tsx");
+  assert.equal(first("help request"), "help-requests.ts");
+  assert.deepEqual(searchMap(map, "how is the cart used?"), []);
+  assert.deepEqual(searchMap(map, "()"), []);
 });
