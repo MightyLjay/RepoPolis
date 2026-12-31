@@ -564,13 +564,38 @@ test("a question can name a function or a file the way it's written in the code"
   assert.match(answer.stops[0].caption, /^Found by "add", "cart"\. /);
   assert.equal(answerBySearch(map, "StaffLogin.tsx").text, "One file has this name.");
   assert.match(answerBySearch(map, "Does useCart.ts use the total of the cart?").text, /^useCart\.ts is the first stop\. \d other/);
-  assert.match(answerBySearch(map, "total.ts").text, /^The first 2 stops have the name you asked about\./);
+  assert.equal(answerBySearch(map, "total.ts").text, "These 2 stops have the name you asked about.");
 
   // A name that isn't there still says what it's about.
   assert.deepEqual(relevantFiles(map, "How does staffAccess work?").map((m) => m.file.path).sort(), ["src/staff/StaffLogin.tsx", "src/staff/list.ts"]);
   assert.equal(relevantFiles(map, "How does getUserById work?").length, 0);
   // GitHub is one word, and not a hub.
   assert.deepEqual(relevantFiles(map, "How does it talk to GitHub?").map((m) => m.file.path), ["src/github.ts"]);
+});
+
+test("a question that names two files gets both, also when one is a test, a document or a common name", async () => {
+  const map = await mapOf({
+    ".github/workflows/check.yml": "on: push\n",
+    ".eslintrc.json": "{}\n",
+    "docs/cart.md": "# Cart\n",
+    "docs/total.ts": "export const total = () => 1;\n",
+    "src/cart.ts": "export function add() {}\n",
+    "src/total.ts": "export const total = () => 1;\n",
+    "tests/cart.test.ts": "import { add } from '../src/cart';\nadd();\n",
+    ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`src/part${i}/index.ts`, "export const a = 1;\n".repeat(i + 1)])),
+  });
+  const stops = (question: string) => answerBySearch(map, question).stops.map((s) => s.path);
+  assert.deepEqual(stops("What do cart.ts and cart.md do?"), ["src/cart.ts", "docs/cart.md"]);
+  assert.deepEqual(stops("What do cart.md and cart.ts do?"), ["docs/cart.md", "src/cart.ts"], "in the order of the question");
+  assert.deepEqual(stops("How is cart.ts different from cart.test.ts?").slice(0, 2), ["src/cart.ts", "tests/cart.test.ts"]);
+  assert.deepEqual(stops("What do .eslintrc.json and .github/workflows/check.yml do?").slice(0, 2), [".eslintrc.json", ".github/workflows/check.yml"]);
+  // Nine files are called index.ts, and an answer has at most six stops.
+  assert.equal(stops("What do index.ts and cart.ts do?")[1], "src/cart.ts");
+  assert.equal(stops("What do index.ts and cart.ts do?").length, 6);
+  // Of a file and its copy in the documentation, still only the file.
+  assert.deepEqual(stops("What does total.ts do?"), ["src/total.ts"]);
+
+  assert.equal(answerBySearch(map, "What do cart.ts and cart.md do?").text, "These 2 stops have the names you asked about.");
 });
 
 test("the search list finds a name the way people paste or say it", async () => {

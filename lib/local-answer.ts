@@ -37,7 +37,8 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
 function whereItIs(called: Match[], stops: Stop[]): string {
   const name = called[0].called!;
   const isFile = `/${called[0].file.path}`.toLowerCase().endsWith(`/${name.replace(/\\/g, "/").toLowerCase()}`);
-  const where = called.length > 1 ? `The first ${called.length} stops have the name you asked about.` : isFile ? `${stops[0].title} is the first stop.` : `"${name}" is in ${stops[0].title}.`;
+  const which = called.length === stops.length ? "These" : "The first";
+  const where = called.length > 1 ? `${which} ${called.length} stops have the ${new Set(called.map((m) => m.called)).size > 1 ? "names" : "name"} you asked about.` : isFile ? `${stops[0].title} is the first stop.` : `"${name}" is in ${stops[0].title}.`;
   const others = stops.length - called.length;
   if (!others && isFile && called.length === 1) return "One file has this name.";
   return others ? `${where} ${count(others, "other file")} ${others === 1 ? "matches" : "match"} your question by name.` : where;

@@ -90,10 +90,10 @@ function askedWords(question: string, known: (word: string) => boolean = () => f
   return [...new Set(words.filter((w) => w.length > 1 && w !== "set" && w !== "sets" && !SMALL_WORDS.has(w)))];
 }
 
-/** What a question calls by its name in the code: "useCart", "total()", "cart/total.ts", "Cart.total" or "App\Cart". */
+/** What a question calls by its name in the code: "useCart", "total()", "cart/total.ts", ".gitignore", "Cart.total" or "App\Cart". */
 function codeNames(question: string): string[] {
-  const names = question.matchAll(/([\p{L}\p{N}_$]+(?:(?:[./\\-]|::)[\p{L}\p{N}_$]+)*)(\(\))?/gu);
-  return Array.from(names).filter(([, name, call]) => call || /[\p{Ll}\p{N}]\p{Lu}|[_./\\:-]/u.test(name)).map(([, name]) => name);
+  const names = question.matchAll(/(\.?[\p{L}\p{N}_$]+(?:(?:[./\\-]|::)[\p{L}\p{N}_$]+)*)(\(\))?/gu);
+  return [...new Set(Array.from(names).filter(([, name, call]) => call || /[\p{Ll}\p{N}]\p{Lu}|[_./\\:-]/u.test(name)).map(([, name]) => name))];
 }
 
 /** True when a file has this name, or something with this name in it. */
@@ -196,20 +196,28 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
       if (match) match.score += Math.min(score * 0.15, match.score);
     }
   }
-  // "How does useCart() work?" is about the file with useCart first, and then about others with a cart.
-  const top = Math.max(1, ...Array.from(scores.values(), (m) => m.score));
-  for (const file of names.length ? files : []) {
-    const name = names.find((n) => hasName(file, n));
-    if (!name) continue;
-    const match = scores.get(file.path);
-    const words = (match?.words ?? []).filter((w) => !name.toLowerCase().includes(w));
-    scores.set(file.path, { file, score: top + (match?.score ?? 0), words: [name, ...words], exact: true, called: name });
-  }
-  const sorted = [...scores.values()].sort((a, b) => b.score - a.score || a.file.path.localeCompare(b.file.path));
+  const bestFirst = (a: Match, b: Match) => b.score - a.score || a.file.path.localeCompare(b.file.path);
   // Tests and documents use the same words as the code they're about. Show them only when asked, or when there's nothing else.
   const beside = asked.some((w) => ["website", "site", "homepage"].includes(w)) ? isSupporting : besideTheCode(map);
-  const inCode = sorted.some((m) => m.called && !beside(m.file.path));
-  const main = sorted.filter((m) => aboutTests || (m.called && !inCode) || !beside(m.file.path));
+
+  // "How does useCart() work?" is about the file with useCart first, and then about others with a cart.
+  const top = Math.max(1, ...Array.from(scores.values(), (m) => m.score));
+  const withName = names.map((name) => {
+    const all = files.filter((f) => hasName(f, name));
+    // Of a page and its copy in the documentation, the page. But "cart.ts and cart.test.ts" asks for the test too.
+    const own = aboutTests ? all : all.filter((f) => !beside(f.path));
+    return (own.length ? own : all).map((file): Match => {
+      const match = scores.get(file.path);
+      const words = (match?.words ?? []).filter((w) => !name.toLowerCase().includes(w));
+      return { file, score: top + (match?.score ?? 0), words: [name, ...words], exact: true, called: name };
+    }).sort(bestFirst);
+  });
+  // The names take turns, or "index.ts and cart.ts" would show only files called index.ts.
+  const called = new Map<string, Match>();
+  for (let turn = 0; turn < limit; turn++) for (const matches of withName) if (matches[turn] && !called.has(matches[turn].file.path)) called.set(matches[turn].file.path, matches[turn]);
+
+  const sorted = [...called.values(), ...[...scores.values()].filter((m) => !called.has(m.file.path)).sort(bestFirst)];
+  const main = sorted.filter((m) => m.called || aboutTests || !beside(m.file.path));
   if (!main.length) return sorted.slice(0, limit);
   // Flask itself has sessions but no login. The app in its tutorial has one, and that's what someone asking about it wants to see.
   const examples = main.some((m) => m.exact) ? [] : sorted.filter((m) => m.exact && isExample(m.file)).slice(0, MOST_EXAMPLES);
