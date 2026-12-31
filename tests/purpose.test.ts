@@ -298,6 +298,51 @@ test("the AI is asked about the files of one folder, never about secrets or pict
   assert.ok(!map.districts.flatMap((d) => asked(d.path)).some((p) => /env|png/.test(p)));
 });
 
+test("small first projects, app texts and settings get more than their own name back", async () => {
+  const is = await purposes({
+    "index.html": '<script src="script.js"></script><script src="js/data.js"></script>', "about.html": '<script src="script.js"></script>',
+    "script.js": 'document.querySelector("button").addEventListener("click", () => alert("hi"));\n', "js/data.js": "const questions = [1, 2];\n", "public/js/menu.js": "document.title = 1;\n",
+    "quiz/index.html": '<script src="script.js"></script>', "quiz/script.js": "function startQuiz() {}\nfunction showScore() {}\nfunction timer() {}\nstartQuiz();\n", "relax/index.html": '<script src="script.js"></script>', "relax/script.js": "function breathAnimation() {}\nbreathAnimation();\n", "todo/index.html": '<script src="app.js"></script>', "todo/app.js": "function addTodo() {}\nfunction removeTodo() {}\naddTodo();\n",
+    "vite/index.html": '<script type="module" src="/src/main.jsx"></script>', "vite/src/main.jsx": 'import App from "./App.jsx";\nrender(<App />);\n', "vite/src/App.jsx": "export default function App() { return <p />; }\n",
+    "game/main.py": "import pygame\nwhile True: pass\n", "server.js": 'const app = require("express")();\napp.listen(3000);\n', "shop/Main.java": "public class Main { public static void main(String[] a) {} }\n",
+    "polls/models.py": "class Question(Model):\n    a = 1\nclass Choice(Model):\n    a = 1\n", "polls/urls.py": "urlpatterns = []\n",
+    "config/app.php": "<?php return ['name' => 'Shop'];\n", "routes/web.php": "<?php Route::get('/', fn () => 1);\n", "resources/views/cart/index.blade.php": "<p>Cart</p>\n", "resources/views/cart/edit.blade.php": "<p>Cart</p>\n",
+    "app/src/main/res/values-nl/strings.xml": "<resources/>", "app/src/main/res/layout/activity_cart.xml": "<View/>", "ios/ckb.lproj/Localizable.strings": '"a" = "b";\n', "ios/Localizable-Cart.xcstrings": "{}", "java/messages_pt.properties": "a=b\n",
+    "docs/guide.markdown": "# How to bake\n", "notes.txt": "Buy flour.\n", "assets/.gitkeep": "", "src/later.js": "", "bin/bake": "#!/bin/sh\n", "proto/order.proto": "message Order {}\n", "lib/pkg/index.js": "module.exports = 4;\n",
+  });
+  const expected: Record<string, string> = {
+    "script.js": "Code that runs on the pages about.html and index.html.",
+    "js/data.js": "Code that runs on the page index.html, judging by its name about: data.",
+    "public/js/menu.js": "Code that runs on the site's pages, judging by its name about: menu.",
+    "quiz/script.js": "Code that runs on the page index.html. It can start quiz, show score, and more.",
+    "relax/script.js": "The code for breath animation, on the page index.html.",
+    "todo/app.js": "Code that runs on the page index.html: add todo and remove todo.",
+    "vite/src/main.jsx": "Code that runs on the page index.html. It leads to App.jsx.",
+    "game/main.py": "Judging by its name, the program starts here.",
+    "server.js": "Judging by its name, the program starts here.",
+    "shop/Main.java": "Judging by its name, the program starts here.",
+    "polls/models.py": "Describes what the data looks like: question and choice.",
+    "polls/urls.py": "Says which address leads to which code.",
+    "config/app.php": "Settings: app.", // not where the program starts
+    "routes/web.php": "Says which address leads to which code.",
+    "resources/views/cart/index.blade.php": "A template for a page: cart.",
+    "resources/views/cart/edit.blade.php": "A template for a page: cart edit.",
+    "app/src/main/res/values-nl/strings.xml": "The app's texts in one language: nl.",
+    "app/src/main/res/layout/activity_cart.xml": "How a part of the app's screen is laid out: activity cart.",
+    "ios/ckb.lproj/Localizable.strings": "The app's texts in one language: ckb.",
+    "ios/Localizable-Cart.xcstrings": "The app's texts, for cart.",
+    "java/messages_pt.properties": "The app's texts in one language: pt.",
+    "docs/guide.markdown": 'A document: "How to bake".',
+    "notes.txt": "A text, judging by its name about: notes.",
+    "assets/.gitkeep": "Keeps an empty folder in git, which only saves files.",
+    "src/later.js": "An empty file.",
+    "bin/bake": "A command to run by hand: bake.",
+    "proto/order.proto": "Describes the messages that programs send each other: order.",
+    "lib/pkg/index.js": "The front door of the folder pkg.",
+  };
+  for (const [path, sentence] of Object.entries(expected)) assert.equal(is[path], sentence, path);
+});
+
 test("a name that only looks famous doesn't fool it", async () => {
   const is = await purposes({
     ".github/workflows/playwright.yml": "on: push", ".github/workflows/eslint.yml": "on: push", "LICENSE-MIT": "MIT", "docs/LICENSE.txt": "MIT", "Dockerfile.dev": "FROM x",

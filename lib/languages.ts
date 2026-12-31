@@ -22,7 +22,7 @@ const EXTENSIONS = new Map(Object.entries({
   vue: "vue", svelte: "svelte", astro: "astro",
   css: "css", scss: "scss", sass: "scss", less: "less",
   html: "html", htm: "html",
-  md: "markdown", mdx: "markdown", rst: "markdown", adoc: "markdown", txt: "text",
+  md: "markdown", markdown: "markdown", mdx: "markdown", rst: "markdown", adoc: "markdown", txt: "text",
   ipynb: "notebook",
   json: "json", yml: "yaml", yaml: "yaml", toml: "toml",
   sql: "sql", sh: "shell", bash: "shell",
