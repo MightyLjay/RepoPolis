@@ -1,9 +1,11 @@
 // Turns an import string like "../utils" or "app.models" into a file in the repo,
 // a folder in the repo, or the name of an outside package.
+import { answers, askedFor, isForJava, servletsIn, type Answering } from "./java-web.ts";
 import { dirOf, joinPath, nameOf } from "./paths.ts";
 import { readProjectConfig, type JsPackage, type ProjectConfig } from "./project.ts";
 import { platformFit, sourceSetOf } from "./source-sets.ts";
 import type { SourceFile } from "./types.ts";
+import { SPRING_PAGES } from "./urls.ts";
 
 export type Resolution =
   | { kind: "file"; to: string }
@@ -15,13 +17,14 @@ export type Resolution =
   | { kind: "external"; name: string }
   | null; // looked local but isn't in the repo
 
-/** Folders that often hold a website's files without being part of the address. */
-const SITE_FOLDERS = ["", "public/", "static/", "assets/", "src/", "templates/", "views/"];
+/** Folders that often hold a website's files without being part of the address. The last ones are for Java: Maven, Eclipse, MyEclipse and NetBeans. */
+const SITE_FOLDERS = ["", "public/", "static/", "assets/", "src/", "templates/", "views/", "webapp/", "WebContent/", "WebRoot/", "web/"];
 
-const VIEW_ENDINGS = ["", ".ejs", ".pug", ".jade", ".hbs", ".handlebars", ".njk", ".html", ".blade.php", ".html.twig", ".twig", ".liquid", ".php", ".vue", ".jsx", ".tsx", ".svelte"];
+const VIEW_ENDINGS = ["", ".ejs", ".pug", ".jade", ".hbs", ".handlebars", ".njk", ".html", ".blade.php", ".html.twig", ".twig", ".liquid", ".php", ".phtml", ".vue", ".jsx", ".tsx", ".svelte"];
+const SPRING_ENDINGS = [".html", ".jsp", ".ftl", ".ftlh", ".mustache", ".hbs"];
 
 /** `view("cart")` can't mean "app/cart.js", only a page. */
-const IS_VIEW = /\.(ejs|pug|jade|hbs|handlebars|njk|html|php|twig|liquid|vue|jsx|tsx|svelte)$/;
+const IS_VIEW = /\.(ejs|pug|jade|hbs|handlebars|njk|html|php|phtml|twig|liquid|vue|jsx|tsx|svelte)$/;
 
 const JS_EXTS = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".vue", ".svelte", ".astro", ".json", ".d.ts", ".d.mts", ".d.cts"];
 
@@ -44,6 +47,7 @@ export class Resolver {
 
   private config: ProjectConfig;
   private sources: SourceFile[];
+  private answering?: Answering;
   private namespaces?: Map<string, string>;
   /** Every start of one of our namespaces: "Acme" and "Acme.Shop" for "Acme.Shop.Data". */
   private namespaceStarts?: Set<string>;
@@ -462,11 +466,12 @@ export class Resolver {
    * An address from HTML, CSS or a quoted file name. With `guess` we don't know which folder it
    * starts from, so the folders above are tried too, but only an exact file counts.
    */
-  url(address: string, from: string, guess = false): Resolution {
+  url(address: string, from: string, guess = false, withSite = true): Resolution {
     const site = /^(?:https?:)?\/\/([^/?#]+)/i.exec(address);
     if (site) return { kind: "external", name: site[1] };
     // "mailto:", "javascript:" and template placeholders like {{ url }} don't point to a file.
-    if (/^[a-z][\w+.-]*:/i.test(address) || /[{}<>]/.test(address)) return null;
+    // What comes after the "?" is for that page: "cart.jsp?id=<%= id %>" is always the page "cart.jsp".
+    if (/^[a-z][\w+.-]*:/i.test(address) || /[{}<>]/.test(address.split("?")[0])) return null;
 
     let path = address.split(/[?#]/)[0].replace(/\\/g, "/");
     try {
@@ -504,12 +509,34 @@ export class Resolver {
       const hit = this.lowerSuffix.get(base.toLowerCase())?.find((p) => p.length === base.length);
       if (hit) return { kind: "file", to: hit };
     }
-    return null;
+    // No file has this address, but a class of a website made with Java can answer it.
+    const servlet = this.servlet(path, from);
+    if (servlet) return { kind: "file", to: servlet };
+    // "/shop/css/cart.css" is "css/cart.css" for a site that's called "shop".
+    const [first, ...inside] = rest.split("/");
+    const isSite = withSite && fromTop && inside.length > 0 && (isForJava(from) || folders.some((dir) => nameOf(dir).toLowerCase() === first.toLowerCase()));
+    return isSite ? this.url(`/${inside.join("/")}`, from, guess, false) : null;
+  }
+
+  private servlet(address: string, from: string): string | undefined {
+    this.answering ??= servletsIn(this.sources, (name, web) => this.bySuffix([`${name.replaceAll(".", "/")}.java`, `${name.replaceAll(".", "/")}.kt`], web));
+    const found = this.answering.size ? answers(this.answering, address) : undefined;
+    return found && closest(found, from);
+  }
+
+  /** The classes of a website made with Java that a page's script asks for something. */
+  servletsAsked({ path, content }: SourceFile): string[] {
+    this.servlet("", path); // finds them all the first time
+    return this.answering!.size ? askedFor(content).map((address) => this.servlet(address, path)).filter((file) => file !== undefined) : [];
   }
 
   /** A page by its name, in one of these folders: "users/login" is "views/users/login.ejs", and "posts.index" is "posts/index.blade.php". */
   view(name: string, from: string, within: readonly string[]): Resolution {
     const plain = name.replace(/^[/@]+/, "");
+    if (within === SPRING_PAGES) {
+      const hit = this.bySuffix(within.flatMap((folder) => ["", ...SPRING_ENDINGS].map((end) => folder + plain + end)), from);
+      return hit && /\.(html|jspx?|ftlh?|mustache|hbs)$/.test(hit) ? { kind: "file", to: hit } : null;
+    }
     // Laravel writes a dot for each folder. In any other name it's the dot of an ending.
     const names = /\.php$/.test(from) && !/[/:]|\.(php|html|twig)$/.test(plain) && plain.includes(".") ? [plain.replaceAll(".", "/"), plain] : [plain];
     const files = names.flatMap((n) => [...VIEW_ENDINGS.map((end) => n + end), ...VIEW_ENDINGS.slice(1).map((end) => `${n}/index${end}`)]);

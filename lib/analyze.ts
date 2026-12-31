@@ -10,11 +10,12 @@ import { openingWords } from "./opening.ts";
 import { Games, type UnityCodes } from "./games.ts";
 import { firstInExamples, runInReadme } from "./readme.ts";
 import { Resolver } from "./resolve.ts";
+import { classesInWebXml, javaOnPage, pagesInWebXml } from "./java-web.ts";
 import { isMade, libraryIn, madeFromSass } from "./made.ts";
 import { onScreen } from "./screens.ts";
 import { drawsWithReact } from "./symbols.ts";
 import type { District, Edge, RepoFile, RepoMap, SourceFile } from "./types.ts";
-import { isReadme } from "./words.ts";
+import { isReadme, nameOfFile } from "./words.ts";
 
 export interface AnalyzeInput {
   repo: RepoMap["repo"];
@@ -196,7 +197,9 @@ function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, unsaid:
   /** Files found by matching a name an import gives. They're estimates, so they wait until the exact roads are in. */
   const declaring: string[] = [];
   const aliases = language === "go" ? goAliases(source.content) : undefined;
-  for (const spec of refs.imports) {
+  const java = javaOnPage(source);
+  const specs = [...refs.imports.map((spec) => [language, spec]), ...[...(java?.imports ?? []), ...classesInWebXml(source)].map((spec) => ["java", spec])];
+  for (const [language, spec] of specs) {
     // A page's own code can import a library that we left out, like "./vendor/three.module.min.js".
     const r = resolver.resolve(language, spec, source.path) ?? (/^[./]/.test(spec) ? spare?.url(spec, source.path) : null);
     if (!r) continue;
@@ -212,7 +215,7 @@ function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, unsaid:
 
   // Exact addresses come before guesses, so a road found both ways isn't marked as an estimate.
   for (const ref of refs.urls) {
-    const r = (ref.view ? resolver.view(ref.url, source.path, ref.view) : resolver.url(ref.url, source.path, ref.guess)) ?? (ref.guess ? null : spare?.url(ref.url, source.path));
+    const r = (ref.view ? resolver.view(ref.url, source.path, ref.view) : resolver.url(ref.url, source.path, ref.guess)) ?? (java && !ref.guess ? resolver.url(ref.url, source.path, true) : null) ?? (ref.guess ? null : spare?.url(ref.url, source.path));
     if (r?.kind === "external") {
       // A link to another website isn't something this project uses, but a script or font from one is.
       if (!ref.link && !ref.guess) external.add(r.name);
@@ -220,10 +223,17 @@ function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, unsaid:
     else if (!ref.estimated && refs.parsedBy === "tree-sitter" && looksBroken(ref.url)) broken.add(ref.url);
   }
 
+  // Thymeleaf's pages name a file twice: `<img src="../logo.png" th:src="@{/logo.png}">`. The first is only for looking at the page without a server.
+  if (broken.size && /\bth:(href|src)=/.test(source.content)) for (const url of broken) if ([...roads.keys()].some((to) => nameOfFile(to) === nameOfFile(url.split(/[?#]/)[0]))) broken.delete(url);
+  if (language === "html" || language === "javascript") for (const to of resolver.servletsAsked(source)) addRoad(to, "file", true, true);
+  for (const page of pagesInWebXml(source)) {
+    const r = resolver.url(page, source.path, true);
+    if (r?.kind === "file") addRoad(r.to, "file", true, true);
+  }
   for (const { to, estimated } of games.usedBy(source)) addRoad(to, "file", false, estimated);
   for (const to of [...declaring, ...unsaid.filesUsedBy(file)]) addRoad(to, "file", false, true);
   const narrowed = new Set<string>();
-  for (const { to, folder } of names.filesUsedBy(file, folders, external)) {
+  for (const { to, folder } of names.filesUsedBy(java ? { ...file, language: "java", source: { ...source, content: java.code } } : file, folders, external)) {
     addRoad(to, "file", false, true);
     if (folder !== undefined) narrowed.add(folder);
   }

@@ -73,6 +73,7 @@ Each run saves `maps/<owner>-<repo>.json`.
 | `lib/folders.ts` | Tells the folders that tools made, like `node_modules`, from a project's own folders with the same name. Keeps the names of libraries, built files and PDFs in case a page links to them |
 | `lib/files.ts` | Leaves out lockfiles and binaries, recognizes images and other media, and picks the most telling files when a project has too many |
 | `lib/urls.ts` | Finds the pages, styles and media that HTML, CSS and other code point to |
+| `lib/java-web.ts` | Websites made with Java: which class answers which address, and which classes the code in a JSP page uses |
 | `lib/languages.ts` | Works out each file's language, plus the tree-sitter queries and regex fallbacks for imports |
 | `lib/parser.ts` | Reads imports with tree-sitter. Where tree-sitter can't, it uses regex and marks the file `"parsedBy": "regex"` (estimated) |
 | `lib/parser-node.ts`, `lib/parser-browser.ts` | Tell the parser where tree-sitter's files are: on disk, or by URL |

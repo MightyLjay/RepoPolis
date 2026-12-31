@@ -113,7 +113,7 @@ const whyFirst = (file: RepoFile) => (file.starts ? SAYS_SO_ITSELF : RUNS_FIRST)
 const isStyle = (f: RepoFile) => /^(css|scss|sass|less)$/.test(f.language);
 
 /** A page in "templates" is one that code fills in. So the code is where a site starts, and not its "templates/index.html". */
-const isTemplate = (f: RepoFile) => (["html", "pug"].includes(f.language) || f.path.endsWith(".blade.php")) && (/(^|\/)(templates|views)\//.test(f.path) || !!pageRole(f.path));
+const isTemplate = (f: RepoFile) => (["html", "pug"].includes(f.language) || /\.(blade\.php|phtml)$/.test(f.path)) && (/(^|\/)(templates|views)\//.test(f.path) || !!pageRole(f.path));
 
 /** The layout that goes around every page of a site made with Jekyll, Hugo, Eleventy, Hexo or Shopify. */
 const AROUND_ALL = /^(_layouts\/(default|base)|layouts\/(_default\/)?baseof|_includes\/(layouts\/)?(base|default|layout)|layout\/(layout|theme))\.\w+$/;
@@ -324,7 +324,10 @@ export function highlightsTour(map: RepoMap): Answer {
   const byHand = code.some((f) => !f.made) ? code.filter((f) => !f.made) : code;
   // Pages of a website link to each other, but nothing leans on a page because of that.
   const usage = usageOf(map), users = (f: RepoFile) => usage.get(f.path)?.uses ?? 0;
-  const busiest = [...byHand].sort((a, b) => users(b) - users(a)).filter((f) => users(f) > 1 && f !== start).slice(0, 3);
+  const used = [...byHand].sort((a, b) => users(b) - users(a)).filter((f) => users(f) > 1 && f !== start);
+  // Every page takes in the same style sheet, header and footer. Where most of the code does the work behind the pages, one of those is enough.
+  const isLook = (f: RepoFile) => f.language === "css" || !!pageRole(f.path), working = byHand.filter((f) => !isStyle(f) && f.language !== "html").length;
+  const busiest = (working * 2 > byHand.length && used.some((f) => !isLook(f)) ? used.filter((f) => !isLook(f) || f === used.find(isLook)) : used).slice(0, 3);
   const titles = ["The power station", "The crossroads", "The shared workshop"];
   busiest.forEach((f, i) => add(f, titles[i], `${facts(f, map)} A change here can be felt in ${usage.get(f.path)!.links ? "all that use it" : "all of them"}.`));
   if (!busiest.length) {

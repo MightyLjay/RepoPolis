@@ -276,6 +276,8 @@ function otherSide(map: RepoMap, question: string, shown: Match[], all: Match[],
   return there.filter((m) => m.score >= there[0].score * 0.3);
 }
 
+const LOGGING_OUT = /\b(log|sign)(g?ing|ged|ned|s)?[ -]?out\b/i;
+
 export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[] {
   const { files, known, common } = wordIndex(map);
   const asked = askedWords(question, (word) => common.has(stem(word)));
@@ -296,6 +298,7 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
   // "AddUserCommand.php" says nothing about how a comment is added.
   const isDoing = (word: string) => DOING.has(stem(word));
   const aboutUsers = asked.some(isUser);
+  const aboutLogin = wanted.some(({ same }) => same.has("login")), goesOut = LOGGING_OUT.test(question);
   const hasThing = wanted.some(({ word, same }) => !isDoing(word) && [...same.keys()].some((w) => common.has(w)));
   const scores = new Map<string, Match>();
   for (const k of known) {
@@ -315,6 +318,8 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
     }
     if (!score) continue;
     if (hasThing && words.every(isDoing) && !(aboutUsers && NEW_USER.some((w) => k.name.has(w)))) score *= 0.2;
+    // "LogoutServlet.java" doesn't say how logging in works, and "LoginServlet.java" not how you log out.
+    if (aboutLogin && (goesOut ? ![k.name, k.inside].some((names) => names.has("logout") || names.has("signout")) : k.name.has("logout") || k.name.has("signout"))) score *= 0.3;
     score *= 1 + Math.log2(1 + k.file.importedBy) * 0.08;
     if (k.file.parsedBy === "none" && !aboutTests) score *= 0.6;
     if (!aboutGitHub && FORM_ON_GITHUB.test(k.file.path)) score *= 0.1;

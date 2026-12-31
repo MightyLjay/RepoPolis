@@ -19,6 +19,8 @@ export interface UrlRef {
 const LINK_TAGS = new Set(["a", "area", "form", "frame", "iframe"]);
 const URL_ATTRIBUTES = new Set(["href", "xlink:href", "src", "data-src", "action", "poster", "data", "background"]);
 
+/** How a page made with Java writes the start of every address: `${pageContext.request.contextPath}/login`. */
+const SITE_ITSELF = /^(?:\$\{pageContext\.request\.contextPath\}|<%= ?request\.getContextPath\(\) ?%>)/;
 const usable = (url: string) => url !== "" && !url.startsWith("#") && !url.startsWith("data:");
 
 /** The addresses in one HTML attribute, e.g. tag "img", attribute "src". */
@@ -29,8 +31,11 @@ export function attributeUrls(tag: string, attribute: string, value: string, est
   // srcset lists several sizes: "small.jpg 480w, large.jpg 1080w"
   else if (name === "srcset" || name === "data-srcset") urls = value.split(",").map((part) => part.trim().split(/\s+/)[0]);
   else if (URL_ATTRIBUTES.has(name)) urls = [value.trim()];
+  // Thymeleaf writes the address for the server next to the one for the browser: th:href="@{/css/shop.css}".
+  else if (/^th:(href|src|action)$/.test(name)) urls = Array.from(value.matchAll(/^\s*@\{([^{}()'$|]{1,300})/g), (m) => m[1].trim());
   const link = LINK_TAGS.has(tag.toLowerCase());
-  return urls.filter(usable).map((url) => ({ url, link, estimated }));
+  const guessed = estimated || name.startsWith("th:");
+  return urls.map((url) => url.replace(SITE_ITSELF, "")).filter(usable).map((url) => ({ url, link, estimated: guessed }));
 }
 
 /** Takes the address out of CSS's url(...), with or without quotes. */
@@ -75,7 +80,7 @@ export function tagUrls(content: string): UrlRef[] {
   return found;
 }
 
-const PAGE = "html?|php";
+const PAGE = "html?|php|phtml|jspf?";
 const MEDIA = MEDIA_EXTENSIONS.join("|");
 const FILE_NAME = `[^\\n]{1,300}?\\.(?:${PAGE}|${MEDIA})(?:[?#][^\\n]{0,300}?)?`;
 // One pattern per kind of quote, because the name can't contain the quote that ends it.
@@ -120,6 +125,12 @@ SHOWS.typescript = SHOWS.javascript;
  * the site makers Hexo, Eleventy and Shopify.
  */
 const PAGES = ["views/", "templates/", "src/views/", "app/views/", "app/Views/", "application/views/", "resources/views/", "resources/js/Pages/", "resources/js/pages/", "layout/", "_includes/", "snippets/"];
+/** Where a class made with Spring says which page it shows. "redirect:/orders" and other text isn't the name of a page that's there. */
+const SPRING = [new RegExp(String.raw`(?:\breturn\s|\bModelAndView\(|\bsetViewName\(|\bviewName\s?=|\bString\s[A-Z][A-Z\d_]{0,80}\s?=|[?:]\s)\s{0,20}(")/?(\w[\w./-]{0,200})"`, "g")];
+/** The address that a class made with Java sends a visitor to. */
+const SENDS_TO = /\b(?:sendRedirect|getRequestDispatcher|encodeRedirectURL)\([^"\n;]{0,100}"([^"\n]{1,300})"/g;
+/** Where Spring keeps its pages: "src/main/resources/templates", or a folder that visitors can't open themselves. */
+export const SPRING_PAGES: readonly string[] = ["templates/", "WEB-INF/views/", "WEB-INF/jsp/", "WEB-INF/view/", "WEB-INF/pages/", "WEB-INF/jsps/", "WEB-INF/", "webapp/", "WebContent/", "WebRoot/"];
 /** For Jekyll and Hugo, which look in one place only. */
 const JEKYLL_PARTS = ["_includes/"], HUGO_PARTS = ["layouts/_partials/", "layouts/partials/"], HUGO_BASE = ["layouts/_default/", "layouts/"];
 /** The lines between "---" at the top of a page can name its layout. Eleventy keeps layouts between the parts. */
@@ -137,6 +148,7 @@ const TAKES_IN: Record<string, (RegExp | [RegExp, readonly string[]])[]> = {
     /\{\{~?#?>\s*(["']?)([\w./-]{1,200})/g,
     new RegExp(String.raw`\{%-?\s*(?:extends|include|import|from|embed|use|render)\s+${NAME}`, "g"),
     new RegExp(String.raw`\binclude\(\s*${NAME}`, "g"),
+    /\b(?:th:(?:replace|insert|include)|layout:decorat(?:e|or)) ?= ?(["'])\s{0,20}(?:~\{\s{0,20})?\/?(\w[\w./-]{0,200})/g,
   ],
   markdown: [[LAYOUT, LAYOUTS]],
   pug: [/^[ \t]*(?:extends|include)(?::[\w-]+)?[ \t]+()([\w./-]{1,200})/gm],
@@ -147,6 +159,12 @@ const COMPONENT = /<x-([a-z][\w.-]{0,100})/g;
 
 /** The pages that code shows by their name. Like a guess, such a name only becomes a road when there's a file for it. */
 export function viewNames(language: string, content: string): UrlRef[] {
+  if (language === "java" || language === "kotlin") {
+    const sends = Array.from(content.matchAll(SENDS_TO), ([, url]): UrlRef => ({ url, link: true, estimated: true, guess: true }));
+    // What other classes return is just text.
+    const pages = /@Controller\b|\bModelAndView\b|\bsetViewName\b/.test(content) ? SPRING.flatMap((one) => Array.from(content.matchAll(one), ([, , url]): UrlRef => ({ url, link: true, estimated: true, guess: true, view: SPRING_PAGES }))) : [];
+    return [...sends, ...pages];
+  }
   const shown = SHOWS[language] ?? [], taken = TAKES_IN[language] ?? [];
   if (!shown.length && !taken.length) return [];
   const found = (url: string, link: boolean, view: readonly string[]): UrlRef => ({ url, link, estimated: true, guess: true, view });
@@ -158,18 +176,30 @@ export function viewNames(language: string, content: string): UrlRef[] {
   const parts = language === "php" ? Array.from(content.matchAll(COMPONENT), ([, name]) => found(`components.${name}`, false, PAGES)) : [];
   // Hugo puts every page that says what its "main" is into the page called "baseof".
   if (language === "html" && /\{\{-?\s*define\s+"main"/.test(content)) parts.push(found("baseof", false, HUGO_BASE));
+  // Pages made with JSP: `<%@ include file="menu.jsp" %>`, `<jsp:include page="menu.jsp"/>`, and `<shop:menu>` for a part of their own.
+  if (language === "html" && /<%@|<jsp:/.test(content)) {
+    for (const [, , url] of content.matchAll(/<(?:%@\s{0,20}include\s{1,20}file|jsp:(?:include|forward)\s{1,20}page|c:import\s{1,20}url)\s?=\s?(["'])([^"'\n]{1,300})\1/g)) parts.push({ url, link: false, estimated: true, guess: true });
+    const folders = new Map<string, string>();
+    for (const [, about] of content.matchAll(/<%@\s{0,20}taglib\s([^%]{1,300})%>/g)) {
+      const prefix = /\bprefix\s?=\s?["'](\w{1,40})["']/.exec(about)?.[1], folder = /\btagdir\s?=\s?["']([\w./-]{1,200})["']/.exec(about)?.[1];
+      if (prefix && folder) folders.set(prefix, folder);
+    }
+    if (folders.size) for (const [, prefix, name] of content.matchAll(/<(\w{1,40}):([\w-]{1,80})/g)) if (folders.has(prefix)) parts.push({ url: `${folders.get(prefix)}/${name}.tag`, link: false, estimated: true, guess: true });
+  }
   return [...names(shown, true), ...names(taken, false), ...parts];
 }
 
-/** Drops <!-- ... --> so images and links that were switched off don't become roads. */
+/** Drops <!-- ... --> and JSP's <%-- ... --%>, so images and links that were switched off don't become roads. */
 export function withoutComments(content: string): string {
-  let out = "";
-  let at = 0;
-  for (;;) {
-    const open = content.indexOf("<!--", at);
-    const close = open === -1 ? -1 : content.indexOf("-->", open + 4);
-    if (close === -1) return out + content.slice(at); // a comment that never ends isn't one
-    out += content.slice(at, open);
-    at = close + 3;
-  }
+  return [["<%--", "--%>"], ["<!--", "-->"]].reduce((text, [start, end]) => {
+    let out = "";
+    let at = 0;
+    for (;;) {
+      const open = text.indexOf(start, at);
+      const close = open === -1 ? -1 : text.indexOf(end, open + start.length);
+      if (close === -1) return out + text.slice(at); // a comment that never ends isn't one
+      out += text.slice(at, open);
+      at = close + end.length;
+    }
+  }, content);
 }

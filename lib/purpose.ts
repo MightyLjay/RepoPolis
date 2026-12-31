@@ -25,6 +25,7 @@ const DOCUMENTS: [RegExp, string][] = [
 ];
 /** Names that mean the same in every project. */
 const FAMOUS: [RegExp, string][] = [
+  [/^web\.xml$/, "Settings for a website made with Java, such as its first page and which class answers which address."],
   [/^package\.json$/, `${PACKAGES}, its name and its commands.`],
   [/^(requirements.*\.txt|pipfile|go\.mod|gemfile|composer\.json|build\.gradle(\.kts)?|pom\.xml|package\.swift|podfile|pubspec\.yaml|mix\.exs|.+\.(csproj|fsproj|gemspec)|deno\.jsonc?|environment\.ya?ml)$/, `${PACKAGES}, and how to build it.`],
   [/^(pyproject\.toml|setup\.(py|cfg)|cargo\.toml)$/, `Says what this package is called, which outside packages it needs and how to build it.`],
@@ -153,6 +154,8 @@ interface Around {
   testsHaveNames: boolean;
   /** True when this is the only file in the project that a program starts in. */
   onlyProgram: boolean;
+  /** True for a page whose title is on other pages too, often because it began as a copy. */
+  sharesTitle: boolean;
   /** In a game made with Unity or Godot, what its kinds of files are for. */
   game?: [RegExp, string][];
 }
@@ -166,7 +169,9 @@ export function purposesOf(map: RepoMap): Map<string, Purpose> {
   const testsHaveNames = namedTests(map.files);
   const game = GAMES.find(({ sign }) => map.files.some((f) => sign.test(f.path)))?.kinds;
   const programs = map.files.filter((f) => isProgram(f) && !isSupporting(f.path));
-  const roads = new Map<string, Around>(map.files.map((f) => [f.path, { to: [], from: [], onlyProgram: programs.length === 1 && programs[0] === f, twin: twins.get(withoutEnding(f.path)), amongSpecs: specs.has(specsFolder(f.path)), testsHaveNames: testsHaveNames(f.path), game }]));
+  const titles = new Map<string, number>();
+  for (const f of map.files) if (f.language === "html" && f.about) titles.set(f.about, (titles.get(f.about) ?? 0) + 1);
+  const roads = new Map<string, Around>(map.files.map((f) => [f.path, { to: [], from: [], onlyProgram: programs.length === 1 && programs[0] === f, sharesTitle: (titles.get(f.about ?? "") ?? 0) > 1, twin: twins.get(withoutEnding(f.path)), amongSpecs: specs.has(specsFolder(f.path)), testsHaveNames: testsHaveNames(f.path), game }]));
   for (const e of map.edges) {
     const [from, to] = [byPath.get(e.from), byPath.get(e.to)];
     if (!from || !to) continue;
@@ -352,7 +357,7 @@ const inAGame = (path: string, kinds: [RegExp, string][] = []) => withName(kinds
 const withName = (what: string | undefined, path: string) => (!what || what.endsWith(".") ? what : `${what}: ${wordsOf(baseOf(path))}.`);
 
 /** What the folder and the kind of file say. */
-function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames }: Around): string | undefined {
+function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames, sharesTitle }: Around): string | undefined {
   const { path, language } = file;
   const base = baseOf(path);
   const kind = mediaKind(path);
@@ -409,6 +414,7 @@ function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames }:
   const role = !file.symbols?.length || language === "html" ? pageRole(path) : undefined;
   if (role === "layout") return layoutAround(base);
   if (role) return `A part of a page: ${wordsOf(EVERY_FOLDER_HAS.test(base) ? `${folderOf(path)} ${base.replace("index", "")}` : base)}.`;
+  if (language === "html" && sharesTitle && !EVERY_FOLDER_HAS.test(base)) return `A page: ${wordsOf(base)}. Its title, "${file.about}", is on other pages too.`;
   if (language === "html" && (file.about || !FILLED_IN.test(path))) return file.about ? `The page "${file.about}".` : base === "index" ? "The first page visitors see." : `A page: ${wordsOf(base)}.`;
   if (/(^|\/)(routes\/(web|api|auth)\.php|config\/routes\.rb|urls\.py)$/.test(path)) return "Says which address leads to which code.";
   if (FILLED_IN.test(path) && (language === "html" || !file.symbols?.length)) return `A template for a page: ${wordsOf(EVERY_FOLDER_HAS.test(base) ? `${folderOf(path)} ${base.replace("index", "")}` : base)}.`;
@@ -417,8 +423,13 @@ function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames }:
   }
   if (language === "text") return `A text, judging by its name about: ${wordsOf(base)}.`;
   if (file.made && isDrawing(path)) return withName("How a window of the app looks, as the tool that drew it keeps it", path);
+  if (isServlet(file)) return withName("Answers when a page asks for it or sends it a form", path.replace(/(Servlet|Srv|Controller)(?=\.\w+$)/, ""));
   return withName(KINDS.find(([pattern]) => pattern.test(path))?.[1], path) ?? pageOfTheSite(path);
 }
+
+/** A class that a website made with Java runs for an address. "doGet" is what it does when someone opens that, and "doPost" when they send something. */
+const isServlet = ({ path, language, symbols }: RepoFile) =>
+  ["java", "kotlin"].includes(language) && !!symbols?.some((s) => s.kind === "method" && (/^do(Get|Post)$/.test(s.name) || (s.name === "service" && /Servlet\.\w+$/.test(path))));
 
 const isLanguage = (word: string) => /^[a-z]{2}([-_]\w{2,4})?$/i.test(word);
 

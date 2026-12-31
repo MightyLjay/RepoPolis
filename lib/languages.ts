@@ -17,7 +17,7 @@ const EXTENSIONS = new Map(Object.entries({
   c: "c", h: "c",
   cpp: "cpp", cc: "cpp", cxx: "cpp", hpp: "cpp", hh: "cpp", hxx: "cpp", ino: "cpp", // a sketch for Arduino is C++
   cs: "c_sharp",
-  php: "php",
+  php: "php", phtml: "php",
   swift: "swift",
   dart: "dart",
   gd: "gdscript",
@@ -25,7 +25,7 @@ const EXTENSIONS = new Map(Object.entries({
   css: "css", scss: "scss", sass: "scss", less: "less",
   html: "html", htm: "html",
   // Pages with gaps that a server fills in. Pug looks different: it has no "<" and ">".
-  ejs: "html", hbs: "html", handlebars: "html", njk: "html", twig: "html", liquid: "html", pug: "pug", jade: "pug",
+  ejs: "html", hbs: "html", handlebars: "html", njk: "html", twig: "html", liquid: "html", jsp: "html", jspf: "html", pug: "pug", jade: "pug",
   md: "markdown", markdown: "markdown", mdx: "markdown", rst: "markdown", adoc: "markdown", txt: "text",
   ipynb: "notebook",
   json: "json", yml: "yaml", yaml: "yaml", toml: "toml",
@@ -39,6 +39,7 @@ export function languageOf(path: string): string {
   const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
   if (name === "dockerfile") return "docker";
   if (name === "makefile") return "make";
+  if (/(^|\/)WEB-INF\/tags\/.*\.tagx?$/.test(path)) return "html"; // a part of a page made with JSP
   const dot = name.lastIndexOf(".");
   if (dot <= 0) return "other";
   // "page.html.erb" is a page. "component.tsx.hbs" makes code, and "nginx.conf.j2" settings.

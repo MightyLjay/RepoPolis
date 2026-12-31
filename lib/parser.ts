@@ -224,11 +224,26 @@ function prepare(language: string, content: string): { code: string; top?: Block
     const calls = /^([ \t]*)([.#][\w-]+(?:[.#][\w-]+)*[ \t]*(?:\([^;{}\n]{0,500}\))?[ \t]*(?:!important)?[ \t]*;)/gm;
     return { code: treatUseAsImport(content.replace(calls, (_, indent: string, call: string) => indent + blank(call))) };
   }
+  // A page that a server fills in has code between "<%" and "%>". There, "<" means "smaller than", and a quote ends nothing.
+  if (language === "html" && content.includes("<%")) return { code: withQuietGaps(content) };
   // An Astro file starts with TypeScript between two "---" lines. The rest reads like HTML.
   const top = language === "astro" && /^(\s*)---\r?\n([\s\S]*?)\r?\n---/.exec(content);
   if (!top) return { code: content };
   const [whole, before, code] = top;
   return { code: blank(whole) + content.slice(whole.length), top: { language: "typescript", code, row: before.split("\n").length } };
+}
+
+function withQuietGaps(page: string): string {
+  let out = "";
+  for (let at = 0; ; ) {
+    const open = page.indexOf("<%", at);
+    const isNote = open >= 0 && page.startsWith("--", open + 2);
+    const close = open < 0 ? -1 : page.indexOf(isNote ? "--%>" : "%>", open + 2);
+    if (close < 0) return out + page.slice(at);
+    out += page.slice(at, open + 2) + page.slice(open + 2, close).replace(/[<>"']/g, " ");
+    at = close;
+    if (isNote) at = close + 4, out += "  %>";
+  }
 }
 
 /**
