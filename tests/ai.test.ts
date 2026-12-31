@@ -635,6 +635,27 @@ test("a question about what's done to a user leads to the code for users", async
   assert.ok(!found("How does a user create a product?").includes("src/userModel.js"));
 });
 
+test("a question about the users themselves leads to the code for users", async () => {
+  const map = await mapOf({
+    "README.md": "# Shop\n",
+    "src/models/User.js": "export class User { checkPassword() {} }\n",
+    "src/models/Role.js": "export class Role {}\n",
+    "src/payment.js": "export function pay() {}\n",
+    "src/login.js": "export function login() {}\n",
+    "src/interface.js": "export function draw() {}\n",
+    "src/main.js": 'import "./payment.js";\nimport "./login.js";\n',
+  });
+  const stops = (question: string) => answerBySearch(map, question).stops.map((s) => s.path);
+  for (const question of ["Where is the user?", "Where are users?", "What is a user?", "How do users work?", "How does the user work?", "user", "users"]) assert.deepEqual(stops(question), ["src/models/User.js"], question);
+  for (const question of ["Where is the user's password checked?", "Which roles can users have?", "Who can delete users?"]) assert.ok(stops(question).includes("src/models/User.js"), question);
+  // One user or many, those who do something or get something aren't what the question is about.
+  for (const question of ["How does a user pay?", "How do users pay?", "When users pay, what happens?"]) assert.deepEqual(stops(question), ["src/payment.js"], question);
+  for (const question of ["How do users log in?", "How are users logged in?", "How do I log in as a user?"]) assert.deepEqual(stops(question), ["src/login.js"], question);
+  assert.deepEqual(stops("Where is the user interface?"), ["src/interface.js"]);
+  // These ask about the whole project.
+  for (const question of ["What can a user do?", "What can users do?", "What does this app do for users?"]) assert.equal(answerBySearch(map, question).text, highlightsTour(map).text, question);
+});
+
 test("logging out belongs to logging in", async () => {
   const map = await mapOf({ "src/session.js": "exports.start = () => {};\n", "src/visitor.js": "exports.logoutUser = () => {};\n", "src/bread.js": "exports.bake = () => {};\n" });
   assert.deepEqual(relevantFiles(map, "How does logging in work?").map((m) => m.file.path).sort(), ["src/session.js", "src/visitor.js"]);

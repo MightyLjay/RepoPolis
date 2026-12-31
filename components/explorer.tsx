@@ -285,10 +285,10 @@ export function Explorer({ map, source, shared = null }: Props) {
     visit(found, found && caption ? { line: pieceInCaption(caption, plan.buildings[found.index].file)?.line } : {});
   };
   /** Also with Escape or Back. The panel is about all stops again, so the camera shows all of them. */
-  const finishTour = () => {
+  const finishTour = useCallback(() => {
     setStop(null);
     showAll();
-  };
+  }, [setStop, showAll]);
 
   // A shared link opens with its tour.
   const [notice, setNotice] = useState("");
@@ -362,7 +362,7 @@ export function Explorer({ map, source, shared = null }: Props) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [code, place, above, goUp, stop, guide, setStop]);
+  }, [code, place, above, goUp, stop, guide, finishTour]);
 
   const title = map.repo.owner ? `${map.repo.owner}/${map.repo.name}` : map.repo.name;
   const hovered = hover?.pick.kind === "building" ? hover.pick.index : null;

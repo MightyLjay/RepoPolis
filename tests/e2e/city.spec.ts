@@ -42,12 +42,15 @@ for (const [size, width, height] of [["a phone", 390, 844], ["a laptop", 1366, 7
       const { x, y } = sign.getBoundingClientRect();
       return { name: sign.textContent, x: Math.round(x), y: Math.round(y) };
     }).sort((a, b) => a.name!.localeCompare(b.name!)));
-    let before = await places();
+    // The signs come one after the other. So the picture is only ready when it has been the same three times in a row.
+    const seen: string[] = [];
     await expect(async () => {
-      const now = await places(), still = now.length > 2 && JSON.stringify(now) === JSON.stringify(before);
-      before = now;
-      expect(still, "the camera is there").toBe(true);
-    }).toPass();
+      await page.evaluate(async () => { for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame); });
+      seen.push(JSON.stringify(await places()));
+      expect(seen.length > 2 && new Set(seen.slice(-3)).size === 1, "the camera is there, with all signs").toBe(true);
+    }).toPass({ intervals: [300] });
+    const before = await places();
+    expect(before.length).toBeGreaterThan(2);
     const ways = { Finish: () => page.getByRole("button", { name: "Finish" }).click(), Escape: () => page.keyboard.press("Escape"), Back: () => page.goBack() };
     for (const [way, end] of Object.entries(ways)) {
       await page.getByRole("button", { name: "Start the tour" }).click();

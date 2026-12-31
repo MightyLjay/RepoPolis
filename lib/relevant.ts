@@ -6,7 +6,7 @@ import type { CodeSymbol, RepoFile, RepoMap } from "./types.ts";
 
 const SMALL_WORDS = new Set(("a against all an and any are as at be between by can come comes coming could do does doing done each every find for from function functions get gets go goes happen happening happens handle handled handles handling has have how i if in into is it " +
   "its just know like look made make makes me most my need of on one or our out over part place please project right remember code file files app application program repo repository see should show shown " +
-  "so some tell than that the their them then there these they thing things this through to up us use used user uses using want was way we what when where which who why will with work works would you your").split(" "));
+  "so some tell than that the their them then there these they thing things this through to up us use used uses using want was way we what when where which who why will with work works would you your").split(" "));
 
 /** People and code often use different words for the same thing. */
 const SAME_THING = [
@@ -63,7 +63,7 @@ function stem(written: string): string {
   if (word.length < 4) return word;
   // "cookie" gets a "y" too, or it would be another word than "cookies". And "validator" and "validation" are about "validate".
   const base = word.replace(/(ies|ied|ie)$/, "y").replace(/s$/, "").replace(/(ing|ers|er|ed|e|(?<=\w{3}[st])(ion|or))$/, "");
-  return (base.length < 3 ? word : base).replace(/([bdglmnprt])\1$/, "$1"); // "running" → "runn" → "run"
+  return (base.length < 3 ? word.replace(/s$/, "") : base).replace(/([bdglmnprt])\1$/, "$1"); // "running" → "runn" → "run"
 }
 
 /** Code of an example app, without its own tests, documents and settings. */
@@ -83,11 +83,18 @@ export interface Match {
   called?: string;
 }
 
-/**
- * "How does a user pay?" is about paying. But "How is a user created?" and "Who can delete a user?" are about the user as well,
- * and without that word they led to everything that's created or deleted.
- */
-const ABOUT_USERS = /\buser (gets )?(added|banned|blocked|created|deleted|edited|found|invited|made|registered|removed|saved|stored|updated)\b|\b(add|ban|block|creat|delet|edit|find|invit|mak|register|remov|sav|stor|updat)(e|s|es|n?ing)? ((a|an|the|new|other) )*user\b/i;
+/** "a user", "the new user", "users" */
+const USER = "((a|an|the|new|other|every|each|all|some|another|one) )*users?";
+/** "How is a user created?" and "Who can delete users?" are about the user as well as about creating and deleting. */
+const DONE_TO_USERS = new RegExp(`\\busers? (gets? )?(added|banned|blocked|created|deleted|edited|found|invited|made|registered|removed|saved|stored|updated)\\b|\\b(add|ban|block|creat|delet|edit|find|invit|mak|register|remov|sav|stor|updat)(e|s|es|n?ing)? ${USER}\\b`, "i");
+/** "How does a user pay?" and "How is a user notified?" are about paying and notifying. The user only does it, or gets it. */
+const USERS_TAKE_PART = new RegExp([
+  `\\b(do|does|did|can|could|may|must|should|will|would|when|if|while|once|after|before|how|where|lets?|to|by|as) ${USER}\\b(?! (works?|have(?! to))\\b)`,
+  `\\busers? (being |not |already )?(?!feed|seed|embed)\\w+ed\\b`,
+  "\\buser[ -](interface|experience|friendly|guide|manual|input|agent)",
+].join("|"), "i");
+
+const isUser = (word: string) => word === "user" || word === "users";
 
 /** The words in a question that could be in a name. "staffLogin" gives "staff" and "login" too, unless that word is `known` as it is. */
 function askedWords(question: string, known: (word: string) => boolean = () => false): string[] {
@@ -97,7 +104,11 @@ function askedWords(question: string, known: (word: string) => boolean = () => f
     return known(word) ? [word] : [word, ...spaced(written).split(" ").filter((part) => part !== "id")];
   });
   // "How is a cookie set?" is about cookies. "set" stands in front of too many names to say anything.
-  return [...new Set(words.filter((w) => w.length > 1 && w !== "set" && w !== "sets" && (!SMALL_WORDS.has(w) || (w === "user" && ABOUT_USERS.test(question)))))];
+  const asked = [...new Set(words.filter((w) => w.length > 1 && w !== "set" && w !== "sets" && !SMALL_WORDS.has(w)))];
+  const others = asked.filter((w) => !isUser(w));
+  // "What does this do for users?" is about the whole project.
+  const aboutUsers = DONE_TO_USERS.test(question) || !(USERS_TAKE_PART.test(question) || (!others.length && new RegExp(`\\bfor ${USER}\\b`, "i").test(question)));
+  return aboutUsers ? asked : others;
 }
 
 /** What a question calls by its name in the code: "useCart", "total()", "cart/total.ts", ".gitignore", "Cart.total" or "App\Cart". */
