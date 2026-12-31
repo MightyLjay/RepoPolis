@@ -1,6 +1,6 @@
 // What an answer looks like, whoever made it: some text, stops to visit in the city, and a diagram.
 import { onLines } from "./long-names.ts";
-import type { Edge, RepoMap } from "./types.ts";
+import type { CodeSymbol, Edge, RepoFile, RepoMap } from "./types.ts";
 import { namesOfFiles } from "./words.ts";
 
 export interface Stop {
@@ -78,6 +78,30 @@ function checkDiagram(raw: unknown, onMap: (path: string) => boolean): Diagram |
   const arrows = list(raw.arrows, LIMITS.arrows).flatMap((a) => (isObject(a) && has(a.from) && has(a.to) && a.from !== a.to ? [{ from: a.from as string, to: a.to as string, label: clip(a.label, LIMITS.label) }] : []));
   return boxes.length > 1 && arrows.length ? { boxes, arrows } : null;
 }
+
+/**
+ * The function that a stop's caption is about: the first one of this file that it names. Whoever looks inside wants to see
+ * that one. A name that could be an ordinary word, like "add", only counts with its line or its brackets: "add()".
+ */
+export function pieceInCaption(caption: string, { symbols = [] }: Pick<RepoFile, "symbols">): CodeSymbol | undefined {
+  const named = (name: string, line?: number) => symbols.find((s) => s.name === name && s.line === line) ?? symbols.find((s) => s.name === name);
+  // "Look at saved_by? on line 160." Some names have more than letters in them.
+  for (const [, name, line] of caption.matchAll(/([^\s`"'(]+)[`"']? on line (\d+)/g)) {
+    const piece = named(name, Number(line));
+    if (piece) return piece;
+  }
+  // "It holds 12 named pieces, such as a and b." and "It holds a and b." only list what's there.
+  const said = caption.replace(/\bIt holds (?:[\d,]+ named pieces, such as )?[^ .]+(?: and [^ .]+)?\./, " ");
+  // Not the "useCart" of "useCart.ts" or "hooks/useCart".
+  for (const [, name, brackets] of said.matchAll(/(?<![\p{L}\p{N}_$/-])([\p{L}_$][\p{L}\p{N}_$]*)(?![\p{L}\p{N}_$]|[./-][\p{L}\p{N}_$])(\(\)?)?/gu)) {
+    const piece = brackets || isCodeName(name) ? named(name) : undefined;
+    if (piece) return piece;
+  }
+  return undefined;
+}
+
+/** "resetPassword", "reset_password" and "HTMLParser" can't be ordinary words. */
+const isCodeName = (word: string) => /\p{Ll}\p{Lu}|\p{Lu}{2}\p{Ll}|[_$\p{N}]/u.test(word);
 
 /** How to draw a diagram: from the top or from the left, long names on several lines, and with or without words on its arrows. */
 export interface Drawing {

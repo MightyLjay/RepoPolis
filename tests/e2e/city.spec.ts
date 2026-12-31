@@ -512,6 +512,21 @@ test("the function you searched for stays marked, and its code opens at the righ
   await expect(code.locator(".marked")).toHaveCount(0);
 });
 
+test("looking inside at a stop marks the function that the stop is about, and its code opens there", async ({ page }, info) => {
+  await pickFolder(page, info.outputPath("town"), TOWN);
+  await expectCity(page);
+  await ask(page, "What does floor12 do?");
+  await page.getByRole("button", { name: "Start the tour" }).click();
+  const card = page.getByRole("region", { name: "Guided tour" });
+  await expect(card).toContainText("Look at floor12 on line 385.");
+  await card.getByRole("button", { name: "Look inside" }).click();
+  await expect(page.locator(".floor[data-on]")).toContainText("floor12");
+  await panel(page, "tower.ts").getByRole("button", { name: "Show code" }).click();
+  const code = page.getByRole("dialog", { name: "Code of town/tower.ts" });
+  await expect(code.getByText("export function floor12()")).toBeInViewport();
+  await expect(code.locator(".marked")).toHaveCount(32);
+});
+
 test("a phone turned on its side fits the view again, but leaves a view chosen by hand alone", async ({ page }, info) => {
   const upright = { width: 412, height: 839 }, sideways = { width: 863, height: 360 };
   /** Where the signs are on the screen, in tens of pixels. */

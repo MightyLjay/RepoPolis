@@ -38,7 +38,7 @@ import { ShareTour, ShareWindow } from "./share.tsx";
 import { TourBar } from "./tour-bar.tsx";
 import { openInAddress, useAddress, wasList, type Open } from "./use-address.ts";
 import { colourPage, savedNight, saveNight } from "../lib/time-of-day.ts";
-import { stopOf, type TourStop } from "../lib/tour.ts";
+import { pieceInCaption, stopOf, type TourStop } from "../lib/tour.ts";
 import { useGuide } from "./use-guide.ts";
 import { useMedia } from "./use-media.ts";
 import { isUnread } from "../lib/files.ts";
@@ -279,6 +279,11 @@ export function Explorer({ map, source, shared = null }: Props) {
     setStop(index);
     fly((c) => c.visitBuilding(building));
   }, [answer, plan, fly, setStop]);
+  /** Goes inside at a stop, to the function that its caption is about. */
+  const lookInside = (path: string) => {
+    const found = findFile(plan, path), caption = answer?.stops.find((s) => s.path === path)?.caption;
+    visit(found, found && caption ? { line: pieceInCaption(caption, plan.buildings[found.index].file)?.line } : {});
+  };
   const finishTour = () => {
     setStop(null);
     showAll();
@@ -504,7 +509,7 @@ export function Explorer({ map, source, shared = null }: Props) {
             actions={source.kind === "github" && map.repo.commit ? <ShareTour map={map} answer={answer} /> : undefined}
           />
         )}
-        {touring && !place && <TourBar stops={answer.stops} names={names} current={stop} onStop={goToStop} onFinish={finishTour} onOpenFile={goToFile} onCover={setTourCovers} />}
+        {touring && !place && <TourBar stops={answer.stops} names={names} current={stop} onStop={goToStop} onFinish={finishTour} onOpenFile={lookInside} onCover={setTourCovers} />}
       </main>
       {sharing && <ShareWindow map={map} onClose={() => setSharing(false)} />}
       {guide.permission && <Permission folder={map.repo.name} onChoice={guide.permission} />}

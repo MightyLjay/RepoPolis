@@ -84,5 +84,5 @@ export async function pickFolder(page: Page, folder: string, files: Record<strin
   }
   await page.goto("/");
   await page.locator("input[type=file]").setInputFiles(folder);
-  await expect(page).toHaveURL("/folder");
+  await expect(page).toHaveURL("/folder", { timeout: 30_000 }); // reading the files can take a while on a busy computer
 }

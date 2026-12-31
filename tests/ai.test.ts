@@ -14,7 +14,7 @@ import { firstInExamples } from "../lib/readme.ts";
 import { searchMap } from "../lib/search.ts";
 import { hideSecrets, isSecretFile } from "../lib/secrets.ts";
 import { onLines } from "../lib/long-names.ts";
-import { checkAnswer, diagramOf, stopOf, toMermaid, wordOfAll, type Answer } from "../lib/tour.ts";
+import { checkAnswer, diagramOf, pieceInCaption, stopOf, toMermaid, wordOfAll, type Answer } from "../lib/tour.ts";
 import { namesOfFiles } from "../lib/words.ts";
 import type { RepoMap } from "../lib/types.ts";
 import { mapOf, quickest } from "./helpers.ts";
@@ -235,6 +235,31 @@ test("a new answer never opens at a stop kept from the tour before it", () => {
   assert.equal(stopOf(three, { answer: three, index: 3 }), null);
   assert.equal(stopOf(null, { answer: three, index: 0 }), null);
   assert.equal(stopOf(three, null), null);
+});
+
+test("the function that a stop's caption names is found in its file", () => {
+  const piece = (name: string, line: number, kind: "function" | "method" | "class" = "function") => ({ name, kind, line, lines: 5 });
+  const file = { symbols: [piece("loadCart", 3), piece("useCart", 10), piece("Cart", 40, "class"), piece("add", 45, "method"), piece("remove", 60, "method"), piece("add", 120, "method"), piece("save_all", 150), piece("HTMLWriter", 170, "class"), piece("paid?", 180, "method"), piece("form#pay", 190)] };
+  const lineFor = (caption: string) => pieceInCaption(caption, file)?.line;
+  // How our own captions say it, also with a name that's an ordinary word, or that two classes have.
+  assert.equal(lineFor('Found by "cart". Look at remove on line 60. 3 other files use it.'), 60);
+  assert.equal(lineFor("Look at add on line 120 and remove on line 60."), 120);
+  assert.equal(lineFor("Look at paid? on line 180."), 180);
+  assert.equal(lineFor("Look at form#pay on line 190 and useCart on line 10."), 190);
+  // How the AI says it.
+  assert.equal(lineFor("When you press the button, useCart keeps the bread and loadCart gets it back."), 10);
+  assert.equal(lineFor("Here `save_all` writes the cart down."), 150);
+  assert.equal(lineFor("The page calls Cart.add() to put bread in it."), 45);
+  assert.equal(lineFor("HTMLWriter's job is the receipt."), 170);
+  // From an older version of the code: the name still counts.
+  assert.equal(lineFor("Look at useCart on line 8."), 10);
+  // Ordinary words, the name of a file, names from somewhere else, and lists of what a file holds.
+  for (const caption of ["You can add bread to the cart, or remove it.", "useCart.ts keeps the cart.", "It gets its data from hooks/useCart and use-Cart.", "It asks fetchPrices for the prices.", "It holds 8 named pieces, such as loadCart and useCart. 3 other files use it.", "It holds loadCart and useCart.", ""]) {
+    assert.equal(lineFor(caption), undefined, caption);
+  }
+  // A list of what it holds doesn't hide what comes after it.
+  assert.equal(lineFor('It holds loadCart and useCart. Its author wrote: "Starts with save_all."'), 150);
+  assert.equal(pieceInCaption("Look at useCart on line 10.", {}), undefined);
 });
 
 test("a label can't add anything to the diagram's code", () => {
