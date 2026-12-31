@@ -272,6 +272,28 @@ test("the function that a stop's caption names is found in its file", () => {
   assert.equal(pieceInCaption("Look at useCart on line 10.", {}), undefined);
 });
 
+test("a first tour starts at the file with main, in languages where every program does", async () => {
+  const door = async (files: Record<string, string>) => {
+    const stop = highlightsTour(await mapOf(files)).stops.find((s) => s.title === "The front door")!;
+    return `${stop.path}: ${stop.caption}`;
+  };
+  const java = (name: string, uses: string[], main = true) => `package app;\npublic class ${name} {\n  void open() { ${uses.map((u) => `new ${u}();`).join(" ")} }\n${main ? "  public static void main(String[] args) { }\n" : ""}}\n`;
+  // "Board" uses the most others, but the game starts in "Snake".
+  const game = { "app/Board.java": java("Board", ["Apple", "Wall", "Score"], false), "app/Apple.java": java("Apple", [], false), "app/Wall.java": java("Wall", [], false), "app/Score.java": java("Score", [], false) };
+  assert.match(await door({ ...game, "app/Snake.java": java("Snake", ["Board"]) }), /^app\/Snake\.java: The program starts here: this file holds main, which runs first\. It leads to 1 other place\.$/);
+  assert.match(await door({ "sort.c": "int main(void) { return 0; }", "swap.c": "void swap(void) {}" }), /^sort\.c: The program starts here/);
+  // Every window of an app can have one, and they open each other. A try-out of the database isn't where it starts.
+  const windows = { "app/Home.java": java("Home", ["Login", "Books"]), "app/Books.java": java("Books", ["Home", "Data"]), "app/Data.java": java("Data", [], false), "app/TestData.java": java("TestData", ["Data"]) };
+  assert.match(await door({ ...windows, "app/Login.java": java("Login", ["Home"]) }), /^app\/Login\.java: Several files hold main, where a program starts\. Judging by its name, this one comes first\./);
+  assert.match(await door({ ...windows, "app/Login.java": java("Login", ["Home"]), "app/Intro.java": java("Intro", ["Login"]) }), /^app\/Intro\.java: The program starts here/, "nothing else opens this one");
+  // A hundred exercises don't start anywhere, not even at one that's called "server".
+  const exercises = Object.fromEntries(["server", ..."abcdefghij"].map((name) => [`exercises/${name}.c`, "int main(void) { return 0; }"]));
+  assert.match(await door(exercises), /^exercises\/server\.c: The project holds 11 separate programs\. This one is a place to begin\.$/);
+  assert.match(highlightsTour(await mapOf(exercises)).text, /where to begin/);
+  // JavaScript doesn't start by itself at a function called "main".
+  assert.match(await door({ "bake.ts": 'import "./oven";', "oven.ts": "export function main() {}" }), /^bake\.ts: No file has a name/);
+});
+
 test("a label can't add anything to the diagram's code", () => {
   const code = toMermaid({ boxes: [{ id: "a", label: `x"]\nclick n0 "javascript:alert(1)"` }, { id: "b", label: "<img src=x onerror=alert(1)>" }], arrows: [{ from: "a", to: "b", label: `"| n1; style` }] });
   assert.deepEqual(code.split("\n"), ["flowchart TD", '  n0["x ] click n0 javascript:alert(1)"]', '  n1["img src=x onerror=alert(1)"]', '  n0 -->|"n1; style"| n1']);

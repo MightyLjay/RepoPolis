@@ -146,6 +146,8 @@ interface Around {
   amongSpecs: boolean;
   /** True when this project's tests have names that say so. Then another file in a folder with tests is no test itself. */
   testsHaveNames: boolean;
+  /** True when this is the only file in the project that a program starts in. */
+  onlyProgram: boolean;
   /** In a game made with Unity or Godot, what its kinds of files are for. */
   game?: [RegExp, string][];
 }
@@ -158,7 +160,8 @@ export function purposesOf(map: RepoMap): Map<string, Purpose> {
   specs.delete("");
   const testsHaveNames = namedTests(map.files);
   const game = GAMES.find(({ sign }) => map.files.some((f) => sign.test(f.path)))?.kinds;
-  const roads = new Map<string, Around>(map.files.map((f) => [f.path, { to: [], from: [], twin: twins.get(withoutEnding(f.path)), amongSpecs: specs.has(specsFolder(f.path)), testsHaveNames: testsHaveNames(f.path), game }]));
+  const programs = map.files.filter((f) => isProgram(f) && !isSupporting(f.path));
+  const roads = new Map<string, Around>(map.files.map((f) => [f.path, { to: [], from: [], onlyProgram: programs.length === 1 && programs[0] === f, twin: twins.get(withoutEnding(f.path)), amongSpecs: specs.has(specsFolder(f.path)), testsHaveNames: testsHaveNames(f.path), game }]));
   for (const e of map.edges) {
     const [from, to] = [byPath.get(e.from), byPath.get(e.to)];
     if (!from || !to) continue;
@@ -210,7 +213,10 @@ function purposeOf(file: RepoFile, roads: Around): Purpose {
   if (famous) return { text: famous, by: "map" };
   const own = authorsWords(file);
   if (own) return { text: own, by: "author" };
-  return { text: inGame ?? byPlace(file, roads) ?? byContents(file, roads), by: "map" };
+  const placed = inGame ?? byPlace(file, roads);
+  if (placed) return { text: placed, by: "map" };
+  const holds = byContents(file, roads);
+  return { text: /program starts/.test(holds) ? holds : holds + canRun(file, roads), by: "map" };
 }
 
 /** What the author wrote about a file. The title of a page or a document isn't a sentence, so that one gets a sentence around it. */
@@ -490,13 +496,19 @@ const JUST_CODE = /^(scripts?|main|app|index|code|js|custom|site)$/i;
 export const OPENS_AN_APP = /^(\w*Application\.(java|kt|groovy)|MainActivity\.(java|kt)|AppDelegate\.(swift|m)|\w+App\.swift)$/;
 /** A whole program for an Arduino or a board like it. The board runs its "setup" once, and then its "loop" again and again. */
 export const isSketch = (file: RepoFile) => /\.ino$/i.test(file.path) && ["setup", "loop"].every((name) => file.symbols?.some((s) => s.name === name));
+/** In these languages a program starts with "main", whatever the file is called. A header can only have one for trying it out. */
+export const isProgram = ({ language, path, symbols }: RepoFile) =>
+  /^(java|kotlin|scala|c|cpp|c_sharp|go|rust|dart|swift)$/.test(language) && !/\.(h|hh|hpp|hxx)$/i.test(path) && !!symbols?.some((s) => /^([mM]ain|w?WinMain)$/.test(s.name) && (s.kind === "function" || s.kind === "method"));
+/** Said after what a file holds. In a window made with Java's tools every form has a "main", but the program opens most of them itself. */
+const canRun = (file: RepoFile, { from, onlyProgram }: Around) =>
+  !isProgram(file) ? "" : onlyProgram ? " The program starts here." : from.length ? "" : " You can run it on its own.";
 const HELPERS = /^(utils?|helpers?|common|shared|misc|tools?)$/i;
 /** Code in these folders goes to the visitor's browser as it is. */
 const FOR_PAGES = /(^|\/)(public|static|assets|wwwroot)\/(.+\/)?[^/]+\.m?js$/;
 /** What any program or class can have. Such a name says nothing about the file it's in. */
 const EMPTY_NAMES: Partial<Record<CodeSymbol["kind"], RegExp>> = {
   function: /^_*(main|init|initialize|setup|run|start|handler|exports)$/i, // "module.exports = function () {}"
-  method: /^(constructor|init|initialize)$/i,
+  method: /^(constructor|init|initialize|main)$/i,
 };
 const says = ({ name, kind }: CodeSymbol) => !EMPTY_NAMES[kind]?.test(name);
 /** Puts "_names" last. In Python they're helpers that only the file itself uses. */
@@ -540,8 +552,9 @@ function byContents(file: RepoFile, { to, from }: Around): string {
   const everything = outerSymbols(nameOfFile(file.path), file.symbols ?? []);
   const outer = everything.filter(says).sort(publicFirst);
   const leads = to.filter((f) => !isUnread(f)).map(shortName);
-  /** What it's about, by its name. A file that's called "index" or "utils" is about its folder. */
-  const topic = wordsOf(/^(index|mod|lib|main|__init__|__main__|types?|constants?|utils?|helpers?)$/i.test(base) && folder ? folder : base) || nameOfFile(file.path);
+  /** What it's about, by its name. A file that's called "index" or "utils" is about its folder, and "json/src/main.rs" is about "json". */
+  const about = folder === "src" ? folderOf(file.path.slice(0, -nameOfFile(file.path).length - 1)) : folder;
+  const topic = wordsOf(/^(index|mod|lib|main|__init__|__main__|types?|constants?|utils?|helpers?)$/i.test(base) && about ? about : base) || nameOfFile(file.path);
 
   if (["vue", "svelte", "astro"].includes(file.language) && file.parsedBy !== "none") return partInAFile(file);
   if (isSketch(file)) {
@@ -553,7 +566,7 @@ function byContents(file: RepoFile, { to, from }: Around): string {
   const starts = (STARTS.test(base) && (base !== "index" || /^(src|server|backend|bot|cli|public)?$/i.test(folder)) || OPENS_AN_APP.test(nameOfFile(file.path))) && !from.length;
   // Java and C# need a class around it: "class Main" with only a "main" in it.
   const onlyStarts = !outer.length || everything.length === 1 && (file.symbols ?? []).every(({ name }) => /^main$/i.test(name) || name === base);
-  if (starts && onlyStarts && file.parsedBy !== "none" && file.bytes && !settings && !isComponent(file) && !FOR_PAGES.test(file.path)) return "Judging by its name, the program starts here.";
+  if (starts && onlyStarts && file.parsedBy !== "none" && file.bytes && !settings && !isComponent(file) && !FOR_PAGES.test(file.path)) return isProgram(file) ? "The program starts here." : "Judging by its name, the program starts here.";
   const pages = from.filter((f) => f.language === "html").map((f) => nameOfFile(f.path));
   const onPages = pages.length && pages.length === from.length ? `the page${pages.length > 1 ? "s" : ""} ${listed(pages, 2)}` : !from.length && FOR_PAGES.test(file.path) ? "the site's pages" : "";
   if (!outer.length && file.parsedBy !== "none" && file.bytes && !settings) {

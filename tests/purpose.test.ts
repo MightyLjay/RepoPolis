@@ -418,7 +418,7 @@ test("small first projects, app texts and settings get more than their own name 
     "vite/src/main.jsx": "Code that runs on the page index.html. It leads to App.jsx.",
     "game/main.py": "Judging by its name, the program starts here.",
     "server.js": "Judging by its name, the program starts here.",
-    "shop/Main.java": "Judging by its name, the program starts here.",
+    "shop/Main.java": "The program starts here.",
     "polls/models.py": "Describes what the data looks like: question and choice.",
     "polls/urls.py": "Says which address leads to which code.",
     "config/app.php": "Settings: app.", // not where the program starts
@@ -854,4 +854,20 @@ test("a part of the screen is one in JavaScript too, whether its file ends in .j
   assert.equal(is["src/withRouter.js"], "The code for with router.");
   assert.equal(is["src/Letter.js"], "The code for letter.");
   assert.equal(is["src/Smallest.js"], "The code for smallest.");
+});
+
+test("a file with main says that a program starts there", async () => {
+  const board = "class Board {\n  void drawSnake() {}\n}\n", starts = (name: string, code = "") => `public class ${name} {\n  ${code}\n  public static void main(String[] args) {\n    new Board();\n  }\n}\n`;
+  assert.deepEqual(await purposes({ "src/game/Board.java": board, "src/game/Snake.java": starts("Snake") }), {
+    "src/game/Board.java": "The code for board. It can draw snake.",
+    "src/game/Snake.java": "The code for snake. The program starts here.",
+  });
+  // With several of them, each is a program of its own, unless another file opens it. "main" itself says nothing about what's inside.
+  const several = await purposes({ "a/Sum.java": starts("Sum", "int addNumbers() { return 1; }"), "b/sort.c": "void swap(int *a) {}\nint main(void) { return 0; }\n", "c/Login.java": starts("Login", "Home home;"), "c/Home.java": starts("Home"), "d/json/src/main.rs": "fn index() {}\nfn main() {}\n", "e/tool.h": "int main(void) { return 0; }\n" });
+  assert.equal(several["a/Sum.java"], "The code for sum. It can add numbers. You can run it on its own.");
+  assert.equal(several["b/sort.c"], "The code for sort, with swap. You can run it on its own.");
+  assert.equal(several["c/Login.java"], "The code for login. You can run it on its own.");
+  assert.equal(several["c/Home.java"], "The code for home.");
+  assert.equal(several["d/json/src/main.rs"], "The code for json, with index. You can run it on its own.");
+  assert.ok(!/run it|starts/.test(several["e/tool.h"]), "a header's main is only there for trying it out");
 });
