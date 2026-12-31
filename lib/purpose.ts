@@ -390,8 +390,8 @@ function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames }:
   if (language === "markdown") return file.about ? `A document: "${file.about}".` : `A document, judging by its name about: ${wordsOf(base)}.`;
   if (language === "notebook") return file.about ? `A notebook, with text and code: "${file.about}".` : `A notebook, with text and code, judging by its name about: ${wordsOf(base)}.`;
   const role = !file.symbols?.length || language === "html" ? pageRole(path) : undefined;
-  if (role === "layout" && /^_?(base|baseof|boilerplate|layout|default|main|theme|app|application|index)$/.test(base)) return "The layout around the pages: what they all have in common.";
-  if (role) return `${role === "part" ? "A part of a page" : "The layout for one kind of page"}: ${wordsOf(EVERY_FOLDER_HAS.test(base) ? `${folderOf(path)} ${base.replace("index", "")}` : base)}.`;
+  if (role === "layout") return layoutAround(base);
+  if (role) return `A part of a page: ${wordsOf(EVERY_FOLDER_HAS.test(base) ? `${folderOf(path)} ${base.replace("index", "")}` : base)}.`;
   if (language === "html" && (file.about || !FILLED_IN.test(path))) return file.about ? `The page "${file.about}".` : base === "index" ? "The first page visitors see." : `A page: ${wordsOf(base)}.`;
   if (/(^|\/)(routes\/(web|api|auth)\.php|config\/routes\.rb|urls\.py)$/.test(path)) return "Says which address leads to which code.";
   if (FILLED_IN.test(path) && (language === "html" || !file.symbols?.length)) return `A template for a page: ${wordsOf(EVERY_FOLDER_HAS.test(base) ? `${folderOf(path)} ${base.replace("index", "")}` : base)}.`;
@@ -412,22 +412,70 @@ function textsIn(path: string, known?: string): string {
   return `The app's texts${language ? ` in one language: ${language}` : ""}${about ? `, for ${about}` : ""}.`;
 }
 
-/** Next.js gives every page a folder, and files in it with fixed names. */
+const NOT_FOUND = "What visitors see when a page doesn't exist.";
+const WENT_WRONG = "What visitors see when something goes wrong.";
+const pageAt = (address: string) => (address === "/" ? "The home page." : `The page at ${address}.`);
+
+/** Next.js and SvelteKit give every page a folder, and files in it with fixed names. */
 function pageOfTheSite(path: string): string | undefined {
-  const [, folder, name] = /(?:^|\/)app\/(?:(.*)\/)?(page|layout|template|route|loading|error|global-error|not-found|default)\.[jt]sx?$/.exec(path) ?? [];
+  const next = /(?:^|\/)app\/(?:(.*)\/)?(page|layout|template|route|loading|error|global-error|not-found|default)\.[jt]sx?$/.exec(path);
+  const kit = /(?:^|\/)routes\/(?:(.*)\/)?\+(page|layout|error|server)(?:@[^/.]*)?(?:\.server)?\.([jt]s|svelte)$/.exec(path);
+  const [, folder = "", name] = next ?? kit ?? [];
   if (!name) return undefined;
-  const address = `/${(folder ?? "").split("/").filter((part) => part && !/^(\(.*\)|@.*)$/.test(part)).join("/")}`;
+  // "(shop)" groups pages and "@modal" is a part of one in Next.js: neither is in the address.
+  const address = `/${folder.split("/").filter((part) => part && !/^\(.*\)$/.test(part) && !(next && part.startsWith("@"))).join("/")}`;
   const home = address === "/";
+  if (kit && kit[3] !== "svelte" && name !== "server") return `Gets what ${name === "layout" ? `every page${home ? "" : ` in ${address}`}` : home ? "the home page" : `the page at ${address}`} needs.`;
   switch (name) {
-    case "page": return home ? "The home page." : `The page at ${address}.`;
+    case "page": return pageAt(address);
+    case "server":
     case "route": return `Answers requests to ${address}.`;
     case "layout":
     case "template": return `The frame around every page${home ? "" : ` in ${address}`}.`;
     case "loading": return `What visitors see while ${home ? "a page" : address} loads.`;
-    case "not-found": return "What visitors see when a page doesn't exist.";
+    case "not-found": return NOT_FOUND;
     case "default": return undefined;
-    default: return "What visitors see when something goes wrong.";
+    default: return WENT_WRONG;
   }
+}
+
+/** Every page has it, or it's the only one: "Layout.astro", "layouts/default.vue". */
+const FOR_ALL_PAGES = /^_?(base|baseof|boilerplate|layout|default|main|theme|app|application|index)$/i;
+const layoutAround = (name: string) => (FOR_ALL_PAGES.test(name) ? "The layout around the pages: what they all have in common." : `The layout for one kind of page: ${wordsOf(name)}.`);
+/** What Vue calls by itself, or what only passes a value on. */
+const BY_ITSELF = /^(data|setup|created|mounted|updated?|destroyed|get|set|render|load|getStaticPaths)$/;
+/** Folders that hold all kinds of parts. "card" in "media" is a media card, but in "ui" it's just a card. */
+const ANY_PART = /s$|^(ui|src|app|lib|common|shared|base|core|global|layout|custom|general|misc)$/i;
+
+/** Vue, Svelte and Astro keep one part of the screen in every file. The file's name is its name, and in a folder for pages it's a page. */
+function partInAFile(file: RepoFile): string {
+  const { path, language } = file;
+  const base = baseOf(path), folder = folderOf(path);
+  const symbols = outerSymbols(nameOfFile(path), file.symbols ?? []);
+  const topic = wordsOf(/^index$/i.test(base) && folder ? folder : /^\w+$/.test(wordsOf(base)) && folder && !ANY_PART.test(folder) && /(^|\/)components\//.test(path) && !wordsOf(folder).includes(wordsOf(base)) ? `${folder} ${base}` : base) || nameOfFile(path);
+  // section "Our mission" and section#projects. A heading of 40 letters was cut off, and a nav only has a label for screen readers.
+  const titles = symbols.filter((s) => s.kind === "part").map(({ name }) => /^(?!nav )\w+ (".{1,39}")$/.exec(name)?.[1] ?? wordsOf(/^section#([a-z\d-]+)$/.exec(name)?.[1] ?? ""));
+  const shown = new Set(titles.filter((title) => title && !topic.includes(title.replaceAll('"', "").toLowerCase())));
+  const shows = shown.size > 1 ? ` It shows: ${listed([...shown])}.` : "";
+
+  // Astro and Nuxt make the address from the file's name: "pages/blog/[slug].vue". A Vue app without Nuxt has "pages/LoginPage.vue".
+  const page = /(?:^|\/)pages\/(.+)\.(?:astro|vue)$/.exec(path)?.[1];
+  if (page && !/(^|\/)(_|components\/)/.test(page) && (language === "astro" || !/\p{Lu}/u.test(page))) {
+    const address = `/${page.replace(/(^|\/)index$/, "")}`;
+    return address === "/404" ? NOT_FOUND : address === "/500" ? WENT_WRONG : `${pageAt(address)}${shows}`;
+  }
+  const name = base.replace(/(?<=.)[-_]?layout$/i, "");
+  if (name !== base || /^layout$/i.test(base) || /(^|\/)_?layouts\/[^/]+$/i.test(path)) return layoutAround(name);
+  if (/^app$/i.test(base)) return "The whole screen, with all its other parts inside.";
+  if (/^(.*\/)?error\.vue$/.test(path) && folder !== "components") return WENT_WRONG;
+  const screen = base.replace(/(?<=[a-z\d])(Page|View|Screen)$|(?<=.)[-_](page|view|screen)$/, ""); // not "Overview"
+  const among = /(^|\/)(pages|views)\/(?!(.+\/)?(_[^/]*|components|partials|parts|widgets|modals)\/)|(^|\/)screens\/[^/]+$/i.test(path) && !/(form|button|card|modal|dialog|item|row|block|section|icon|header|footer|nav|bar|menu|input|base)$/i.test(base);
+  if (screen !== base || among) {
+    const about = /^(create|edit|new|show|list|details?|add|update)$/i.test(screen) && !/^(pages|views)$/i.test(folder) ? `${folder} ${screen}` : screen; // "Pages/Profile/Edit.vue"
+    return `A page of the app: ${/^index$/i.test(screen) ? topic : wordsOf(about)}.${shows}`;
+  }
+  const can = symbols.filter((s) => ["function", "method"].includes(s.kind) && !BY_ITSELF.test(s.name) && doesSomething(s)).map((s) => wordsOf(s.name));
+  return `Draws a part of the screen: ${topic}.${can.length ? ` It can ${listedLoosely(can, can.length)}.` : shows}`;
 }
 
 function whatItTests(base: string, to: RepoFile[]): RepoFile | undefined {
@@ -495,6 +543,7 @@ function byContents(file: RepoFile, { to, from }: Around): string {
   /** What it's about, by its name. A file that's called "index" or "utils" is about its folder. */
   const topic = wordsOf(/^(index|mod|lib|main|__init__|__main__|types?|constants?|utils?|helpers?)$/i.test(base) && folder ? folder : base) || nameOfFile(file.path);
 
+  if (["vue", "svelte", "astro"].includes(file.language) && file.parsedBy !== "none") return partInAFile(file);
   if (isSketch(file)) {
     const does = outer.filter((s) => s.kind === "function" && s.name !== "loop" && doesSomething(s)).map((s) => wordsOf(s.name));
     return `A program for an electronics board, such as an Arduino: ${topic}.${does.length ? ` It can ${listedLoosely(does, does.length)}.` : ""}`;

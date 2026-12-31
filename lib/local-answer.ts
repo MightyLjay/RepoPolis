@@ -65,7 +65,7 @@ function leadsTo(file: RepoFile, map: RepoMap): string | undefined {
  * With one or two pieces that the question is about, it starts with "Look at resetPassword on line 62."
  */
 function facts(file: RepoFile, map: RepoMap, asked: CodeSymbol[] = []): string {
-  const names = [...new Set([...asked, ...(file.symbols ?? []).filter((s) => s.kind !== "method" || !s.name.startsWith("_"))].map((s) => s.name))];
+  const names = [...new Set([...asked, ...(file.symbols ?? []).filter((s) => (s.kind !== "method" || !s.name.startsWith("_")) && s.name !== "Props")].map((s) => s.name))];
   const look = names.length > 2 && asked.length > 0 && asked.length <= 2 ? `Look at ${asked.map((s) => `${s.name} on line ${s.line}`).join(" and ")}.` : "";
   const leads = names.length ? undefined : leadsTo(file, map);
   const role = names.length ? undefined : roleOf(file, !!leads);

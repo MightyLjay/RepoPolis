@@ -236,6 +236,63 @@ test("other files are explained by where they are, what's inside and what they l
   assert.equal(is["locales/fr.json"], "The app's texts in one language: fr.");
 });
 
+test("every part of the screen and every page in Vue, Svelte and Astro is called what its author called it", async () => {
+  const is = await purposes({
+    "src/components/RadioCard.vue": "<script setup>\nfunction togglePlay() {}\nfunction onContextMenu() {}\n</script>\n<template><article class=\"card\"></article></template>\n",
+    "src/components/media/Card.vue": "<template><p>Card</p></template>\n",
+    "src/components/ui/Card.vue": "<script>\nexport default { data() { return {}; }, mounted() {} };\n</script>\n",
+    "src/components/ArticlePreview.vue": "<template><form></form></template>\n",
+    "src/App.vue": "<script setup>\nfunction addTodo() {}\n</script>\n",
+    "src/views/LoginView.vue": "<script setup>\nfunction submit() {}\n</script>\n<template><form></form></template>\n",
+    "js/Pages/Profile/Edit.vue": "<template><p>Edit</p></template>\n",
+    "js/Pages/Profile/Partials/DeleteUser.vue": "<script setup>\nfunction deleteUser() {}\n</script>\n",
+    "nuxt/pages/movie/[id].vue": "<template><p>Movie</p></template>\n",
+    "nuxt/layouts/admin.vue": "<template><slot /></template>\n",
+    "nuxt/error.vue": "<template><p>Oh no</p></template>\n",
+    "site/src/components/LinkButton.astro": "---\ninterface Props { href: string }\n---\n<a><slot /></a>\n",
+    "site/src/layouts/BaseLayout.astro": "---\ninterface Props { title: string }\n---\n<main><slot /></main>\n",
+    "site/src/pages/index.astro": '<section><h2>Our work</h2></section>\n<section id="contact-us"></section>\n<nav aria-label="Main"></nav>\n',
+    "site/src/pages/blog/[...page].astro": "---\nexport async function getStaticPaths() { return []; }\n---\n<p></p>\n",
+    "site/src/pages/blog/_parts/Toc.astro": "<aside></aside>\n",
+    "site/src/pages/404.astro": "<p>Nothing here</p>\n",
+    "kit/routes/+page.svelte": "<h1>Hi</h1>\n",
+    "kit/routes/(shop)/cart/+page.svelte": "<form></form>\n",
+    "kit/routes/(shop)/cart/+page.server.js": "export async function load() { return {}; }\n",
+    "kit/routes/+layout.server.ts": "export const load = async () => ({});\n",
+    "kit/routes/+layout.svelte": "<main><slot /></main>\n",
+    "kit/routes/+error.svelte": "<p>Oh no</p>\n",
+    "kit/routes/api/pay/+server.ts": "export async function POST() {}\n",
+    "kit/routes/cart/Total.svelte": "<!-- What everything in the cart costs. -->\n<p></p>\n",
+  });
+  assert.deepEqual(is, {
+    "src/components/RadioCard.vue": "Draws a part of the screen: radio card. It can toggle play.",
+    "src/components/media/Card.vue": "Draws a part of the screen: media card.",
+    "src/components/ui/Card.vue": "Draws a part of the screen: card.",
+    "src/components/ArticlePreview.vue": "Draws a part of the screen: article preview.",
+    "src/App.vue": "The whole screen, with all its other parts inside.",
+    "src/views/LoginView.vue": "A page of the app: login.",
+    "js/Pages/Profile/Edit.vue": "A page of the app: profile edit.",
+    "js/Pages/Profile/Partials/DeleteUser.vue": "Draws a part of the screen: delete user. It can delete user.",
+    "nuxt/pages/movie/[id].vue": "The page at /movie/[id].",
+    "nuxt/layouts/admin.vue": "The layout for one kind of page: admin.",
+    "nuxt/error.vue": "What visitors see when something goes wrong.",
+    "site/src/components/LinkButton.astro": "Draws a part of the screen: link button.",
+    "site/src/layouts/BaseLayout.astro": "The layout around the pages: what they all have in common.",
+    "site/src/pages/index.astro": 'The home page. It shows: "Our work" and contact us.',
+    "site/src/pages/blog/[...page].astro": "The page at /blog/[...page].",
+    "site/src/pages/blog/_parts/Toc.astro": "Draws a part of the screen: toc.",
+    "site/src/pages/404.astro": "What visitors see when a page doesn't exist.",
+    "kit/routes/+page.svelte": "The home page.",
+    "kit/routes/(shop)/cart/+page.svelte": "The page at /cart.",
+    "kit/routes/(shop)/cart/+page.server.js": "Gets what the page at /cart needs.",
+    "kit/routes/+layout.server.ts": "Gets what every page needs.",
+    "kit/routes/+layout.svelte": "The frame around every page.",
+    "kit/routes/+error.svelte": "What visitors see when something goes wrong.",
+    "kit/routes/api/pay/+server.ts": "Answers requests to /api/pay.",
+    "kit/routes/cart/Total.svelte": "What everything in the cart costs.",
+  });
+});
+
 test("what real projects do differently still gets a sentence that's true", async () => {
   const is = await purposes({
     // A folder of tests without "test" in their names, and a helper that the tests share.
