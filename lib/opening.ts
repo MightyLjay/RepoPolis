@@ -444,6 +444,11 @@ const SIGNS: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", 
 
 /** What a web page is called in the browser's tab. */
 function titleOfPage(top: string): string | undefined {
+  // In ASP.NET and Ruby on Rails the title stands in the layout, and every page says what goes there.
+  const given = /\bView(?:Data\["Title"\]|Bag\.Title)\s?=\s?"([^"\n]{1,200})"|<PageTitle>([^<@\n]{1,200})<\/PageTitle>|<%=? ?(?:title|content_for[ (]:title,) ?\(?["']([^"'#\n]{1,200})["']/.exec(top);
+  const said = (given?.[1] ?? given?.[2] ?? given?.[3])?.trim();
+  if (said && /^(index|create|edit|delete|details|list|view)$/i.test(said)) return undefined; // Visual Studio wrote that
+  if (said) return /\p{L}/u.test(said) && !tellsASecret(said) ? clip(said, 90) : undefined;
   const start = top.search(/<title[\s>]/i);
   if (start < 0) return undefined;
   const from = top.indexOf(">", start) + 1;

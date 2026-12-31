@@ -113,7 +113,7 @@ const whyFirst = (file: RepoFile) => (file.starts ? SAYS_SO_ITSELF : RUNS_FIRST)
 const isStyle = (f: RepoFile) => /^(css|scss|sass|less)$/.test(f.language);
 
 /** A page in "templates" is one that code fills in. So the code is where a site starts, and not its "templates/index.html". */
-const isTemplate = (f: RepoFile) => (["html", "pug"].includes(f.language) || /\.(blade\.php|phtml)$/.test(f.path)) && (/(^|\/)(templates|views)\//.test(f.path) || !!pageRole(f.path));
+const isTemplate = (f: RepoFile) => (["html", "pug"].includes(f.language) || /\.(blade\.php|phtml)$/.test(f.path)) && (/(^|\/)(templates|[Vv]iews)\/|\.(cshtml|vbhtml|razor)$/.test(f.path) || !!pageRole(f.path));
 
 /** The layout that goes around every page of a site made with Jekyll, Hugo, Eleventy, Hexo or Shopify. */
 const AROUND_ALL = /^(_layouts\/(default|base)|layouts\/(_default\/)?baseof|_includes\/(layouts\/)?(base|default|layout)|layout\/(layout|theme))\.\w+$/;

@@ -80,7 +80,7 @@ export function tagUrls(content: string): UrlRef[] {
   return found;
 }
 
-const PAGE = "html?|php|phtml|jspf?";
+const PAGE = "html?|php|phtml|jspf?|cshtml|aspx|ascx|master";
 const MEDIA = MEDIA_EXTENSIONS.join("|");
 const FILE_NAME = `[^\\n]{1,300}?\\.(?:${PAGE}|${MEDIA})(?:[?#][^\\n]{0,300}?)?`;
 // One pattern per kind of quote, because the name can't contain the quote that ends it.

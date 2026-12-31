@@ -7,7 +7,7 @@ const IS_JSP = /\.(jspf?|tagx?)$/i;
 export const isForJava = (path: string) => IS_JSP.test(path) || /\.(java|kt)$/.test(path);
 
 /** The pieces of code between "<%" and "%>", in one pass, without the notes "<%-- … --%>". */
-function gapsOf(page: string): string[] {
+export function gapsOf(page: string): string[] {
   const gaps: string[] = [];
   for (let at = 0; ; ) {
     const open = page.indexOf("<%", at);

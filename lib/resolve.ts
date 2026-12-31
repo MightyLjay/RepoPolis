@@ -1,7 +1,7 @@
 // Turns an import string like "../utils" or "app.models" into a file in the repo,
 // a folder in the repo, or the name of an outside package.
 import { answers, askedFor, isForJava, servletsIn, type Answering } from "./java-web.ts";
-import { dirOf, joinPath, nameOf } from "./paths.ts";
+import { closest, dirOf, joinPath, nameOf } from "./paths.ts";
 import { readProjectConfig, type JsPackage, type ProjectConfig } from "./project.ts";
 import { platformFit, sourceSetOf } from "./source-sets.ts";
 import type { SourceFile } from "./types.ts";
@@ -17,8 +17,8 @@ export type Resolution =
   | { kind: "external"; name: string }
   | null; // looked local but isn't in the repo
 
-/** Folders that often hold a website's files without being part of the address. The last ones are for Java: Maven, Eclipse, MyEclipse and NetBeans. */
-const SITE_FOLDERS = ["", "public/", "static/", "assets/", "src/", "templates/", "views/", "webapp/", "WebContent/", "WebRoot/", "web/"];
+/** Folders that often hold a website's files without being part of the address. The last ones are for Java (Maven, Eclipse, MyEclipse and NetBeans) and ASP.NET. */
+const SITE_FOLDERS = ["", "public/", "static/", "assets/", "src/", "templates/", "views/", "webapp/", "WebContent/", "WebRoot/", "web/", "wwwroot/"];
 
 const VIEW_ENDINGS = ["", ".ejs", ".pug", ".jade", ".hbs", ".handlebars", ".njk", ".html", ".blade.php", ".html.twig", ".twig", ".liquid", ".php", ".phtml", ".vue", ".jsx", ".tsx", ".svelte"];
 const SPRING_ENDINGS = [".html", ".jsp", ".ftl", ".ftlh", ".mustache", ".hbs"];
@@ -659,24 +659,6 @@ function bestPlatform(paths: string[], from: string, tail = ""): string[] {
   const lowest = Math.min(...fits.values());
   const first = closest(paths.filter((p) => fits.get(p) === lowest), from);
   return [first, ...paths.filter((p) => p !== first).sort((a, b) => fits.get(a)! - fits.get(b)! || a.length - b.length)];
-}
-
-/** Among several matches, prefer the one that shares the most folders with the importing file. */
-function closest(paths: string[], from: string): string {
-  if (paths.length === 1) return paths[0];
-  const fromParts = from.split("/");
-  let best = paths[0];
-  let bestScore = -1;
-  for (const p of paths) {
-    const parts = p.split("/");
-    let score = 0;
-    while (score < parts.length && score < fromParts.length && parts[score] === fromParts[score]) score++;
-    if (score > bestScore || (score === bestScore && p.length < best.length)) {
-      best = p;
-      bestScore = score;
-    }
-  }
-  return best;
 }
 
 /** The folder Rust's `crate::` points to: the nearest "src" above the file, or the file's folder. */

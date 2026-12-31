@@ -20,3 +20,21 @@ export function joinPath(dir: string, relative: string): string {
   }
   return out.join("/");
 }
+
+/** Among several matches, prefer the one that shares the most folders with the importing file. */
+export function closest(paths: string[], from: string): string {
+  if (paths.length === 1) return paths[0];
+  const fromParts = from.split("/");
+  let best = paths[0];
+  let bestScore = -1;
+  for (const p of paths) {
+    const parts = p.split("/");
+    let score = 0;
+    while (score < parts.length && score < fromParts.length && parts[score] === fromParts[score]) score++;
+    if (score > bestScore || (score === bestScore && p.length < best.length)) {
+      best = p;
+      bestScore = score;
+    }
+  }
+  return best;
+}

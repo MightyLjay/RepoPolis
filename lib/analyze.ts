@@ -10,8 +10,9 @@ import { openingWords } from "./opening.ts";
 import { Games, type UnityCodes } from "./games.ts";
 import { firstInExamples, runInReadme } from "./readme.ts";
 import { Resolver } from "./resolve.ts";
-import { classesInWebXml, javaOnPage, pagesInWebXml } from "./java-web.ts";
+import { classesInWebXml, gapsOf, javaOnPage, pagesInWebXml } from "./java-web.ts";
 import { isMade, libraryIn, madeFromSass } from "./made.ts";
+import { codeOnPage, PagesByName } from "./pages-by-name.ts";
 import { onScreen } from "./screens.ts";
 import { drawsWithReact } from "./symbols.ts";
 import type { District, Edge, RepoFile, RepoMap, SourceFile } from "./types.ts";
@@ -97,11 +98,12 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
   const names = new NameIndex(read);
   const unsaid = new AutoImports(read);
   const games = new Games(sources, input.codes);
+  const pages = new PagesByName(sources);
 
   const files: RepoFile[] = [];
   const edges: Edge[] = [];
   for (const file of read) {
-    const found = findRoads(file, resolver, names, unsaid, spare, games);
+    const found = findRoads(file, resolver, names, unsaid, spare, games, pages);
     edges.push(...found.roads);
     const { source, language, refs } = file;
     const library = libraryIn(source.path, source.content, input.repo);
@@ -180,7 +182,7 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
 }
 
 /** Works out where one file's roads lead, which outside packages it uses, and which addresses are broken. */
-function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, unsaid: AutoImports, spare: Resolver | null, games: Games) {
+function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, unsaid: AutoImports, spare: Resolver | null, games: Games, pages: PagesByName) {
   const { source, language, refs } = file;
   const roads = new Map<string, Edge>();
   const external = new Set<string>();
@@ -197,7 +199,7 @@ function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, unsaid:
   /** Files found by matching a name an import gives. They're estimates, so they wait until the exact roads are in. */
   const declaring: string[] = [];
   const aliases = language === "go" ? goAliases(source.content) : undefined;
-  const java = javaOnPage(source);
+  const java = javaOnPage(source), onPage = java ? { language: "java", code: java.code } : codeOnPage(source, gapsOf);
   const specs = [...refs.imports.map((spec) => [language, spec]), ...[...(java?.imports ?? []), ...classesInWebXml(source)].map((spec) => ["java", spec])];
   for (const [language, spec] of specs) {
     // A page's own code can import a library that we left out, like "./vendor/three.module.min.js".
@@ -213,6 +215,7 @@ function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, unsaid:
     }
   }
 
+  for (const { to, link } of pages.usedBy(source, refs.symbols)) addRoad(to, "file", link, true);
   // Exact addresses come before guesses, so a road found both ways isn't marked as an estimate.
   for (const ref of refs.urls) {
     const r = (ref.view ? resolver.view(ref.url, source.path, ref.view) : resolver.url(ref.url, source.path, ref.guess)) ?? (java && !ref.guess ? resolver.url(ref.url, source.path, true) : null) ?? (ref.guess ? null : spare?.url(ref.url, source.path));
@@ -233,7 +236,7 @@ function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, unsaid:
   for (const { to, estimated } of games.usedBy(source)) addRoad(to, "file", false, estimated);
   for (const to of [...declaring, ...unsaid.filesUsedBy(file)]) addRoad(to, "file", false, true);
   const narrowed = new Set<string>();
-  for (const { to, folder } of names.filesUsedBy(java ? { ...file, language: "java", source: { ...source, content: java.code } } : file, folders, external)) {
+  for (const { to, folder } of names.filesUsedBy(onPage ? { ...file, language: onPage.language, source: { ...source, content: onPage.code } } : file, folders, external)) {
     addRoad(to, "file", false, true);
     if (folder !== undefined) narrowed.add(folder);
   }
@@ -248,7 +251,9 @@ function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, unsaid:
 function looksBroken(url: string): boolean {
   const path = url.split(/[?#]/)[0];
   // "@scope/package/style.css" comes from an installed package.
-  if (/^[a-z][\w+.-]*:|^\/\/|^@[\w-]+\/|[{}<>$]/i.test(path) || !/\.(html?|css|js|png|jpe?g|gif|svg|webp|ico|mp4|webm|mp3|woff2?|ttf)$/i.test(path)) return false;
+  // ASP.NET makes "Shop.styles.css" and "_framework/" when it builds the site, and fetches what's in "lib" by itself.
+  // A name like "application-3215…86f7cd7.js" is made by Rails.
+  if (/^[a-z][\w+.-]*:|^\/\/|^@[\w-]+\/|[{}<>$]|^(~?\/)?_(content|framework)\/|\.styles\.css$|-[\da-f]{32,}\.\w+$|^~\/(.+\/)?lib\//i.test(path) || !/\.(html?|css|js|png|jpe?g|gif|svg|webp|ico|mp4|webm|mp3|woff2?|ttf)$/i.test(path)) return false;
   return !mayBeLeftOut(path.replace(/^[./]+/, "")); // we leave these off the map ourselves, so we can't tell
 }
 

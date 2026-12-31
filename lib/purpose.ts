@@ -25,6 +25,8 @@ const DOCUMENTS: [RegExp, string][] = [
 ];
 /** Names that mean the same in every project. */
 const FAMOUS: [RegExp, string][] = [
+  [/^_viewstart\.\w+html$/, "Runs before every page, mostly to choose the layout around it."],
+  [/^_viewimports\.\w+html$|^_imports\.razor$/, "Lists what every page around it can use, so that they don't have to say so themselves."],
   [/^web\.xml$/, "Settings for a website made with Java, such as its first page and which class answers which address."],
   [/^package\.json$/, `${PACKAGES}, its name and its commands.`],
   [/^(requirements.*\.txt|pipfile|go\.mod|gemfile|composer\.json|build\.gradle(\.kts)?|pom\.xml|package\.swift|podfile|pubspec\.yaml|mix\.exs|.+\.(csproj|fsproj|gemspec)|deno\.jsonc?|environment\.ya?ml)$/, `${PACKAGES}, and how to build it.`],
@@ -292,7 +294,11 @@ function namedTests(files: RepoFile[]): (path: string) => boolean {
 }
 
 /** In Rails and Laravel every kind of thing has a folder with these pages, so the folder says what they're about. */
-const EVERY_FOLDER_HAS = /^(index|show|edit|create|new|_?form)$/;
+const EVERY_FOLDER_HAS = /^(index|show|edit|create|new|delete|details?|list|default|_?form)$/i;
+/** The first page of a site made with ASP.NET. Folders with a dot in their names are projects, such as "Shop.Web". */
+const OPENS_THE_SITE = /(^|\/)(((pages|views\/home)\/index\.(cshtml|vbhtml|razor))|([^/]+\.[^/]+\/)default\.aspx)(\.(cs|vb))?$|^default\.aspx(\.(cs|vb))?$/i;
+/** "Cart/Index.cshtml" is about the cart, and "users/edit.html.erb" about editing users. */
+const withFolder = (path: string, base: string) => wordsOf(EVERY_FOLDER_HAS.test(base = base.replace(/(\w)Partial$/, "$1")) ? `${folderOf(path)} ${base.replace(/^(index|default)$/i, "")}` : base);
 /** Kinds of files that say what they're for, whatever is in them. The words of the file's name come after it. */
 const KINDS: [RegExp, string][] = [
   [/(^|\/)nbproject\//, "Settings for NetBeans, the program this project was made with."],
@@ -413,16 +419,20 @@ function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames, s
   if (language === "notebook") return file.about ? `A notebook, with text and code: "${file.about}".` : `A notebook, with text and code, judging by its name about: ${wordsOf(base)}.`;
   const role = !file.symbols?.length || language === "html" ? pageRole(path) : undefined;
   if (role === "layout") return layoutAround(base);
-  if (role) return `A part of a page: ${wordsOf(EVERY_FOLDER_HAS.test(base) ? `${folderOf(path)} ${base.replace("index", "")}` : base)}.`;
+  if (role) return `A part of a page: ${withFolder(path, base)}.`;
+  if (OPENS_THE_SITE.test(path) && !/(^|\/)(areas|admin)\//i.test(path) && !file.about) return `The ${language === "html" ? "" : "code behind the "}first page visitors see.`;
   if (language === "html" && sharesTitle && !EVERY_FOLDER_HAS.test(base)) return `A page: ${wordsOf(base)}. Its title, "${file.about}", is on other pages too.`;
   if (language === "html" && (file.about || !FILLED_IN.test(path))) return file.about ? `The page "${file.about}".` : base === "index" ? "The first page visitors see." : `A page: ${wordsOf(base)}.`;
   if (/(^|\/)(routes\/(web|api|auth)\.php|config\/routes\.rb|urls\.py)$/.test(path)) return "Says which address leads to which code.";
-  if (FILLED_IN.test(path) && (language === "html" || !file.symbols?.length)) return `A template for a page: ${wordsOf(EVERY_FOLDER_HAS.test(base) ? `${folderOf(path)} ${base.replace("index", "")}` : base)}.`;
+  if (FILLED_IN.test(path) && (language === "html" || !file.symbols?.length)) return `A template for a page: ${withFolder(path, base)}.`;
   if (isStyle(file)) {
     return twin ? `How ${shortName(twin)} looks: its colours, sizes and layout.` : `How things look: colours, sizes and layout${/^(index|main|styles?|globals?|app)$/i.test(base) ? "" : `, for ${wordsOf(base)}`}.`;
   }
   if (language === "text") return `A text, judging by its name about: ${wordsOf(base)}.`;
   if (file.made && isDrawing(path)) return withName("How a window of the app looks, as the tool that drew it keeps it", path);
+  // ASP.NET keeps the code of a page in a file of its own, next to it.
+  const behind = /([^/]+)\.(cshtml|vbhtml|razor|aspx|ascx|master)\.(cs|vb)$/i.exec(path)?.[1];
+  if (behind) return `The code behind ${/\.(ascx|master)\./i.test(path) ? "a part of the pages" : "a page"}: ${withFolder(path, behind)}.`;
   if (isServlet(file)) return withName("Answers when a page asks for it or sends it a form", path.replace(/(Servlet|Srv|Controller)(?=\.\w+$)/, ""));
   return withName(KINDS.find(([pattern]) => pattern.test(path))?.[1], path) ?? pageOfTheSite(path);
 }
@@ -469,7 +479,7 @@ function pageOfTheSite(path: string): string | undefined {
 }
 
 /** Every page has it, or it's the only one: "Layout.astro", "layouts/default.vue". */
-const FOR_ALL_PAGES = /^_?(base|baseof|boilerplate|layout|default|main|theme|app|application|index)$/i;
+const FOR_ALL_PAGES = /^_?(base|baseof|boilerplate|layout|default|main|mainlayout|theme|app|application|index)$/i;
 const layoutAround = (name: string) => (FOR_ALL_PAGES.test(name) ? "The layout around the pages: what they all have in common." : `The layout for one kind of page: ${wordsOf(name)}.`);
 /** What Vue calls by itself, or what only passes a value on. */
 const BY_ITSELF = /^(data|setup|created|mounted|updated?|destroyed|get|set|render|load|getStaticPaths)$/;

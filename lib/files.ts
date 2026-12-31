@@ -33,7 +33,7 @@ const LINKABLE = /\.(html?|css|m?js|pdf|docx?|xlsx?|pptx?|epub|zip)$/i;
 /** True for the kinds of files a web page links to. */
 export const canBeLinked = (path: string) => LINKABLE.test(path) || mediaKind(path) !== undefined;
 
-const CODE = /\.(html?|jsp|phtml|s?css|less|[cm]?[jt]sx?|vue|svelte|astro|py|go|java|kts?|scala|rs|rb|cs?|h|cpp|cc|ino|php|swift|dart|gd)$/i;
+const CODE = /\.(html?|jsp|phtml|cshtml|razor|aspx|erb|s?css|less|[cm]?[jt]sx?|vue|svelte|astro|py|go|java|kts?|scala|rs|rb|cs?|h|cpp|cc|ino|php|swift|dart|gd)$/i;
 
 /** Some repos hold only a finished website, in a folder like "dist". Leaving that out would leave an empty map. */
 export function isOnlyABuild(files: { path: string }[], leftOut: LeftOut[]): boolean {
@@ -70,13 +70,13 @@ export const BINARY_EXTENSIONS: readonly string[] = [
 const BINARY_EXT = new Set(BINARY_EXTENSIONS);
 
 /** Pages with gaps in them, which a server or a site maker like Jekyll fills in. */
-export const FILLED_IN = /\.(blade\.php|erb|haml|slim|hbs|handlebars|ejs|pug|jade|njk|jinja2?|j2|tmpl|liquid|mustache|twig|gohtml|cshtml|razor|jspf?|tagx?|phtml|ftlh?)$/;
+export const FILLED_IN = /\.(blade\.php|erb|haml|slim|hbs|handlebars|ejs|pug|jade|njk|jinja2?|j2|tmpl|liquid|mustache|twig|gohtml|cshtml|vbhtml|razor|aspx|ascx|master|jspf?|tagx?|phtml|ftlh?)$/;
 /** A layout that goes around many pages, and a part such as the menu that many pages take in. */
 export const pageRole = (path: string): "layout" | "part" | undefined =>
   !FILLED_IN.test(path) && !/\.html?$/.test(path) ? undefined
-    : /(^|\/)fragments?\/(?!(.+\/)?_?(base|layout)\.)|(^|\/)WEB-INF\/tags\/(?!(.+\/)?layout\.)|(^|\/)(header|footer|nav|navbar|sidebar|topbar)\.\w+$/i.test(path) ? "part"
-    : /(^|\/)(_includes\/(?!layouts\/)|(includes|_?partials?|_widgets?|snippets|sections|_?shortcodes|_markup)\/)|(^|\/)(views|templates)\/(.+\/)?components\/|(^|\/)_(?!base|layout|View(Start|Imports)|Imports)[^/]+$/.test(path) ? "part"
-    : /(^|\/)_?layouts?\/|(^|\/)(views|templates|WEB-INF\/tags)\/(.+\/)?_?(base|layout)\.[\w.]+$/.test(path) ? "layout" : undefined;
+    : /(^|\/)fragments?\/(?!(.+\/)?_?(base|layout)\.)|(^|\/)WEB-INF\/tags\/(?!(.+\/)?layout\.)|(^|\/)(header|footer|nav|navbar|sidebar|topbar)\.\w+$|(^|\/)Shared\/(?!_?(\w*Layout(Page)?|Error|View\w+)\.)[^/]+\.(cshtml|vbhtml|razor)$|Partial\.(cshtml|vbhtml)$/i.test(path) ? "part"
+    : /(^|\/)(_includes\/(?!layouts\/)|(includes|_?partials?|_widgets?|snippets|sections|_?shortcodes|_markup)\/)|(^|\/)([Vv]iews|templates)\/(.+\/)?[Cc]omponents\/|(^|\/)_(?!base|[Ll]ayout|View(Start|Imports)|Imports)[^/]+$/.test(path) ? "part"
+    : /(^|\/)_?layouts?\/|(^|\/)(views|templates|WEB-INF\/tags)\/(.+\/)?_?(base|layout)\.[\w.]+$|(^|\/)(_|\w+)Layout(Page)?\.(cshtml|vbhtml|razor)$|\.master$/.test(path) ? "layout" : undefined;
 
 /** True for files we don't read: images and other media, and the ones that are only here because a page links to them. */
 export const isUnread = (file: { path: string; unread?: boolean }) => !!file.unread || mediaKind(file.path) !== undefined;

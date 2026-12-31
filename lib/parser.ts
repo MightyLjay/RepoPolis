@@ -242,7 +242,10 @@ function withQuietGaps(page: string): string {
     if (close < 0) return out + page.slice(at);
     out += page.slice(at, open + 2) + page.slice(open + 2, close).replace(/[<>"']/g, " ");
     at = close;
-    if (isNote) at = close + 4, out += "  %>";
+    if (isNote) {
+      out += "  %>";
+      at = close + 4;
+    }
   }
 }
 

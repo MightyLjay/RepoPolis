@@ -25,7 +25,7 @@ const EXTENSIONS = new Map(Object.entries({
   css: "css", scss: "scss", sass: "scss", less: "less",
   html: "html", htm: "html",
   // Pages with gaps that a server fills in. Pug looks different: it has no "<" and ">".
-  ejs: "html", hbs: "html", handlebars: "html", njk: "html", twig: "html", liquid: "html", jsp: "html", jspf: "html", pug: "pug", jade: "pug",
+  ejs: "html", hbs: "html", handlebars: "html", njk: "html", twig: "html", liquid: "html", jsp: "html", jspf: "html", cshtml: "html", vbhtml: "html", razor: "html", aspx: "html", ascx: "html", master: "html", pug: "pug", jade: "pug",
   md: "markdown", markdown: "markdown", mdx: "markdown", rst: "markdown", adoc: "markdown", txt: "text",
   ipynb: "notebook",
   json: "json", yml: "yaml", yaml: "yaml", toml: "toml",
