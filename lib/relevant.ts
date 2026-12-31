@@ -1,6 +1,6 @@
 // Finds the files a question is about, by comparing its words with file, folder and function names.
 // No AI involved. It picks what the AI gets to read, and answers by itself when there is no AI.
-import { isSupporting, isUnread } from "./files.ts";
+import { besideTheCode, isSupporting, isUnread } from "./files.ts";
 import { isSecretFile } from "./secrets.ts";
 import type { RepoFile, RepoMap } from "./types.ts";
 
@@ -167,7 +167,8 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
   }
   const sorted = [...scores.values()].sort((a, b) => b.score - a.score || a.file.path.localeCompare(b.file.path));
   // Tests and documents use the same words as the code they're about. Show them only when asked, or when there's nothing else.
-  const main = sorted.filter((m) => aboutTests || !isSupporting(m.file.path));
+  const beside = asked.some((w) => ["website", "site", "homepage"].includes(w)) ? isSupporting : besideTheCode(map);
+  const main = sorted.filter((m) => aboutTests || !beside(m.file.path));
   if (!main.length) return sorted.slice(0, limit);
   // Flask itself has sessions but no login. The app in its tutorial has one, and that's what someone asking about it wants to see.
   const examples = main.some((m) => m.exact) ? [] : sorted.filter((m) => m.exact && isExample(m.file)).slice(0, MOST_EXAMPLES);

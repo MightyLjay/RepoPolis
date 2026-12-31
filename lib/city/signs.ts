@@ -1,5 +1,4 @@
 // The signs above the city, and plain names for folders to put on them.
-import { isSupporting } from "../files.ts";
 import type { CityPlan } from "./layout.ts";
 
 /** A sign floating over a place in the city. Drawn as normal HTML, so text stays sharp at any zoom. */
@@ -103,9 +102,9 @@ export const signPoint = ({ rect, mass }: CityPlan["districts"][number]) => ({ x
  * The project's own code gets its signs first, and then the rest, each from big to small. A library can have more tests
  * and documents than code, and then its first view named everything except the code.
  */
-function priorityOf({ district, rect, buildings }: CityPlan["districts"][number], plan: CityPlan): number {
+function priorityOf({ district, rect, buildings, beside }: CityPlan["districts"][number], plan: CityPlan): number {
   const size = buildings.length + rect.w * rect.d * 0.05;
-  const code = isSupporting(`${district.path}/`) || district.path.startsWith(".") ? 0 : buildings.filter((i) => plan.buildings[i].file.parsedBy !== "none").length / buildings.length;
+  const code = beside || district.path.startsWith(".") ? 0 : buildings.filter((i) => plan.buildings[i].file.parsedBy !== "none").length / buildings.length;
   // Only as big as its share of code: the top folder often has one small "index.js" between twenty settings.
   const counts = code ? size * code : size;
   return (code ? 1000 : 0) + (1000 * counts) / (counts + 500);

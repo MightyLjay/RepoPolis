@@ -9,8 +9,10 @@ import { contextForFile, contextForNames, contextForPurposes, contextForQuestion
 import { answerBySearch, highlightsTour, suggestQuestions } from "../lib/local-answer.ts";
 import { relevantFiles, wordIndex } from "../lib/relevant.ts";
 import { plainFolderName } from "../lib/city/signs.ts";
+import { foldersToRead } from "../lib/purpose.ts";
 import { hideSecrets, isSecretFile } from "../lib/secrets.ts";
 import { checkAnswer, diagramOf, stopOf, toMermaid, type Answer } from "../lib/tour.ts";
+import type { RepoMap } from "../lib/types.ts";
 import { mapOf } from "./helpers.ts";
 
 const SHOP: Record<string, string> = {
@@ -156,6 +158,11 @@ test("a first tour starts at the file that opens the project, and says honestly 
   assert.match(await door({ "_layouts/page.html": "<p>Page</p>", "_layouts/base.html": "<p>Base</p>", "main.css": "p { color: red }" }), /^_layouts\/\w+\.html: No file has a name that says where the project starts/);
   assert.match(await door({ "main.scss": '@use "colours";', "colours.scss": "$red: #f00;" }), /^main\.scss: Judging by its name/);
   assert.match(await door({ "normalize.css": "p { margin: 0 }", "test.html": '<link rel="stylesheet" href="normalize.css">' }, "normalize.css"), /^normalize\.css: It has the name of the project itself/);
+  // Of many packages, the one named after the project. And never a file that a tool built.
+  assert.match(await door({ "packages/shop/src/index.ts": uses("./cart"), "packages/shop/src/cart.ts": "", "packages/shop-native/src/index.ts": uses("../../shop/src/index", "./app"), "packages/shop-native/src/app.ts": "" }, "shop"), /^packages\/shop\/src\/index\.ts:/);
+  const packages = await mapOf({ "app/README.md": "# An app", "packages/a/README.md": "# A", "packages/shop/README.md": "# Shop", "packages/shop/index.ts": "" });
+  assert.equal(highlightsTour({ ...packages, repo: { ...packages.repo, name: "shop" } }).stops[0].path, "packages/shop/README.md", "the readme of the project itself");
+  assert.match(await door({ "js/dist/index.js": uses("./cart"), "js/dist/cart.js": "", "js/src/shop/index.js": uses("./cart"), "js/src/shop/cart.js": "" }), /^js\/src\/shop\/index\.js:/);
   // A file that leads nowhere doesn't "lead to 0 other places".
   assert.equal(await door({ "main.ts": "export const a = 1;" }), "main.ts: Judging by its name, the project starts here.");
 });
@@ -450,4 +457,23 @@ test("in a C# project with more tests than code, the tour and the answers show t
   assert.deepEqual(map.edges.filter((e) => e.from.startsWith("src/Shop/")).map((e) => e.to), ["src/Shop/Cart.cs"], "code has no road to a test that happens to have a class with the same name");
   assert.deepEqual(relevantFiles(map, "How is an order sent?").map((m) => m.file.path).filter((p) => p.includes("Test")), []);
   assert.ok(relevantFiles(map, "How do the tests send an order?").some((m) => m.file.path.includes("UnitTests")), "asked for, they are there");
+});
+
+test("a library's website is beside its code, and a website that is the product isn't", async () => {
+  const website = { "website/index.html": '<link rel="stylesheet" href="style.css"><script src="order.js"></script><a href="help.html">Help</a>', "website/help.html": '<link rel="stylesheet" href="style.css"><script src="order.js"></script>', "website/style.css": "p { margin: 0 }", "website/order.js": `function sendOrder() {}\n${"function order() {}\n".repeat(60)}` };
+  const server = { "server/orders.ts": 'import { cart } from "./cart";\nexport const sendOrder = () => cart;', "server/cart.ts": "export const cart = 1;" };
+  const named = async (name: string, files: Record<string, string>) => { const map = await mapOf(files); return { ...map, repo: { ...map.repo, name } }; };
+  const onWebsite = (paths: string[]) => paths.filter((path) => path.startsWith("website/"));
+  const tour = (map: RepoMap) => onWebsite(highlightsTour(map).stops.map((s) => s.path));
+  const answer = (map: RepoMap, question: string) => onWebsite(relevantFiles(map, question).map((m) => m.file.path));
+
+  for (const library of [await named("orders-js", { ...website, ...server }), await named("shop", { ...website, ...server, "website/docusaurus.config.js": "module.exports = {}" })]) {
+    assert.deepEqual(tour(library), [], "the tour goes through the library");
+    assert.deepEqual(answer(library, "How is an order sent?"), []);
+    assert.ok(answer(library, "How does the website send an order?").length, "asked for, it's there");
+    assert.ok(foldersToRead(library)[0].path.startsWith("server"), "the list of files starts with the code");
+  }
+  const product = await named("shop", { ...website, ...server });
+  assert.equal(highlightsTour(product).stops.find((s) => s.title === "The front door")?.path, "website/index.html");
+  assert.ok(answer(product, "How is an order sent?").length);
 });

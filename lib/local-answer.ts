@@ -1,5 +1,5 @@
 // Answers without AI: which files a question is about, with facts from the map as captions.
-import { isSupporting, isTest, isUnread } from "./files.ts";
+import { besideTheCode, isSupporting, isTest, isUnread } from "./files.ts";
 import { isGeneral, relevantFiles, wordsIn } from "./relevant.ts";
 import { isSecretFile } from "./secrets.ts";
 import { diagramOf, type Answer, type Stop } from "./tour.ts";
@@ -63,12 +63,15 @@ const FIRST_NAMES = /^(main|index|app|server|cli|__main__|manage|program|lib|mod
 const isStyle = (f: RepoFile) => /^(css|scss|sass|less)$/.test(f.language);
 
 const depth = (f: RepoFile) => f.path.split("/").length;
+/** True in a folder with the name of the project itself, such as "packages/zod" in Zod. */
+const isInOwn = (f: RepoFile, map: RepoMap) => f.path.toLowerCase().split("/").slice(0, -1).includes(map.repo.name.toLowerCase());
 
 /**
  * The file a project most likely starts with, and why we think so. From a real front door you can walk to much of the
  * project, which leaves out the "run.js" of a small helper. Of the files that lead that far, the one closest to the top
  * wins: "src/index.ts" is the door of the project, "src/jsx/index.ts" only that of one of its folders. When two are as
  * close and one opens the other, the walk starts at the one that opens: "public/index.php" before "bootstrap/app.php".
+ * A project with many packages starts in the one with its own name: "packages/formik", and not "packages/formik-native".
  */
 function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, number>): { file: RepoFile; why: string; isGuess?: boolean } | null {
   const stem = (f: RepoFile) => nameOfFile(f.path).replace(/\.[^.]+$/, "");
@@ -93,11 +96,13 @@ function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, numbe
     const some = files.sort((a, b) => depth(a) - depth(b) || roads(b) - roads(a)).slice(0, 80).map((file) => ({ file, far: reach(file) }));
     const furthest = Math.max(...some.map((s) => s.far));
     const doors = some.filter((s) => s.far >= furthest / 2).map((s) => s.file);
-    const door = doors.sort((a, b) => depth(a) - depth(b) || Number(isFirst(b)) - Number(isFirst(a)) || roads(b) - roads(a))[0];
+    const door = doors.sort((a, b) => depth(a) - depth(b) || Number(isInOwn(b, map)) - Number(isInOwn(a, map)) || Number(isFirst(b)) - Number(isFirst(a)) || roads(b) - roads(a))[0];
     const opens = (a: RepoFile, b: RepoFile) => next.get(a.path)?.includes(b.path) ?? false;
-    return doors.find((f) => depth(f) === depth(door) && isFirst(f) === isFirst(door) && opens(f, door) && !opens(door, f)) ?? door;
+    return doors.find((f) => depth(f) === depth(door) && isInOwn(f, map) === isInOwn(door, map) && isFirst(f) === isFirst(door) && opens(f, door) && !opens(door, f)) ?? door;
   };
-  const named = first(code.filter((f) => isFirst(f) || isNamesake(f) || stem(f).toLowerCase() === project));
+  const withName = code.filter((f) => isFirst(f) || isNamesake(f) || stem(f).toLowerCase() === project);
+  const written = withName.filter((f) => !/(^|\/)dist\//.test(f.path)); // a tool made what's in "dist"
+  const named = first(written.length ? written : withName);
   if (named) return { file: named, why: isFirst(named) ? "Judging by its name, the project starts here." : "It has the name of the project itself, so that's most likely where it starts." };
   const pack = first(code.filter((f) => stem(f) === "__init__" && f.path.includes("/")));
   if (pack) return { file: pack, why: `Python opens this file first when other code asks for "${pack.path.split("/").at(-2)}".` };
@@ -122,7 +127,8 @@ function aboutTour(stops: Stop[], knowsStart: boolean): string {
 
 /** A first walk through any project: its readme, where it starts, what everything leans on, and its tests. */
 export function highlightsTour(map: RepoMap): Answer {
-  const code = map.files.filter(isCode);
+  const beside = besideTheCode(map);
+  const code = map.files.filter((f) => isCode(f) && !beside(f.path));
   const leaving = new Map<string, number>();
   for (const e of map.edges) leaving.set(e.from, (leaving.get(e.from) ?? 0) + 1);
   const stops: Stop[] = [];
@@ -130,7 +136,9 @@ export function highlightsTour(map: RepoMap): Answer {
     if (file && !stops.some((s) => s.path === file.path)) stops.push({ path: file.path, title, caption });
   };
 
-  const readme = map.files.filter(isReadme).sort((a, b) => depth(a) - depth(b) || a.path.length - b.path.length)[0]; // "readme.md" before "readme_zh-CN.md"
+  // Zod's top folder only has a link to its readme, which lies in "packages/zod". The one in "packages/tsc" says nothing about Zod.
+  const isOwn = (f: RepoFile) => depth(f) === 1 || isInOwn(f, map);
+  const readme = map.files.filter(isReadme).sort((a, b) => Number(isOwn(b)) - Number(isOwn(a)) || depth(a) - depth(b) || a.path.length - b.path.length)[0]; // "readme.md" before "readme_zh-CN.md"
   add(readme, "The welcome sign", "The readme. It says what the project is for and how to run it, so start here.");
 
   const door = frontDoor(map, code, leaving), start = door?.file;
@@ -180,11 +188,12 @@ const QUESTIONS: [question: string, subject: string][] = [
 
 /** Example questions this project can actually answer, judged by the names in it. */
 export function suggestQuestions(map: RepoMap, most = 3): string[] {
+  const beside = besideTheCode(map);
   return QUESTIONS.map(([question, subject]) => {
     const words = new Set(wordsIn(subject));
     const isAbout = ({ path, symbols }: RepoFile) => [path, ...(symbols ?? []).map((s) => s.name)].some((name) => wordsIn(name).some((w) => words.has(w)));
     // Only when the project's own code is about it. GitHub's "pull request" template doesn't say how requests work.
-    const found = relevantFiles(map, question, 3).filter(({ file }) => file.parsedBy !== "none" && (subject.startsWith("test") || !isSupporting(file.path)));
+    const found = relevantFiles(map, question, 3).filter(({ file }) => file.parsedBy !== "none" && (subject.startsWith("test") || !beside(file.path)));
     return { question, best: found.find(({ file }) => isAbout(file)) };
   })
     .filter((q) => q.best && q.best.score > 4)

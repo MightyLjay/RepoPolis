@@ -1,5 +1,5 @@
 // Rules for which files become buildings in the city.
-import type { SourceFile } from "./types.ts";
+import type { RepoMap, SourceFile } from "./types.ts";
 
 export const LIMITS = {
   /** Biggest single file to read. Bigger files are usually generated or data. */
@@ -116,6 +116,23 @@ export const isTest = (path: string) => isInTests(path) || TEST_FILE.test(path);
  * A folder "demo" inside the code is often the project's own demo mode, so only one at the top counts.
  */
 export const isSupporting = (path: string) => isTest(path) || AROUND_THE_CODE.test(path);
+
+const WEBSITE = /^(website|site|www|homepage)\//i;
+/** "immutable-js" and "src/Immutable.js" → "immutable" */
+const plainName = (name: string) => name.slice(name.lastIndexOf("/") + 1).toLowerCase().replace(/[-_.](js|ts|py|rb|go|php|java)$/, "").replace(/[^a-z0-9]/g, "");
+
+/**
+ * Like `isSupporting`, and it also knows the website about a library: Retrofit's holds 678 files, more than its code.
+ * In other projects the website is the product. Then nothing outside it has the name of the project, as "Retrofit.java"
+ * does, and it holds no settings of Docusaurus, which only makes sites with documentation.
+ */
+export function besideTheCode({ repo, files }: Pick<RepoMap, "repo" | "files">): (path: string) => boolean {
+  if (!files.some((f) => WEBSITE.test(f.path))) return isSupporting;
+  const name = plainName(repo.name);
+  const isAbout = files.some(({ path, parsedBy }) =>
+    WEBSITE.test(path) ? /^[^/]+\/docusaurus\.config\.\w+$/.test(path) : parsedBy !== "none" && !isSupporting(path) && plainName(path.replace(/\.[^./]+$/, "")) === name);
+  return isAbout ? (path) => isSupporting(path) || WEBSITE.test(path) : isSupporting;
+}
 
 /**
  * Picks what goes on the map when a project has more files than fit. Sample files for tests leave first,

@@ -1,6 +1,6 @@
 // Turns map data into a city plan: where each district and building stands and how big it is.
 // No 3D code here, so it can be tested without a browser.
-import { isUnread, mediaKind } from "../files.ts";
+import { besideTheCode, isUnread, mediaKind } from "../files.ts";
 import type { District, RepoFile, RepoMap } from "../types.ts";
 import { centerOf, inset, treemap, type Rect } from "./treemap.ts";
 
@@ -35,6 +35,8 @@ export interface DistrictPlot {
   park?: Rect;
   /** Average building height, for the simple block shown from far away. */
   mass: number;
+  /** Tests, documents or the website about a library: beside the project's own code. */
+  beside: boolean;
 }
 
 export interface CityPlan {
@@ -94,6 +96,7 @@ export function planCity(map: RepoMap): CityPlan {
   const depth = Math.sqrt(total / 1.35); // a bit wider than deep, like a screen
   const ground: Rect = { x: -total / depth / 2, z: -depth / 2, w: total / depth, d: depth };
 
+  const beside = besideTheCode(map);
   const plots: DistrictPlot[] = new Array(districts.length);
   const buildings: Building[] = new Array(map.files.length);
   const quarters = treemap(groupArea, ground);
@@ -108,7 +111,7 @@ export function planCity(map: RepoMap): CityPlan {
         buildings[files[k]] = placeBuilding(map.files[files[k]], files[k], index, plot);
       });
       const mass = files.reduce((sum, i) => sum + buildings[i].h, 0) / files.length;
-      plots[index] = { district: districts[index], index, rect, cell, park, buildings: files, mass };
+      plots[index] = { district: districts[index], index, rect, cell, park, buildings: files, mass, beside: beside(`${districts[index].path}/`) };
     });
   });
 

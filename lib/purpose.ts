@@ -1,7 +1,7 @@
 // One plain sentence for every file: what is it for? Made from the map alone, so it's there at once, for every
 // project, without AI. Famous names come first, then the author's own words, then what the file's name, its
 // contents and its roads say.
-import { isInTests, isSupporting, isUnread, mediaKind } from "./files.ts";
+import { besideTheCode, isInTests, isSupporting, isUnread, mediaKind } from "./files.ts";
 import { filesByUse } from "./city/floors.ts";
 import { mainSymbol, outerSymbols } from "./opening.ts";
 import { isSecretFile } from "./secrets.ts";
@@ -149,7 +149,8 @@ export function foldersToRead(map: RepoMap): { path: string; files: RepoFile[] }
   const inside = new Map<string, RepoFile[]>(map.districts.map((d) => [d.path, []]));
   const isReadme = (f: RepoFile) => /^readme/i.test(nameOfFile(f.path));
   for (const f of filesByUse(map.files).sort((a, b) => Number(isReadme(b)) - Number(isReadme(a)))) inside.get(f.district)?.push(f);
-  const place = (path: string) => (path === "(root)" ? 0 : path.startsWith(".") ? 3 : isSupporting(`${path}/`) ? 2 : 1);
+  const beside = besideTheCode(map);
+  const place = (path: string) => (path === "(root)" ? 0 : path.startsWith(".") ? 3 : beside(`${path}/`) ? 2 : 1);
   return [...inside].map(([path, files]) => ({ path, files })).sort((a, b) => place(a.path) - place(b.path) || b.files.length - a.files.length);
 }
 

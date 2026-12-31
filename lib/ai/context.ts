@@ -2,7 +2,7 @@
 // GitHub repos. For a picked folder it runs in the browser, so only these parts ever leave the computer.
 import { z } from "zod";
 import { relevantFiles, wordsIn } from "../relevant.ts";
-import { isSupporting, isUnread } from "../files.ts";
+import { besideTheCode, isUnread } from "../files.ts";
 import { Problem } from "../problem.ts";
 import { filesToExplain, TOGETHER } from "../purpose.ts";
 import { hideSecrets, isSecretFile } from "../secrets.ts";
@@ -62,7 +62,8 @@ const projectName = (map: RepoMap) => (map.repo.owner ? `${map.repo.owner}/${map
 export async function contextForQuestion(map: RepoMap, question: string, read: ReadFile): Promise<AskContext> {
   const matches = relevantFiles(map, question, 60).map((m) => m.file);
   const usable = map.files.filter((f) => !isUnread(f) && !isSecretFile(f.path));
-  const busiest = usable.filter((f) => !isSupporting(f.path)).sort((a, b) => b.importedBy - a.importedBy || b.lines - a.lines);
+  const beside = besideTheCode(map);
+  const busiest = usable.filter((f) => !beside(f.path)).sort((a, b) => b.importedBy - a.importedBy || b.lines - a.lines);
   const chosen = [...new Set([...matches, ...busiest, ...usable])].slice(0, MAX.files);
 
   // A general question ("How does this work?") matches no names. Then the readme and the busiest files say most.
