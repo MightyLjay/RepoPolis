@@ -681,6 +681,31 @@ test("no two results in the search list look the same", async () => {
   assert.deepEqual(rows("web/pay.ts"), ["pay.ts | web/pay.ts"]);
 });
 
+test("a stop says what the author wrote about the file, when there's something", async () => {
+  const uses = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`src/part${i}.ts`, 'import "./types.ts";\nimport "./store.ts";\n']));
+  const map = await mapOf({
+    "src/main.ts": '// Opens the "corner shop" in the morning.\nimport "./part0.ts";\nimport "./part1.ts";\n',
+    "src/types.ts": "// The shapes of everything the shop sells.\n\nexport interface Bread {}\nexport interface Milk {}\nexport interface Cheese {}\n",
+    "src/store.ts": `export function save() {}\nexport function load() {}\nexport function empty() {}\n${"// a\n".repeat(30)}`,
+    ...uses(4),
+  });
+  const caption = (title: string) => highlightsTour(map).stops.find((s) => s.title === title)?.caption;
+  assert.equal(caption("The front door"), `Judging by its name, the project starts here. Its author wrote: "Opens the 'corner shop' in the morning." It leads to 2 other places.`);
+  assert.equal(caption("The crossroads"), 'Its author wrote: "The shapes of everything the shop sells." 4 other files use it. A change here can be felt in all of them.');
+  // Without a word from the author, it's what the file holds.
+  assert.equal(caption("The power station"), "It holds 3 named pieces, such as save and load. 4 other files use it. A change here can be felt in all of them.");
+  assert.equal(answerBySearch(map, "Where is types.ts?").stops[0].caption.replace(/^.*?\. /, ""), 'Its author wrote: "The shapes of everything the shop sells." 4 other files use it.');
+  // A file that only passes on what's in others says which ones. The number of its lines tells nobody anything.
+  const passesOn = (names: string[]) => names.map((name) => `export * from "./${name}.ts";\n`).join("");
+  const shelf = await mapOf({ "src/index.ts": passesOn(["bread", "milk", "cheese", "eggs"]), "src/two.ts": passesOn(["bread", "milk"]), ...Object.fromEntries(["bread", "milk", "cheese", "eggs"].map((name) => [`src/${name}.ts`, "export const a = 1;\n"])) });
+  assert.match(answerBySearch(shelf, "Where is index.ts?").stops[0].caption, /It leads on to bread\.ts, milk\.ts and 2 other files\.$/);
+  assert.match(answerBySearch(shelf, "Where is two.ts?").stops[0].caption, /It leads on to bread\.ts and milk\.ts\.$/);
+  assert.match(answerBySearch(shelf, "Where is eggs.ts?").stops[0].caption, /It has 1 line\. 1 other file uses it\.$/);
+  // "package.json" and the like have a sentence of their own, which says more than a comment in them.
+  const famous = await mapOf({ "Makefile": "# Small jobs for the shop owner.\nall:\n\techo hi\n" });
+  assert.doesNotMatch(answerBySearch(famous, "Where is the Makefile?").stops[0]?.caption ?? "", /author/);
+});
+
 test("a name that's many times in one file leaves room for the others in the search list", async () => {
   const run = (of: string, times: number) => `public class ${of} {\n${Array.from({ length: times }, (_, i) => `  public void Run(${Array.from({ length: i }, (_, j) => `int n${j}`).join(", ")}) {}`).join("\n")}\n}\n`;
   const map = await mapOf({ "src/Policy.cs": run("Policy", 9), "src/Timer.cs": run("Timer", 1), "src/Runner.cs": "public class Runner {\n  public void Rerun() {}\n}\n" });

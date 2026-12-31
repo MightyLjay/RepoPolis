@@ -46,8 +46,19 @@ test("licences, tool notes and other small print aren't what a file is for", () 
   nothing("a.py", '"""add shops\n\nRevision ID: 1975ea83b712\nRevises: 27c6a30d7c24\nCreate Date: 2024-01-05 10:22\n"""\nfrom alembic import op\n');
   nothing("a.js", "// import React from 'react'\nimport y from 'y';\n");
   nothing("a.sh", "#!/bin/bash\n# Exit immediately if a command fails\nset -e\n");
+  nothing("a.css", "/* Table of contents\n-----------------\n- Grid\n- Base Styles\n- Typography */\n\nbody { margin: 0 }\n");
+  nothing("a.js", "/* eslint\n  no-console: 0,\n  semi: 0 */\nimport x from 'y';\n");
   // The licence is skipped, and what comes after it still counts.
   assert.equal(openingWords("a.js", "/*! MIT License © Someone */\n\n// Opens the shop in the morning.\nimport x from 'y';\n"), "Opens the shop in the morning.");
+  // And so is a line for a tool, also when it touches what the author wrote.
+  const lines = ["# -*- coding: utf-8 -*-", "# coding: utf-8", "# frozen_string_literal: true", "# isort: skip_file", "# ruff: noqa: T201 - printing is its job", "# mypy: ignore-errors", "# pylint: disable=all", "# type: ignore", "# shellcheck disable=SC2034"];
+  for (const line of lines) for (const text of [`${line}\n# Opens the shop in the morning.\n`, `# Opens the shop in the morning.\n${line}\n`, `${line}\n\n# Opens the shop in the morning.\n`])
+    assert.equal(openingWords("a.py", `${text}import x\n`), "Opens the shop in the morning.", text);
+  for (const line of ["// @ts-check", "// @flow", "// eslint-disable-next-line no-console", "/* eslint-disable */", "/* eslint no-console: 0 */", "// prettier-ignore", "/* cspell:words brood melk */", "//go:build linux"])
+    assert.equal(openingWords("a.ts", `${line}\n// Opens the shop in the morning.\nimport x from 'y';\n`), "Opens the shop in the morning.", line);
+  // Someone can also write about those tools.
+  for (const text of ["ESLint rules for the code of the shop.", "Type-safe answers from the shop.", "Prettier prices for the shop.", "Encoding: turns bread into bytes.", "Mypy plugin that knows about bread.", "V8 engine for the oven."])
+    assert.equal(openingWords("a.ts", `// ${text}\nimport x from 'y';\n`), text);
 });
 
 test("a comment on the main class or function counts for a file that opens with none", async () => {

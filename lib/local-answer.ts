@@ -1,6 +1,6 @@
 // Answers without AI: which files a question is about, with facts from the map as captions.
 import { besideTheCode, isSupporting, isTest, isUnread } from "./files.ts";
-import { OPENS_AN_APP } from "./purpose.ts";
+import { authorsWords, OPENS_AN_APP } from "./purpose.ts";
 import { isGeneral, relevantFiles, type Match, wordIndex, wordsIn } from "./relevant.ts";
 import { isSecretFile } from "./secrets.ts";
 import { diagramOf, type Answer, type Stop } from "./tour.ts";
@@ -17,7 +17,7 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
   const ordered = [...called.map((m) => m.file), ...inOrderOfUse(map, good.filter((m) => !m.called).map((m) => m.file))];
   const wordsOf = new Map(good.map((m) => [m.file.path, m.words]));
   const names = namesOfFiles(ordered.map((f) => f.path), map.files);
-  const stops = ordered.map((file): Stop => ({ path: file.path, title: names.get(file.path)!, caption: `${found(wordsOf.get(file.path)!)} ${facts(file)}` }));
+  const stops = ordered.map((file): Stop => ({ path: file.path, title: names.get(file.path)!, caption: `${found(wordsOf.get(file.path)!)} ${facts(file, map)}` }));
   return {
     question,
     text: called.length
@@ -46,10 +46,24 @@ function whereItIs(called: Match[], stops: Stop[]): string {
 
 const found = (words: string[]) => (words.length ? `Found by ${words.slice(0, 3).map((w) => `"${w}"`).join(", ")}.` : "Found next to the others.");
 
-/** "Holds 12 functions, such as login and logout. 7 other files use it." */
-function facts(file: RepoFile): string {
+/** 'Its author wrote: "Keeps people logged in."' */
+const inOwnWords = (file: RepoFile) => {
+  const words = authorsWords(file);
+  return words && `Its author wrote: "${words.replaceAll('"', "'")}"`;
+};
+
+/** Many an "index.ts" holds nothing itself: "It leads on to cart.ts, pay.ts and 3 other files." */
+function leadsTo(file: RepoFile, map: RepoMap): string | undefined {
+  const paths = [...new Set(map.edges.filter((e) => e.from === file.path && e.to !== file.path && e.type === "import" && e.kind !== "folder").map((e) => e.to))];
+  if (!paths.length) return undefined;
+  const names = [...namesOfFiles(paths, map.files).values()], left = paths.length - 2;
+  return `It leads on to ${left > 0 ? `${names[0]}, ${names[1]} and ${count(left, "other file")}` : names.join(" and ")}.`;
+}
+
+/** What its author wrote, or else "It holds 12 named pieces, such as login and logout." And then "7 other files use it." */
+function facts(file: RepoFile, map: RepoMap): string {
   const names = [...new Set((file.symbols ?? []).filter((s) => s.kind !== "method" || !s.name.startsWith("_")).map((s) => s.name))];
-  const holds = names.length ? `It holds ${names.length > 2 ? `${names.length} named pieces, such as ${names[0]} and ${names[1]}` : names.join(" and ")}.` : `It has ${count(file.lines, "line")}.`;
+  const holds = inOwnWords(file) ?? (names.length ? `It holds ${names.length > 2 ? `${names.length} named pieces, such as ${names[0]} and ${names[1]}` : names.join(" and ")}.` : leadsTo(file, map) ?? `It has ${count(file.lines, "line")}.`);
   const used = file.importedBy ? ` ${count(file.importedBy, "other file")} ${file.importedBy === 1 ? "uses" : "use"} it.` : "";
   return holds + used;
 }
@@ -201,17 +215,17 @@ export function highlightsTour(map: RepoMap): Answer {
   add(readme, "The welcome sign", "The readme. It says what the project is for and how to run it, so start here.");
 
   const door = frontDoor(map, code, leaving, beside), start = door?.file;
-  if (door) add(door.file, "The front door", `${door.why}${leaving.get(door.file.path) ? ` It leads to ${count(leaving.get(door.file.path)!, "other place")}.` : ""}`);
+  if (door) add(door.file, "The front door", `${[door.why, inOwnWords(door.file)].filter(Boolean).join(" ")}${leaving.get(door.file.path) ? ` It leads to ${count(leaving.get(door.file.path)!, "other place")}.` : ""}`);
 
   // Protocol code that a tool made can be used by everything, but nobody reads or changes it. Some projects have nothing else.
   const byHand = code.some((f) => !f.made) ? code.filter((f) => !f.made) : code;
   const busiest = [...byHand].sort((a, b) => b.importedBy - a.importedBy).filter((f) => f.importedBy > 1 && f !== start).slice(0, 3);
   const titles = ["The power station", "The crossroads", "The shared workshop"];
-  busiest.forEach((f, i) => add(f, titles[i], `${facts(f)} A change here can be felt in all of them.`));
+  busiest.forEach((f, i) => add(f, titles[i], `${facts(f, map)} A change here can be felt in all of them.`));
 
   const biggest = [...byHand].sort((a, b) => b.lines - a.lines)[0];
   const isLongest = !code.some((f) => f.made && f.lines > biggest.lines);
-  if (biggest) add(biggest, "The tallest tower", `The longest piece of code${isLongest ? "" : " that people wrote themselves"}, with ${count(biggest.lines, "line")}.${facts(biggest).replace(/^It has [\d,]+ lines?\./, "").replace(/^(?=It)/, " ")}`);
+  if (biggest) add(biggest, "The tallest tower", `The longest piece of code${isLongest ? "" : " that people wrote themselves"}, with ${count(biggest.lines, "line")}.${facts(biggest, map).replace(/^It has [\d,]+ lines?\./, "").replace(/^(?=\S)/, " ")}`);
 
   const tests = map.files.filter((f) => isTestCode(f) && !f.made).sort((a, b) => b.lines - a.lines)[0];
   add(tests, "The inspector", "The biggest test file. Tests show how each piece is meant to be used, which makes them good reading.");

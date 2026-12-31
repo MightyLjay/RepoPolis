@@ -188,10 +188,13 @@ const isStyle = ({ language }: RepoFile) => ["css", "scss", "less"].includes(lan
 function purposeOf(file: RepoFile, roads: Around): Purpose {
   const famous = byName(file);
   if (famous) return { text: famous, by: "map" };
-  // The title of a page or a document isn't a sentence, so it gets one around it.
-  if (file.about && !["markdown", "html", "notebook"].includes(file.language)) return { text: file.about, by: "author" };
+  const own = authorsWords(file);
+  if (own) return { text: own, by: "author" };
   return { text: byPlace(file, roads) ?? byContents(file, roads), by: "map" };
 }
+
+/** What the author wrote about a file. The title of a page or a document isn't a sentence, so that one gets a sentence around it. */
+export const authorsWords = (file: RepoFile) => (["markdown", "html", "notebook"].includes(file.language) || byName(file) ? undefined : file.about);
 
 function byName({ path, language }: RepoFile): string | undefined {
   const name = nameOfFile(path).toLowerCase();

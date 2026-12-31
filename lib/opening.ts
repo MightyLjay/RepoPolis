@@ -35,8 +35,11 @@ const BEFORE = /^(["']use \w+["'];?|#!.*|<\?php|---|<script[^>]*>|declare\(stric
 const OPENS = /^(import|from|use|using|package|namespace|module|require|require_relative|@?include|#include|name:|["']use )\b/;
 
 const SMALL_PRINT = /copyright|\(c\) *\d{4}|©|licen[sc]ed? |@licen[sc]e|licen[sc]e\)|spdx-|all rights reserved|permission is hereby|created by .+ on /i;
-/** Notes for tools, and to the author. */
-const FOR_TOOLS = /^(\W*(es|js|ts|style|pretti|swift|bio|ox)(lint|hint|er|me)\b|prettier|istanbul|c8 |v8 |@?ts-|globals? |flake8|pylint|mypy|type:|noqa|vim?:|-\*-|(file)?encoding|coding[:=]|frozen_string|typed:|warn_indent|rubocop|shellcheck|nosec|webpack|@?jsx|<reference|#?(end)?region|(todo|fixme|hack|xxx|note)\b|syntax ?=|yaml-language|go:|\+build|source(mapping)?url|nolint|flow-typed|warning\b|(this (file|code) (is|was|has been) )?(auto(matically)?[- ]?generated\b|generated (by|from|with|on|using)\b)|(revision id|revises|create date|author|date|version|file(name)?)\s*:)/i;
+/** Other notes for tools, and to the author. */
+const FOR_TOOLS = /^((es|js|ts)(lint|hint) [\w@/-]+:|globals? |type:|webpack|<reference|#?(end)?region|(todo|fixme|hack|xxx|note)\b|syntax ?=|yaml-language|source(mapping)?url|flow-typed|warning\b|(this (file|code) (is|was|has been) )?(auto(matically)?[- ]?generated\b|generated (by|from|with|on|using)\b)|(revision id|revises|create date|author|date|version|file(name)?)\s*:)/i;
+/** One line that's only for a tool, also right above or below what the author says: "eslint-disable no-console". */
+const TOOL_LINE = /^[\s#*]*((es|js|ts|style|swift|ox|markdown|html)(lint|hint)([-: ]+(disable|enable|env|ignore|configure)\b| [\w@/-]+: ?\S)|(prettier|biome|deno|istanbul|c8|v8|swiftformat|shellcheck|phpcs|rubocop|psalm|codespell|cspell|spell-checker)[-: ]+(ignore|disable|enable|words?|source|skip|suppress)\b|clang-format (off|on)\b|(isort|ruff|pyright|pyre|yapf|fmt|flake8|pylint|mypy|noqa|typed|vim?): ?\w|type: ?ignore|go:[a-z]|@?ts-(check|nocheck|ignore|expect-error)\b|@((no)?flow|format|generated|prettier|jest-environment|jsx\w*)\b|-\*-|(file)?(en)?coding ?[:=] ?[\w-]+\W*$|(frozen_string_literal|warn_indent|shareable_constant_value):|(noqa|nosec|nolint|\+build)\b)/i;
+const LIST_OF_PARTS = /^(table of )?contents\W*$/i;
 /** What GitHub puts in the workflow files it makes for you, and Create React App in "setupTests.js". It's the same in every project. */
 const SAME_EVERYWHERE = /^(for most projects, this workflow file will not need|this workflow uses actions that are not certified|jest-dom adds custom jest matchers)/i;
 /** What to do before you run an example. */
@@ -106,9 +109,10 @@ function fromTheTop(top: string, marks: Marks, name: string, main: CodeSymbol | 
     }
     const comment = commentAt(lines, i, marks);
     if (!comment) return belowImports(lines, i, marks, name); // here the code starts
+    i = comment.next;
+    if (comment.text.every((l) => !l.trim() || TOOL_LINE.test(l.trim()))) continue; // as if it weren't there
     const isFirst = !seen;
     seen = true;
-    i = comment.next;
     // Right above one of several functions, it's about that function only.
     const below = symbols.find((s) => s.line >= i + 1 && s.line <= i + 3 && lines.slice(i, s.line - 1).every(isDecoration));
     // And further down, a comment that touches a line of code is about that line.
@@ -233,6 +237,10 @@ function firstSentence(comment: string[], name: string): string | undefined {
     open = "";
   };
   for (const line of lines) {
+    if (TOOL_LINE.test(line)) {
+      close();
+      continue;
+    }
     const text = line.replace(/^[@\\](file|fileoverview|overview|brief|summary|description)\b:?\s*/, "");
     const isTag = /^([@\\]\w|<(param|typeparam|returns|exception)\b)/.test(text);
     if (/^<(\/summary|remarks|example)\b/.test(text)) {
@@ -255,7 +263,7 @@ function firstSentence(comment: string[], name: string): string | undefined {
   for (const paragraph of paragraphs) {
     const text = plain(paragraph, name);
     if (SAME_EVERYWHERE.test(text)) return undefined;
-    if (FOR_TOOLS.test(text) || TO_DO_FIRST.test(text) || looksLikeCode(text) || !saysSomething(text)) continue;
+    if (FOR_TOOLS.test(text) || LIST_OF_PARTS.test(text) || TO_DO_FIRST.test(text) || looksLikeCode(text) || !saysSomething(text)) continue;
     const first = sentence(text);
     const shown = clip(first, LONGEST);
     if (saysSomething(first) && !tellsASecret(shown) && hideSecrets(first) === first) return shown;
