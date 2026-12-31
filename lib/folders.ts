@@ -1,6 +1,7 @@
 // Decides which folders of a project we read. Tools put finished copies and other people's code next to
 // the code someone wrote, in folders with ordinary names: "build" can hold what a tool made, or the
 // project's own code for building things. What's around a folder and inside it tells which one it is.
+import { isCopiedLibrary } from "./copied-libraries.ts";
 import { isUnityNote } from "./games.ts";
 import { LIMITS, canBeLinked, groupOf, isOnlyABuild, mediaKind, mostTelling, skipsFile, type LeftOut } from "./files.ts";
 import { dirOf, joinPath, nameOf } from "./paths.ts";
@@ -79,7 +80,7 @@ export function folderRule(name: string, { parent, beside, inside, namesIn }: Su
     case "vendor":
       return OWN_VENDOR.test(parent) ? "read" : "names";
     default:
-      return parent && COPIED_FOR_PHP.test(name) ? "names" : "read";
+      return (parent && COPIED_FOR_PHP.test(name)) || isCopiedLibrary(name, parent, inside) ? "names" : "read";
   }
 }
 
