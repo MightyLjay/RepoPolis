@@ -75,6 +75,17 @@ test.describe("on a phone", () => {
     }
   });
 
+  test("two functions with the same name can be told apart in the search list", async ({ page }, info) => {
+    const add = (what: string) => `export function addBread() {\n  return "${what}";\n}\n`;
+    await pickFolder(page, info.outputPath("twins"), { "web/basket/index.js": add("in the shop"), "admin/basket/index.js": `${add("in the office")}if (document.title) {\n  const addBread = () => 1;\n}\n` });
+    await expectCity(page);
+    await searchBox(page).fill("addBread");
+    const found = page.getByRole("option").filter({ hasNotText: /^Ask/ });
+    await expect(found).toHaveText([/web\/basket\/index\.js$/, /line 1 in admin\/basket\/index\.js$/, /line 5 in admin\/basket\/index\.js$/]);
+    await found.nth(1).click();
+    await expect(panel(page, "index.js")).toContainText("admin/basket/index.js");
+  });
+
   test("the list keeps its margin on the smallest phones", async ({ page }, info) => {
     await page.setViewportSize({ width: 320, height: 640 });
     await pickFolder(page, info.outputPath("shop"), SHOP);

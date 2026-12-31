@@ -5,7 +5,6 @@ import { suggestQuestions } from "../lib/local-answer.ts";
 import { searchMap, type SearchHit } from "../lib/search.ts";
 import { LIMITS } from "../lib/tour.ts";
 import type { RepoMap } from "../lib/types.ts";
-import { nameOfFile } from "../lib/words.ts";
 
 interface Props {
   map: RepoMap;
@@ -120,7 +119,7 @@ export function SearchBox({ map, onGo, onAsk, onTour }: Props) {
                 <>
                   <span className={`hit-kind hit-${option.hit.kind}`} aria-hidden />
                   <strong>{option.hit.title}</strong>
-                  <span className="path">{option.hit.kind === "function" ? nameOfFile(option.hit.path) : option.hit.path}</span>
+                  <span className="path">{option.hit.where}</span>
                 </>
               ) : (
                 <>

@@ -615,6 +615,24 @@ test("the search list finds a name the way people paste or say it", async () => 
   assert.deepEqual(searchMap(map, "()"), []);
 });
 
+test("no two results in the search list look the same", async () => {
+  const map = await mapOf({
+    "web/cart/index.ts": "export function addBread() {}\n",
+    "admin/cart/index.ts": "export function addBread() {}\n",
+    "index.ts": "export function addBreadToo() {}\n",
+    "web/pay.ts": "export function payNow() {}\nif (true) {\n  const card = () => 1;\n}\nif (true) {\n  const card = () => 2;\n}\n",
+    "web/small.js": "function tiny(){}function tiny(){}\n",
+  });
+  const rows = (text: string) => searchMap(map, text).map((hit) => `${hit.title} | ${hit.where}`);
+  // Files with the same name are told apart by their folder, and only as much of it as that takes.
+  assert.deepEqual(rows("addBread").sort(), ["addBread | admin/cart/index.ts", "addBread | web/cart/index.ts", "addBreadToo | index.ts"]);
+  assert.deepEqual(rows("payNow"), ["payNow | pay.ts"]);
+  // Twice in one file: then it's the line. Twice on one line can't be told apart, so it's there once.
+  assert.deepEqual(rows("card"), ["card | line 3 in pay.ts", "card | line 6 in pay.ts"]);
+  assert.deepEqual(rows("tiny"), ["tiny | small.js"]);
+  assert.deepEqual(rows("web/pay.ts"), ["pay.ts | web/pay.ts"]);
+});
+
 test("a diagram that doesn't fit gets its long names on several lines, split between words", () => {
   for (const [name, lines] of [
     ["SessionDelegate.swift", ["Session", "Delegate.swift"]], ["ApplicationServiceExtensions.cs", ["Application", "Service", "Extensions.cs"]],
