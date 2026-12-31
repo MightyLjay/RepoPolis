@@ -1,7 +1,8 @@
 // Finds files, folders and functions by name while someone types.
-import { isTest } from "./files.ts";
+import { plainFolderName } from "./city/signs.ts";
+import { isSupporting, isTest } from "./files.ts";
 import type { RepoMap } from "./types.ts";
-import { namesOfFiles } from "./words.ts";
+import { count, namesOfFiles } from "./words.ts";
 
 export interface SearchHit {
   kind: "file" | "folder" | "function";
@@ -21,10 +22,20 @@ export function searchMap(map: RepoMap, text: string, limit = 8): SearchHit[] {
   const loose = /\s/.test(query);
   const tight = (name: string) => name.replace(/[\s_-]+/g, "");
   const match = (name: string) => (loose ? score(tight(name), tight(query)) : score(name, query));
-  const hits: (Omit<SearchHit, "where"> & { score: number })[] = [];
-  for (const d of map.districts) {
-    const found = match(d.path.toLowerCase()) || (d.label && match(d.label.toLowerCase()));
-    if (found) hits.push({ kind: "folder", path: d.path, title: d.label || d.path, score: found + 2 });
+  const hits: (Omit<SearchHit, "where"> & { score: number; where?: string })[] = [];
+  for (const { path, files, label } of foldersOf(map)) {
+    const parts = path.split("/"), name = parts.pop()!, parent = parts.join("/");
+    const weight = parent && isSupporting(`${parent}/`) ? 0.6 : 1; // "examples" itself counts in full, the folders inside it don't
+    // Just after the files that match as well. Of folders with the same name, the one with the most files comes first.
+    const named = match(name.toLowerCase()) * 2 - 0.5 + Math.min(0.4, Math.log2(1 + files) / 25);
+    if (named > 0) {
+      hits.push({ kind: "folder", path, title: `${name}/`, where: `${count(files, "file")}${parent && ` in ${parent}`}`, score: named * weight });
+      continue;
+    }
+    // The name on its green sign, or a longer path: "src/comp", or "docs" for the district "docs/content".
+    const sign = label === undefined ? 0 : match(label.toLowerCase()) * 1.5;
+    const inPath = query.includes("/") ? match(path.toLowerCase()) : label === undefined ? 0 : Math.max(0, ...parts.map((part) => match(part.toLowerCase())));
+    if (sign || inPath) hits.push({ kind: "folder", path, title: label ?? `${name}/`, where: path === "(root)" ? "top folder" : path, score: Math.max(sign, inPath * 1.5) * weight });
   }
   for (const f of map.files) {
     const name = f.path.split("/").pop()!;
@@ -59,12 +70,41 @@ export function searchMap(map: RepoMap, text: string, limit = 8): SearchHit[] {
   const names = namesOfFiles(best.map((hit) => hit.path), map.files);
   return best.map((hit) => {
     const { kind, path, title, line } = hit;
-    if (kind !== "function") return { kind, path, title, where: path };
+    if (kind !== "function") return { kind, path, title, where: hit.where ?? path };
     const same = twinsOf(hit), file = names.get(path)!;
     // On a phone, the end can be cut off. So what sets this row apart comes first: the line, or the file when it's the only one.
     const where = same.length === 1 ? file : same.filter((twin) => shown.has(twin)).length === 1 ? `${file}, ${same.length} times` : `line ${line} in ${file}`;
     return { kind, path, title, line, where };
   });
+}
+
+interface Folder {
+  path: string;
+  files: number;
+  /** What its sign in the city says. Only a district has one. */
+  label?: string;
+}
+
+const folders = new WeakMap<RepoMap, Folder[]>();
+
+/** Every district, and every folder inside one. A folder that's split into several districts can't be opened as a whole. */
+function foldersOf(map: RepoMap): Folder[] {
+  const known = folders.get(map);
+  if (known) return known;
+  const found = new Map<string, Folder & { in: Set<string> }>();
+  for (const { path, district } of map.files) {
+    for (let at = path.lastIndexOf("/"); at > 0; at = path.lastIndexOf("/", at - 1)) {
+      const folder = path.slice(0, at), seen = found.get(folder) ?? { path: folder, files: 0, in: new Set() };
+      seen.files++;
+      seen.in.add(district);
+      found.set(folder, seen);
+    }
+  }
+  const labels = new Map(map.districts.map((d) => [d.path, d.label || plainFolderName(d.path)]));
+  const list: Folder[] = [...found.values()].filter((f) => f.in.size === 1 && !labels.has(f.path)).map(({ path, files }) => ({ path, files }));
+  list.push(...map.districts.map((d) => ({ path: d.path, files: d.files, label: labels.get(d.path) })));
+  folders.set(map, list);
+  return list;
 }
 
 /** People paste a name with what's around it in the code: "useCart()", "./src/cart.ts", "src\cart.ts" or "Cart::total". */

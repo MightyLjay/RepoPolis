@@ -222,6 +222,17 @@ test("a file opens from search, shows its code, and Back closes it", async ({ pa
   await expect(page).toHaveURL("/corner/shop");
 });
 
+test("a folder opens from search by its own name", async ({ page }) => {
+  await openCity(page);
+  await searchBox(page).fill("checkout");
+  const first = page.getByRole("option").first();
+  await expect(first).toContainText("checkout/");
+  await expect(first).toContainText(/\d+ files? in src/);
+  await page.keyboard.press("Enter");
+  await expect(panel(page, "Checkout")).toBeVisible();
+  await expect(page).toHaveURL("/corner/shop?folder=src/checkout");
+});
+
 test.describe("without a connection to GitHub", () => {
   test.use({ expected: /ERR_INTERNET_DISCONNECTED/ });
   test("when the connection drops, the code window can try again", async ({ page }) => {

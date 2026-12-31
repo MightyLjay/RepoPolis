@@ -8,6 +8,8 @@ import { POST as purposes } from "../app/api/purposes/route.ts";
 import { contextForFile, contextForNames, contextForPurposes, contextForQuestion } from "../lib/ai/context.ts";
 import { answerBySearch, highlightsTour, suggestQuestions } from "../lib/local-answer.ts";
 import { relevantFiles, wordIndex } from "../lib/relevant.ts";
+import { planCity } from "../lib/city/layout.ts";
+import { findFolder } from "../lib/city/places.ts";
 import { plainFolderName } from "../lib/city/signs.ts";
 import { foldersToRead } from "../lib/purpose.ts";
 import { firstInExamples } from "../lib/readme.ts";
@@ -760,6 +762,37 @@ test("no two results in the search list look the same", async () => {
   assert.deepEqual(rows("card"), ["card | line 3 in pay.ts", "card | line 6 in pay.ts"]);
   assert.deepEqual(rows("tiny"), ["tiny | small.js"]);
   assert.deepEqual(rows("web/pay.ts"), ["pay.ts | web/pay.ts"]);
+});
+
+test("the search list finds a folder by its own name", async () => {
+  const some = (folder: string, names: string[]) => Object.fromEntries(names.map((name) => [`${folder}/${name}.ts`, `export const ${name} = 1;\n`]));
+  const map = await mapOf({
+    ...some("apps/shop/src/billing", ["pay", "refund", "receipt"]),
+    ...some("apps/shop/src/billing/cards", ["visa", "limits"]),
+    ...some("apps/admin/src/billing", ["report"]),
+    ...some("apps/admin/src/people", ["staff", "teams"]),
+    "apps/admin/src/people/refunds.ts": "export function people() {}\n",
+    ...some("examples/people", ["one", "two", "three"]),
+    "README.md": "# Shop\n",
+  });
+  const folders = (text: string) => searchMap(map, text).filter((hit) => hit.kind === "folder").map((hit) => `${hit.title} | ${hit.where}`);
+  // The biggest one first, and the number of files stands where a phone can't cut it off.
+  assert.deepEqual(folders("billing"), ["billing/ | 5 files in apps/shop/src", "billing/ | 1 file in apps/admin/src"]);
+  assert.equal(searchMap(map, "billing")[0].kind, "folder", "before the files that only have it in their path");
+  // Also a folder inside a district, which has no sign of its own, and one of which only the beginning is typed.
+  assert.deepEqual(folders("cards"), ["cards/ | 2 files in apps/shop/src/billing"]);
+  assert.deepEqual(folders("bill"), folders("billing"));
+  // What's in the examples comes after the code itself, and after a function with that name.
+  const people = searchMap(map, "people").map((hit) => `${hit.kind} ${hit.path}`);
+  assert.deepEqual(people.slice(0, 3), ["folder apps/admin/src/people", "function apps/admin/src/people/refunds.ts", "folder examples/people"]);
+  assert.deepEqual(folders("examples"), ["examples/ | 3 files"]);
+  // Every folder in the list is one that the city can open.
+  const plan = planCity(map);
+  for (const text of ["billing", "cards", "people", "examples", "src", "apps", "shop"]) {
+    for (const hit of searchMap(map, text, 50)) if (hit.kind === "folder") assert.ok(findFolder(plan, hit.path), hit.path);
+  }
+  // The town hall goes by the name on its sign.
+  assert.deepEqual(folders("town hall"), ["Town hall | top folder"]);
 });
 
 test("a stop says what the author wrote about the file, when there's something", async () => {
