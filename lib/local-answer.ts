@@ -81,10 +81,36 @@ const FIRST_OF_A_SITE = new Map([
   ["config/routes.rb", "This file says which code answers which address, so every visit to the site starts here."],
   ["public/index.php", "The web server opens this file first, for every visit to the site."],
 ]);
+const IN_README = "It's the first file that the examples in the readme use, so that's where people start with this project.";
 const isStyle = (f: RepoFile) => /^(css|scss|sass|less)$/.test(f.language);
 
 const depth = (f: RepoFile) => f.path.split("/").length;
 const isInOwn = (f: RepoFile, map: RepoMap) => isInFolder(map.repo.name, f.path);
+
+/**
+ * The door that other people's code comes in by, when it's another one than `door`. Tailwind's upgrade tool uses Tailwind
+ * and has code of its own too, so it leads further than Tailwind itself, but no test or example starts there. An app has
+ * no examples. Its tests can use "app.ts" more than "server.ts", so what `door` opens in its own package doesn't count.
+ */
+function doorForOthers(map: RepoMap, door: RepoFile, doors: RepoFile[], isBeside: (path: string) => boolean): RepoFile | undefined {
+  const users = new Map([door, ...doors].map((f) => [f.path, { examples: 0, tests: 0, code: 0 }]));
+  const opened = new Set<string>();
+  const packageOf = (path: string) => /^(?:.*?\/)?(?=(?:src|lib|source)\/|[^/]+$)/.exec(path)?.[0];
+  for (const e of map.edges) {
+    const by = users.get(e.to);
+    if (!by || e.from === e.to) continue;
+    by[isTest(e.from) ? "tests" : isBeside(e.from) ? "examples" : "code"]++;
+    if (e.from === door.path && packageOf(e.from) === packageOf(e.to)) opened.add(e.to);
+  }
+  const of = (f: RepoFile) => users.get(f.path)!;
+  const best = doors
+    .filter((f) => of(f).examples >= 3 || (of(f).tests >= 3 && of(f).tests > of(f).code && depth(f) <= depth(door) && !opened.has(f.path)))
+    .sort((a, b) => Number(isInOwn(b, map)) - Number(isInOwn(a, map)) || of(b).examples - of(a).examples || of(b).tests - of(a).tests)[0];
+  if (!best || best === door || (isInOwn(door, map) && !isInOwn(best, map))) return undefined;
+  // Of two doors that examples use, the one with the project's own name or closest to the top is the main one.
+  if (of(door).examples >= 3 && isInOwn(door, map) === isInOwn(best, map) && depth(door) <= depth(best)) return undefined;
+  return of(best).examples + of(best).tests > of(door).examples + of(door).tests ? best : undefined;
+}
 
 /**
  * The file a project most likely starts with, and why we think so. From a real front door you can walk to much of the
@@ -94,7 +120,7 @@ const isInOwn = (f: RepoFile, map: RepoMap) => isInFolder(map.repo.name, f.path)
  * A project with many packages starts in the one with its own name: "packages/formik", and not "packages/formik-native".
  * A library often has no such file. Then it's the first one that the examples in its readme use.
  */
-function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, number>): { file: RepoFile; why: string; isGuess?: boolean } | null {
+function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, number>, isBeside: (path: string) => boolean): { file: RepoFile; why: string; isGuess?: boolean } | null {
   const site = allCode.find((f) => FIRST_OF_A_SITE.has(f.path));
   if (site) return { file: site, why: FIRST_OF_A_SITE.get(site.path)! };
   const stem = (f: RepoFile) => nameOfFile(f.path).replace(/\.[^.]+$/, "");
@@ -131,10 +157,15 @@ function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, numbe
   const shown = code.find((f) => f.path === inExample);
   // "Moya.h" has nothing in it and leads nowhere, and "okcurl" is only a tool that comes with OkHttp.
   const isBetter = shown && named && ((!isFirst(named) && !roads(named) && !named.symbols?.length) || (isInOwn(shown, map) && !isInOwn(named, map)));
+  const found = isBetter ? shown : named;
+  const other = found && doorForOthers(map, found, code.filter((f) => withName.includes(f) || stem(f) === "__init__"), isBeside);
+  // Flask's "__init__.py" only passes on the names of other files. The readme's first name leads to "app.py", with Flask itself.
+  if (other && stem(other) === "__init__" && shown && isInOwn(shown, map)) return { file: shown, why: IN_README };
+  if (other) return { file: other, why: "Tests and examples use the project through this file, so that's where other people's code comes in." };
   if (named && !isBetter) return { file: named, why: isFirst(named) ? "Judging by its name, the project starts here." : "It has the name of the project itself, so that's most likely where it starts." };
   const pack = first(code.filter((f) => stem(f) === "__init__" && f.path.includes("/")));
   if (pack) return { file: pack, why: `Python opens this file first when other code asks for "${pack.path.split("/").at(-2)}".` };
-  if (shown) return { file: shown, why: "It's the first file that the examples in the readme use, so that's where people start with this project." };
+  if (shown) return { file: shown, why: IN_README };
   const most = [...code].sort((a, b) => roads(b) - roads(a))[0];
   return most ? { file: most, isGuess: true, why: `No file has a name that says where the project starts, so ${roads(most) ? "begin with the one that uses the most others" : "this is just a place to begin"}.` } : null;
 }
@@ -169,7 +200,7 @@ export function highlightsTour(map: RepoMap): Answer {
   const readme = map.files.filter(isReadme).sort((a, b) => Number(isOwn(b)) - Number(isOwn(a)) || depth(a) - depth(b) || a.path.length - b.path.length)[0]; // "readme.md" before "readme_zh-CN.md"
   add(readme, "The welcome sign", "The readme. It says what the project is for and how to run it, so start here.");
 
-  const door = frontDoor(map, code, leaving), start = door?.file;
+  const door = frontDoor(map, code, leaving, beside), start = door?.file;
   if (door) add(door.file, "The front door", `${door.why}${leaving.get(door.file.path) ? ` It leads to ${count(leaving.get(door.file.path)!, "other place")}.` : ""}`);
 
   const busiest = [...code].sort((a, b) => b.importedBy - a.importedBy).filter((f) => f.importedBy > 1 && f !== start).slice(0, 3);

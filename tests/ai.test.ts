@@ -673,6 +673,33 @@ test("the first tour of a library starts with what the examples in its readme us
   assert.equal(await door(start, { "src/test.h": "#define TEST 1\n" }), "src/Client.php from the readme");
 });
 
+test("the first tour of a library starts where its tests and examples come in, and not at a tool that uses it", async () => {
+  const door = async (name: string, files: Record<string, string>) => {
+    const map = await mapOf(files);
+    const { path, caption } = highlightsTour({ ...map, repo: { ...map.repo, name } }).stops.find((s) => s.title === "The front door")!;
+    return `${path}${/Tests and examples use/.test(caption) ? " (tests and examples)" : ""}`;
+  };
+  const uses = (path: string, folder: string, times = 3) =>
+    Object.fromEntries(Array.from({ length: times }, (_, i) => [`${folder}/${i}/${folder === "tests" ? "main.test.js" : "main.js"}`, `import { paint } from "${path}";\npaint(${i});\n`]));
+  // The upgrade tool leads to all of the library and to files of its own, so it leads further.
+  const paint = { "packages/paint/src/index.js": 'export { paint } from "./paint.js";\n', "packages/paint/src/paint.js": "export function paint() {}\n" };
+  const tool = { "packages/a-tool/src/index.js": 'import { paint } from "../../paint/src/index.js";\nimport "./one.js";\nimport "./two.js";\nimport "./three.js";\npaint();\n', "packages/a-tool/src/one.js": "one();\n", "packages/a-tool/src/two.js": "two();\n", "packages/a-tool/src/three.js": "three();\n" };
+  assert.equal(await door("colours", { ...paint, ...tool }), "packages/a-tool/src/index.js");
+  assert.equal(await door("colours", { ...paint, ...tool, ...uses("../../packages/paint/src/index.js", "examples") }), "packages/paint/src/index.js (tests and examples)");
+  assert.equal(await door("colours", { ...paint, ...tool, ...uses("../../packages/paint/src/index.js", "tests") }), "packages/paint/src/index.js (tests and examples)");
+  // Two packages with examples of their own are both a good start, until one has the name of the project.
+  const both = { ...paint, ...tool, ...uses("../../packages/paint/src/index.js", "examples", 5), ...uses("../../../packages/a-tool/src/index.js", "examples/tool") };
+  assert.equal(await door("colours", both), "packages/a-tool/src/index.js");
+  assert.equal(await door("paint", both), "packages/paint/src/index.js (tests and examples)");
+  // The tests of an app use "app.js". The app still starts in "server.js", which opens it.
+  const app = { "src/server.js": 'import { app } from "./app.js";\napp();\n', "src/app.js": 'import "./shop.js";\nexport function app() {}\n', "src/shop.js": "shop();\n" };
+  assert.equal(await door("shop-site", { ...app, ...uses("../../src/app.js", "tests") }), "src/server.js");
+  // Python: "__init__.py" is the door, unless the readme's example leads to the class behind it.
+  const python = { "web/__main__.py": "from web.cli import run\nrun()\n", "web/cli.py": "def run():\n    pass\n", "web/__init__.py": "from .site import Site\n", "web/site.py": "class Site:\n    pass\n", ...Object.fromEntries([1, 2, 3].map((n) => [`tests/test_${n}.py`, "import web\n\nweb.Site()\n"])) };
+  assert.equal(await door("web", python), "web/__init__.py (tests and examples)");
+  assert.equal(await door("web", { ...python, "README.md": "# Web\n\n```python\nfrom web import Site\n\nSite()\n```\n" }), "web/site.py");
+});
+
 test("a readme that's made to cause trouble doesn't keep the server busy", async () => {
   const { files } = await mapOf({ "src/Client.php": "<?php\nclass Client {}\n" });
   const tricks = ['"' + "\\".repeat(40), '"' + '\\"'.repeat(19_000), "\"'`".repeat(13_000), `using ${"a.".repeat(19_000)}`, "```\n".repeat(9000)];
