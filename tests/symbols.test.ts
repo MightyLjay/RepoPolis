@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { writtenIn } from "../lib/languages.ts";
+import { highlightsTour } from "../lib/local-answer.ts";
+import { purposesOf } from "../lib/purpose.ts";
 import { mapOf, quickest } from "./helpers.ts";
 
 /** The floors of one file as "kind name:line+lines", with "Class." in front of its methods. */
@@ -131,4 +134,57 @@ test("PHP: use lines are taken out in one pass, also in a file made to be slow",
   assert.ok(clean.includes("use HasFactory;"), "a trait inside a class is code, not an import");
   const ms = quickest(150, () => () => codeOnly("php", "use x\n".repeat(166_666)));
   assert.ok(ms < 150, `a 1 MB file took ${ms} ms`); // 1.1 s before
+});
+
+test("a header is read as C++ when it's written in C++, and what stands outside a class belongs to it", async () => {
+  const map = await mapOf({
+    "Tree.h": "#pragma once\nusing namespace std;\n\nclass Tree\n{\npublic:\n  Tree();\n  int size() { return 1; }\n  void addAccount(int id);\n};\n",
+    "Tree.cpp": '#include "Tree.h"\n\nTree:: Tree()\n{\n}\n\nvoid Tree::addAccount(int id)\n{\n}\n\nvoid Tree :: printAll() const\n{\n}\n\nTree::~Tree()\n{\n}\n',
+    // An export word from a macro, as in every class of an Unreal game.
+    "Hero.h": "#pragma once\n#include \"Tree.h\"\n\nUCLASS()\nclass MYGAME_API AHero : public ACharacter\n{\n  GENERATED_BODY()\n\npublic:\n  AHero();\n  void Jump() { up = true; }\n};\n\nstruct SHOP_API Prize final {\n  int worth;\n};\n",
+    "Window.h": "class Window : public QMainWindow\n{\n  Q_OBJECT\n\npublic:\n  explicit Window(QWidget *parent = nullptr);\n\nprivate slots:\n  void onOkClicked();\n};\n",
+    "clock.h": "namespace shop {\nLIB_INLINE std::tm localTime(int t) { return {}; }\ntemplate <typename T, typename U> int Pair<T, U>::first() { return 1; }\n}\n",
+    // These are C: the first only talks about a class, and the second also lets C++ in.
+    "list.h": "struct node { int value; };\n/*\nclass Node is what other languages would call this.\n*/\nint add(struct node *n, int value);\n",
+    "shop.h": '#ifdef __cplusplus\nextern "C" {\n#endif\nvoid open_shop(int class);\n#ifdef __cplusplus\n}\n#endif\n',
+    "list.c": '#include "list.h"\nint add(struct node *n, int value) { return 1; }\n',
+  });
+  const file = (path: string) => map.files.find((f) => f.path === path)!;
+  const holds = (path: string) => file(path).symbols!.map((s) => `${s.kind} ${s.in ? `${s.in}.` : ""}${s.name}`);
+  assert.deepEqual(map.files.map((f) => `${f.path} ${f.language}`), ["clock.h cpp", "Hero.h cpp", "list.c c", "list.h c", "shop.h c", "Tree.cpp cpp", "Tree.h cpp", "Window.h cpp"]);
+  assert.deepEqual(holds("Tree.h"), ["class Tree", "method Tree.size"]);
+  assert.deepEqual(holds("Tree.cpp"), ["function Tree::Tree", "function Tree::addAccount", "function Tree::printAll", "function Tree::~Tree"]);
+  assert.deepEqual(holds("Hero.h"), ["class AHero", "method AHero.Jump", "class Prize"]);
+  assert.deepEqual(holds("Window.h"), ["class Window"]);
+  assert.deepEqual(holds("clock.h"), ["function localTime", "function Pair<T, U>::first"]);
+  assert.deepEqual(holds("list.h"), ["type node"]);
+
+  const caption = highlightsTour(map).stops.find((stop) => stop.path === "Tree.cpp")!.caption;
+  assert.match(caption, /It holds 4 named pieces, such as Tree::addAccount and Tree::printAll\./, "and not Tree::Tree, which only makes one");
+
+  const says = purposesOf(map);
+  const text = (path: string) => says.get(path)!.text;
+  assert.equal(text("Tree.cpp"), "The code for tree. It can add account and print all.");
+  assert.equal(text("Tree.h"), "Says what tree has and can do. The code for it is in Tree.cpp.");
+  assert.equal(text("Hero.h"), "The code for hero, with a hero and prize.");
+  assert.equal(text("list.h"), "Says what other files can use from list.c, such as node.");
+});
+
+test("what a file adds to a type from another file says what it's for", async () => {
+  const says = purposesOf(await mapOf({
+    "Shop.swift": "struct Shop {\n  var name = 1\n}\n",
+    "Shop+Prices.swift": "extension Shop {\n  func showPrices() {\n    print(name)\n  }\n  func updatePrice() {}\n}\n",
+    // The function that makes a window has the name of the window. "It can return book" said the wrong thing.
+    "ReturnBook.java": "class ReturnBook {\n  ReturnBook() {}\n  void clearFields() {}\n}\n",
+    "SignUpPage.java": "class SignUpPage {\n  SignUpPage() {}\n}\n",
+  }));
+  assert.equal(says.get("Shop+Prices.swift")!.text, "What it does: show prices and update price.");
+  assert.equal(says.get("ReturnBook.java")!.text, "The code for return book. It can clear fields.");
+  assert.equal(says.get("SignUpPage.java")!.text, "The code for sign up page.");
+});
+
+test("telling C from C++ stays fast, whatever a header holds", () => {
+  const long = 200_000;
+  for (const text of ["class ".repeat(long / 6), " ".repeat(long), "public" + " ".repeat(long), "/* class A\n".repeat(long / 11), "inline \t".repeat(long / 8), "class AAA b ".repeat(long / 12)])
+    assert.ok(quickest(200, () => () => writtenIn("a.h", text)) < 200, text.slice(0, 20));
 });

@@ -190,6 +190,16 @@ export const SYMBOL_QUERIES: Record<string, SymbolQueries> = {
   },
 };
 
+/**
+ * The name of a function in C++ without what stands around it. Some write "BST_Node:: BST_Node". After a word from a macro,
+ * "SPDLOG_INLINE std::tm localtime(…)", the grammar takes the type for a part of the name.
+ */
+export function plainCppName(text: string): string {
+  const name = text.slice(0, 300).replace(/\s+/g, " ").replace(/ ?:: ?/g, "::");
+  const last = Math.max(name.lastIndexOf(" "), name.lastIndexOf("&"), name.lastIndexOf("*")) + 1;
+  return /\boperator\b/.test(name) || !/^[\w~:]+$/.test(name.slice(last)) ? name : name.slice(last); // "Pair<int, bool>::first" stays whole
+}
+
 /** One thing a symbol pattern found, before sorting out what sits inside what. */
 export interface FoundSymbol {
   kind: SymbolKind | "container";

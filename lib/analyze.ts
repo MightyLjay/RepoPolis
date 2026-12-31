@@ -3,7 +3,7 @@
 import { AutoImports } from "./auto-imports.ts";
 import { isSupporting, mediaKind, type LeftOut } from "./files.ts";
 import { mayBeLeftOut } from "./folders.ts";
-import { languageOf } from "./languages.ts";
+import { languageOf, writtenIn } from "./languages.ts";
 import { NameIndex, goAliases, type ReadFile, type ImportedFolder } from "./names.ts";
 import type { CodeParser } from "./parser.ts";
 import { openingWords } from "./opening.ts";
@@ -56,7 +56,7 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
   let hurried = 0;
   let unopened = 0;
   for (const source of [...sources].sort((a, b) => turnOf(a) - turnOf(b))) {
-    const language = languageOf(source.path);
+    const language = writtenIn(source.path, source.content);
     const alike = known.get(language) ?? new Map<string, ReadFile["refs"]>();
     known.set(language, alike);
     const same = alike.get(source.content);

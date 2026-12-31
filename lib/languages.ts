@@ -3,6 +3,7 @@
 // anything found that way is marked "estimated" on the map.
 
 import { mediaKind } from "./files.ts";
+import { codeOnly } from "./symbols.ts";
 
 // A Map and not a plain object: for a file called "Foo.constructor", an object would hand over a piece of JavaScript.
 const EXTENSIONS = new Map(Object.entries({
@@ -43,6 +44,15 @@ export function languageOf(path: string): string {
   const filled = EXTENSIONS.get(/\.(\w+)\.(ejs|hbs|handlebars|njk|twig|liquid|erb|jinja2?|j2|eex|heex)$/.exec(name)?.[1] ?? "");
   if (filled) return filled === "html" ? "html" : "other";
   return EXTENSIONS.get(name.slice(dot + 1)) ?? "other";
+}
+
+/** What only C++ can say: "class Shop {", "namespace shop", "public:", "template <typename T>" and "using std::string". */
+const ONLY_IN_CPP = /^[ \t]*(?:(?:inline[ \t]+)?namespace\b|template[ \t]*<|class[ \t]+\w|(?:public|private|protected)(?:[ \t]+\w+)?[ \t]*:|using[ \t]+\w)/m;
+
+/** The same as `languageOf`, but it also looks inside when the name isn't enough: C and C++ both have "shop.h". */
+export function writtenIn(path: string, content: string): string {
+  const language = languageOf(path);
+  return language === "c" && /\.h$/i.test(path) && ONLY_IN_CPP.test(content) && ONLY_IN_CPP.test(codeOnly("c", content)) ? "cpp" : language;
 }
 
 /**

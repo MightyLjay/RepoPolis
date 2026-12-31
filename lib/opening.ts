@@ -105,6 +105,33 @@ const KEYWORD = /^(if|else|for|while|switch|case|catch|return|function|class|do|
 const bare = (name: string) => name.replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
 const bareBase = (fileName: string) => bare(fileName.replace(/(?<=.)\.[^]*$/, ""));
 
+/**
+ * C++ writes what a class can do outside of it, mostly in another file: "void Shop::open() { … }". Here that stands in the class again,
+ * also when the class itself isn't in this file. In Swift and Rust a whole file can add to a type from another file, with
+ * "extension Shop" and "impl Shop". What it adds is what that file is about.
+ */
+export function withOwners(symbols: CodeSymbol[]): CodeSymbol[] {
+  if (symbols.every((s) => s.in)) {
+    const here = new Set(symbols.map((s) => s.name));
+    return symbols.map((s) => (s.kind === "method" && !here.has(s.in!) ? { ...s, in: undefined, kind: "function" } : s));
+  }
+  const ownerOf = (s: CodeSymbol) => (s.kind === "function" ? s.name.slice(0, Math.max(s.name.lastIndexOf("::"), 0)).replace(/<.*/, "").split("::").at(-1)! : "");
+  /** How many lines of each class stand outside of it. */
+  const outside = new Map<string, number>();
+  for (const s of symbols) if (ownerOf(s)) outside.set(ownerOf(s), (outside.get(ownerOf(s)) ?? 0) + s.lines);
+  if (!outside.size) return symbols;
+  const known = new Set(symbols.filter((s) => s.kind === "class").map((s) => s.name));
+  return symbols.flatMap((s): CodeSymbol[] => {
+    if (s.kind === "class") return [{ ...s, lines: s.lines + (outside.get(s.name) ?? 0) }];
+    const owner = ownerOf(s);
+    if (!owner) return [s];
+    const method: CodeSymbol = { ...s, name: s.name.slice(s.name.lastIndexOf("::") + 2), kind: "method", in: owner };
+    if (known.has(owner)) return [method];
+    known.add(owner);
+    return [{ name: owner, kind: "class", line: s.line, lines: outside.get(owner)! }, method];
+  });
+}
+
 /** What a file holds at the top level. Ruby and C# wrap it in a module named after the project, so that one is opened. */
 export function outerSymbols(fileName: string, symbols: CodeSymbol[]): CodeSymbol[] {
   let outer = symbols.filter((s) => !s.in && !KEYWORD.test(s.name));

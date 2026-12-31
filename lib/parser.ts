@@ -2,7 +2,7 @@
 // This runs on the server and in the browser, so it never looks for files itself:
 // each place passes in a WasmSource that says where tree-sitter's files are.
 import { LANGUAGES, cleanSpec, expandUse } from "./languages.ts";
-import { SYMBOL_QUERIES, arrangeSymbols, isWrappedFunction, listedExports, pagePartName, sharesName, type FoundSymbol } from "./symbols.ts";
+import { SYMBOL_QUERIES, arrangeSymbols, isWrappedFunction, listedExports, pagePartName, plainCppName, sharesName, type FoundSymbol } from "./symbols.ts";
 import { repairGrammar } from "./grammar-fixes.ts";
 import type { CodeSymbol, ParsedBy } from "./types.ts";
 import type { Language, Node, Parser, Query } from "web-tree-sitter";
@@ -210,6 +210,10 @@ function prepare(language: string, content: string): { code: string; top?: Block
   const blank = (text: string) => text.replace(/[^\n]/g, " ");
   // "#if os(iOS)" in the middle of a Swift class makes the grammar lose the whole class.
   if (language === "swift") return { code: content.replace(/^[ \t]*#(if|elseif|else|endif)\b.*$/gm, blank) };
+  // "class SHOP_API Cart" in C++: the macro stands for what the compiler needs to know. With it, the class is lost.
+  if (language === "cpp") {
+    return { code: content.replace(/\b(class|struct)([ \t]+)([A-Z][A-Z\d_]{2,60})(?=[ \t]+[A-Za-z_]\w{0,100}(?:[ \t]+final)?[ \t]*(?:\{|:(?!:)|\r?$))/gm, (_, word: string, space: string, macro: string) => word + space + blank(macro)) };
+  }
   // SCSS and Less read like CSS, apart from a few things. `@use "x"` loads a file like `@import "x"` does. A Less
   // mixin call like `.round(4px);` would make the grammar lose the rest of its block. Comments stay comments,
   // so a commented-out import doesn't become a road.
@@ -309,7 +313,8 @@ function withTreeSitter(language: string, loaded: LoadedLanguage, content: strin
 
       if (symbol) {
         const whole = get("def");
-        const name = symbol === "part" && whole ? pagePartName(get("name")!.text, whole.text) : get("name")?.text;
+        const text = get("name")?.text;
+        const name = !text || !whole ? text : symbol === "part" ? pagePartName(text, whole.text) : language === "cpp" && symbol === "function" ? plainCppName(text) : text;
         // In Dart the body of a function sits next to its first line, not inside it.
         const last = get("end") ?? whole;
         const helper = get("helper");

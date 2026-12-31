@@ -3,7 +3,7 @@
 // contents and its roads say.
 import { besideTheCode, FILLED_IN, isDrawing, isInTests, isStillWithoutTests, isSupporting, isTestsInOneFile, isUnread, mediaKind, pageRole, withoutPackage } from "./files.ts";
 import { filesByUse } from "./city/floors.ts";
-import { mainSymbol, outerSymbols } from "./opening.ts";
+import { mainSymbol, outerSymbols, withOwners } from "./opening.ts";
 import { isSecretFile } from "./secrets.ts";
 import type { CodeSymbol, RepoFile, RepoMap } from "./types.ts";
 import { asOneWord, cutAtCapitals, isReadme, nameOfFile, startsAsOneWord } from "./words.ts";
@@ -217,7 +217,7 @@ function purposeOf(file: RepoFile, roads: Around): Purpose {
   if (own) return { text: own, by: "author" };
   const placed = inGame ?? byPlace(file, roads);
   if (placed) return { text: placed, by: "map" };
-  const holds = byContents(file, roads);
+  const holds = byContents({ ...file, symbols: file.symbols && withOwners(file.symbols) }, roads);
   return { text: /program starts/.test(holds) ? holds : holds + canRun(file, roads), by: "map" };
 }
 
@@ -519,7 +519,7 @@ const EMPTY_NAMES: Partial<Record<CodeSymbol["kind"], RegExp>> = {
   function: /^_*(main|init|initialize|setup|run|start|handler|exports)$/i, // "module.exports = function () {}"
   method: /^(constructor|init|initialize|main)$/i,
 };
-const says = ({ name, kind }: CodeSymbol) => !EMPTY_NAMES[kind]?.test(name);
+const says = ({ name, kind }: CodeSymbol) => !EMPTY_NAMES[kind]?.test(name) && !/^(~|operator\b)/.test(name); // "~Shop" cleans up a Shop in C++
 /** Puts "_names" last. In Python they're helpers that only the file itself uses. */
 const publicFirst = (a: CodeSymbol, b: CodeSymbol) => Number(a.name.startsWith("_")) - Number(b.name.startsWith("_"));
 
@@ -566,6 +566,13 @@ function byContents(file: RepoFile, { to, from }: Around): string {
   const topic = wordsOf(/^(index|mod|lib|main|__init__|__main__|types?|constants?|utils?|helpers?)$/i.test(base) && about ? about : base) || nameOfFile(file.path);
 
   if (["vue", "svelte", "astro"].includes(file.language) && file.parsedBy !== "none") return partInAFile(file);
+  // In C and C++, "shop.h" says what there is, and "shop.cpp" how it works.
+  const works = /\.(h|hh|hpp|hxx)$/i.test(file.path) && from.find((f) => baseOf(f.path) === base && /\.(c|cc|cpp|cxx)$/i.test(f.path) && f.symbols?.length);
+  if (works) {
+    const itself = mainSymbol(nameOfFile(file.path), file.symbols ?? []);
+    if (itself?.kind === "class") return `Says what ${wordsOf(itself.name)} has and can do. The code for it is in ${nameOfFile(works.path)}.`;
+    return `Says what other files can use from ${nameOfFile(works.path)}${outer.length ? `, such as ${inside(file)}` : ""}.`;
+  }
   if (isSketch(file)) {
     const does = outer.filter((s) => s.kind === "function" && s.name !== "loop" && doesSomething(s)).map((s) => wordsOf(s.name));
     return `A program for an electronics board, such as an Arduino: ${topic}.${does.length ? ` It can ${listedLoosely(does, does.length)}.` : ""}`;
@@ -617,7 +624,7 @@ function byContents(file: RepoFile, { to, from }: Around): string {
   if (outer.every((s) => s.kind === "function" && /^(is|has|can|should)(?=[A-Z_])/.test(s.name))) return `Answers yes or no: ${contents}.`;
 
   // A class can do what its methods do. Other files can do what their functions do.
-  const inMain = main?.kind === "class" ? all.filter((s) => s.in === main.name && !/^[_#]/.test(s.name) && says(s)) : [];
+  const inMain = main?.kind === "class" ? all.filter((s) => s.in === main.name && !/^[_#]/.test(s.name) && s.name !== main.name && says(s)) : []; // in Java, "ReturnBook" makes one, and doesn't return a book
   const does = main?.kind === "class" ? inMain : outer.filter((s) => s.kind !== "type" && s !== main);
   const can = does.filter((s) => s.kind !== "class" && doesSomething(s)); // a "RetryMarker" is a thing
   if (can.length * 3 >= does.length && can.length) {
