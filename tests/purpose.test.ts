@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { libraryIn } from "../lib/made.ts";
 import { openingWords } from "../lib/opening.ts";
 import { filesToExplain, foldersToRead, nextToExplain, purposesOf, TOGETHER } from "../lib/purpose.ts";
 import { mapOf, quickest } from "./helpers.ts";
@@ -317,9 +318,21 @@ test("a library that someone copied into a project says which one it is", async 
     "cart.js": "/* Works out the price. See https://example.com/prices and version 1.2.3 of the rules. */\npay();\n",
     "theme.css": "/*\n * Test theme v1.0.0\n * https://example.com\n * Copyright 2024 Test\n */\na { color: red }\n",
     "shop.css": "/*\n * Copyright 2024 The Shop\n * You may obtain a copy of the licence at https://example.com\n */\n/*!\n * Bootstrap v5.3.8 (https://getbootstrap.com/)\n */\na { color: red }\n",
+    "style.css": "/*\n Theme Name: Corner shop\n Theme URI: https://example.com\n Version: 1.2.0\n License: GPL\n*/\na { color: red }\n",
+    "till.js": "/*\n * Version: 2.0.2\n * Website: http://example.com\n * Licence: MIT\n */\nadd();\n",
     "menu.js": "/* Copyright 2024 The Shop, https://example.com */\nopen();\n",
   });
   for (const [path, text] of Object.entries(own)) assert.doesNotMatch(text, /other people/, path);
+
+  // The address in a note says whose it is, also when the file and the project have different names.
+  const note = "// Threaded drawing v0.20.1\n// Get the latest version at https://github.com/ocornut/imgui_club\n// Licensed under the MIT License\n";
+  const library = (name: string, owner?: string) => libraryIn("draw/threads.h", note, { name, owner });
+  assert.equal(library("imgui_club", "ocornut"), undefined);
+  assert.equal(library("my-fork", "ocornut"), undefined);
+  assert.equal(library("imgui_club"), undefined, "a folder from someone's computer has no owner");
+  for (const [name, owner] of [["game", "someone"], ["app", "someone"], ["проект", "someone"], ["rea", "lat"]]) assert.equal(library(name, owner), "Threaded drawing v0.20.1", name);
+  // A licence isn't a name.
+  assert.equal(libraryIn("tests/catch.hpp", "//  Copyright Someone\n//  Distributed under the Boost Software License, Version 1.0.0\n//  Catch v3.4.0\n//  https://example.com\n", { name: "game" }), "Catch v3.4.0");
 });
 
 test("small first projects, app texts and settings get more than their own name back", async () => {

@@ -30,11 +30,18 @@ const ADDRESS = /https?:\/\/|\bwww\.|\bgithub\.com\//i;
 const WHOSE = /licen[sc]e|copyright|\(c\)/i;
 /** The first note names the library. A style sheet can have its project's own licence there, and further down the version of a library it's built with. */
 const FIRST_NOTE = /^(?:\s|@charset "[^"\n]*";)*(?:\/\*[^]*?\*\/|(?:\/\/.*\s*)+)/;
-/** Lines before a library's own name, like "SPDX-License-Identifier: MIT" and "@preserve". */
-const BEFORE_ITS_NAME = /^(spdx|copyright|licen[sc]e|eslint|jshint|jslint|global|@|\$id|https?:|\(c\))/i;
+/** Lines before a library's own name, like "SPDX-License-Identifier: MIT" and "Distributed under the Boost Software License". */
+const BEFORE_ITS_NAME = /^(spdx|copyright|licen[sc]e|distributed|released|eslint|jshint|jslint|global|https?:|[^\p{L}\p{N}])/iu;
+
+/** True when a note says the name of this project, or of who it belongs to: "Get the latest version at github.com/ocornut/imgui_club". */
+const mentions = (note: string, name: string) => {
+  const wanted = plain(name);
+  // "app" and "web" are in too many other words.
+  return !!wanted && (wanted.length > 4 ? plain(note).includes(wanted) : new RegExp(`\\b${wanted}\\b`, "i").test(note));
+};
 
 /** Of which library by other people this file is a copy, by the notes at its top: "jQuery File Upload Plugin 5.42.3". */
-export function libraryIn(path: string, content: string, project: string): string | undefined {
+export function libraryIn(path: string, content: string, { name: project, owner = "" }: { name: string; owner?: string }): string | undefined {
   if (!/\.([cm]?js|css|scss|sass|less|[ch]|cc|cpp|hpp)$/.test(path)) return undefined;
   const top = content.slice(0, TOP);
   const first = FIRST_NOTE.exec(top)?.[0] ?? "";
@@ -42,8 +49,10 @@ export function libraryIn(path: string, content: string, project: string): strin
   if (published ? plain(published) === plain(project) : !(VERSION.test(first) && ADDRESS.test(first) && WHOSE.test(NOTES.exec(top)![0]))) return undefined;
   const lines = first.split("\n").map((line) => line.replace(/^[\s/*#!-]+/, "").trim()).filter((line) => /\p{L}{2}/u.test(line) && !BEFORE_ITS_NAME.test(line));
   const name = lines[0]?.replace(/\s*(\||\(?https?:|\(c\)|copyright|licen[sc]ed).*$/i, "").replace(/[\s.,:;–-]+$/, "").replace(/\s+/g, " ") ?? "";
-  // The project's own file, such as "skeleton.css" in the project Skeleton. And "This file is part of …" isn't a name.
-  if (!name || name.length > 70 || /^(this|the above|you|permission)\b/i.test(name) || plain(name).includes(plain(project))) return undefined;
+  // "This file is part of …" isn't a name, and "Version: 2.0.2" or "Theme Name: Corner shop" is one line of a list.
+  if (!name || name.length > 70 || /^(this|the above|you|permission)\b|^[\w ]{2,20}:/i.test(name)) return undefined;
+  // Nor is it someone else's when it's the project's own, such as "skeleton.css" in the project Skeleton.
+  if ([project, owner].some((own) => mentions(first, own))) return undefined;
   return name;
 }
 

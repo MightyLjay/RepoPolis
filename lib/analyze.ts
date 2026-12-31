@@ -93,7 +93,7 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
     const found = findRoads(file, resolver, names, spare);
     edges.push(...found.roads);
     const { source, language, refs } = file;
-    const library = libraryIn(source.path, source.content, input.repo.name);
+    const library = libraryIn(source.path, source.content, input.repo);
     const about = openingWords(source.path, source.content, refs.symbols);
     files.push({
       path: source.path,

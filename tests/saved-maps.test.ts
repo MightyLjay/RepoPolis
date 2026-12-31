@@ -26,6 +26,7 @@ const SAMPLE = {
   "go/main.go": "// Copyright 2024 Someone. All rights reserved.\n\n// Package main counts bread.\npackage main\n\nfunc main() {}\n",
   "java/Gson.java": "package a;\n\n/**\n * This is the main class for using {@link Gson}. It <b>turns</b> objects into text.\n */\npublic final class Gson {\n  void toJson() {}\n}\n",
   "notes/01.1-Bread.ipynb": JSON.stringify({ cells: [{ cell_type: "code", source: ["# not a title"] }, { cell_type: "markdown", source: ["# Baking bread\n", "Slowly."] }] }),
+  "web/grid.css": "/*\n * Grid 2.0.4\n * Copyright 2014, Someone else\n * www.example.com\n */\na { color: red }\n",
   ".github/workflows/test.yml": "# Runs the tests for every change.\nname: Tests\non: push\n",
 };
 
@@ -35,5 +36,5 @@ test("saved maps from before an improvement aren't used any more", async () => {
   const version = mapKey({ owner: "corner", name: "shop", ref: "" }, "c".repeat(40)).split(":")[1];
   // When this fails, the same files give another map than before. If it's better, or has another shape, raise VERSION in
   // lib/server/maps.ts by one. Then put the new version and the new print here.
-  assert.deepEqual({ version, print }, { version: "22", print: "49187d227638" });
+  assert.deepEqual({ version, print }, { version: "23", print: "429a16a5f9fa" });
 });
