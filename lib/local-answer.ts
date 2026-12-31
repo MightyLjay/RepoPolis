@@ -106,6 +106,9 @@ const FIRST_OF_A_SITE = new Map([
 ]);
 const IN_README = "It's the first file that the examples in the readme use, so that's where people start with this project.";
 const RUNS_FIRST = "The program starts here: this file holds main, which runs first.";
+const SAYS_SO_ITSELF = "The program starts here: this file says itself what to do when you run it.";
+/** Why the program starts in this file. */
+const whyFirst = (file: RepoFile) => (file.starts ? SAYS_SO_ITSELF : RUNS_FIRST);
 const isStyle = (f: RepoFile) => /^(css|scss|sass|less)$/.test(f.language);
 
 /** A page in "templates" is one that code fills in. So the code is where a site starts, and not its "templates/index.html". */
@@ -238,7 +241,8 @@ function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, numbe
   if (other && stem(other) === "__init__" && shown && isInOwn(shown, map)) return { file: shown, why: IN_README };
   if (other) return { file: other, why: "Tests and examples use the project through this file, so that's where other people's code comes in." };
   // A project can be a collection of small programs, like one for every algorithm. None of them starts all the others.
-  const programs = code.filter((f) => isProgram(f) && !/(^|\/)\./.test(f.path)), alone = programs.filter((f) => !f.importedBy);
+  // A script in "bin" or "scripts" is a tool that comes with it.
+  const programs = code.filter((f) => isProgram(f) && !/(^|\/)\./.test(f.path) && !(f.starts && /(^|\/)(bin|scripts?|tools?)\//.test(f.path))), alone = programs.filter((f) => !f.importedBy);
   const kinds = new Set(programs.map((f) => f.language));
   if (alone.length >= 10 && alone.length * 5 >= code.filter((f) => kinds.has(f.language)).length) {
     const one = named && alone.includes(named) ? named : first(alone)!;
@@ -246,7 +250,9 @@ function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, numbe
   }
   const sketches = code.filter(isSketch).length > 1 ? map.files.filter(isSketch).length : 1;
   if (named && !isBetter && isSketch(named) && sketches > 1) return { file: named, isGuess: true, why: `The project holds ${sketches} separate programs for an electronics board. This one is a place to begin.` };
-  if (named && !isBetter) return { file: named, why: isProgram(named) ? RUNS_FIRST : isSketch(named) ? "The board starts here: it runs setup once, and then loop again and again." : isFirst(named) ? "Judging by its name, the project starts here." : "It has the name of the project itself, so that's most likely where it starts." };
+  if (named && !isBetter) return { file: named, why: isProgram(named) ? whyFirst(named) : isSketch(named) ? "The board starts here: it runs setup once, and then loop again and again." : isFirst(named) ? "Judging by its name, the project starts here." : "It has the name of the project itself, so that's most likely where it starts." };
+  const run = map.files.filter((f) => f.runs && (depth(f) === 1 || isInOwn(f, map))).sort((a, b) => depth(a) - depth(b))[0]?.runs, told = code.find((f) => f.path === run);
+  if (told) return { file: told, why: "The readme says to run this file." };
   const pack = first(code.filter((f) => stem(f) === "__init__" && f.path.includes("/")));
   if (pack) return { file: pack, why: `Python opens this file first when other code asks for "${pack.path.split("/").at(-2)}".` };
   if (shown) return { file: shown, why: IN_README };
@@ -257,8 +263,9 @@ function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, numbe
   const program = first([unused, opening, starts, programs].find((some) => some.length) ?? []);
   if (program) {
     const isSure = programs.length === 1 || (unused.length === 1 && program === unused[0]);
-    return { file: program, why: isSure ? RUNS_FIRST : `Several files hold main, where a program starts. ${opening.includes(program) ? "Judging by its name, this one comes first" : "This one leads to much of the project"}.` };
+    return { file: program, why: isSure ? whyFirst(program) : `${program.starts ? "You can run several of the files" : "Several files hold main, where a program starts"}. ${opening.includes(program) ? "Judging by its name, this one comes first" : "This one leads to much of the project"}.` };
   }
+  if (code.length === 1) return { file: code[0], isGuess: true, why: "It's the only file with code, so begin here." };
   const most = [...code].sort((a, b) => roads(b) - roads(a))[0];
   return most ? { file: most, isGuess: true, why: `No file has a name that says where the project starts, so ${roads(most) ? "begin with the one that uses the most others" : "this is just a place to begin"}.` } : null;
 }

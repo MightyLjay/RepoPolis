@@ -1,4 +1,4 @@
-// Where people start using a library: the first of its names in the examples of its readme.
+// Where people start with a project, by its readme: the first name that the examples of a library use, and the file that a command runs.
 import { isSupporting } from "./files.ts";
 import type { RepoFile } from "./types.ts";
 import { isInFolder, nameOfFile } from "./words.ts";
@@ -53,4 +53,31 @@ export function firstInExamples(readme: string, files: RepoFile[], project: stri
     }
   }
   return undefined;
+}
+
+/** "python3 -u src/train.py", "streamlit run app.py" and "node server.js". Of "python -m shop.cart" and "uvicorn shop.main:app" it gives the module. */
+const RUNS = /(?:^|[\s`$>(])(?:(?:python[\d.]{0,4}|py|streamlit run|node|nodemon|ruby|php|bun|deno run|ts-node|tsx)\s+(?:-(?!m\b)[\w-]{1,30}\s+){0,5}([\w./\\-]{1,200}\.[a-z]{2,4})(?![\w./\\-])|python[\d.]{0,4}\s+-m\s+([\w.]{1,200})|(?:uvicorn|gunicorn|hypercorn)\s+([\w.]{1,200}):\w)/gi;
+
+/** What comes with a project to work on it, such as "node loadtest/run.mjs". */
+const TOOLS = /(^|\/)(scripts?|tools?|load[-_]?tests?|bench(marks?)?)\/|(^|\/)setup\.py$/i;
+/** The file of the project that the readme tells people to run. When it names several, the one it runs most often, and of those the first. */
+export function runInReadme(readme: string, folder: string, files: RepoFile[]): string | undefined {
+  const code = files.filter((f) => f.parsedBy !== "none" && !isSupporting(f.path) && !TOOLS.test(f.path)), byPath = new Set(code.map((f) => f.path));
+  const find = (path: string): string | undefined => {
+    if (byPath.has(folder + path)) return folder + path;
+    if (byPath.has(path)) return path;
+    // Many a readme says "cd src" first.
+    const ends = code.filter((f) => f.path.endsWith(`/${path}`));
+    return ends.length === 1 ? ends[0].path : undefined;
+  };
+  const times = new Map<string, number>();
+  for (const line of readme.slice(0, TOP).split(/\r?\n/)) {
+    if (line.length > LONGEST_LINE) continue;
+    for (const [, file, ...modules] of line.matchAll(RUNS)) {
+      const called = modules.find(Boolean)?.replaceAll(".", "/");
+      const path = file ? find(file.replaceAll("\\", "/").replace(/^\.\//, "")) : find(`${called}.py`) ?? find(`${called}/__main__.py`);
+      if (path) times.set(path, (times.get(path) ?? 0) + 1);
+    }
+  }
+  return [...times].sort((a, b) => b[1] - a[1])[0]?.[0];
 }

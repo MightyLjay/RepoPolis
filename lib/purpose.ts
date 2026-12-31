@@ -505,9 +505,9 @@ const JUST_CODE = /^(scripts?|main|app|index|code|js|custom|site)$/i;
 export const OPENS_AN_APP = /^(\w*Application\.(java|kt|groovy)|MainActivity\.(java|kt)|AppDelegate\.(swift|m)|\w+App\.swift)$/;
 /** A whole program for an Arduino or a board like it. The board runs its "setup" once, and then its "loop" again and again. */
 export const isSketch = (file: RepoFile) => /\.ino$/i.test(file.path) && ["setup", "loop"].every((name) => file.symbols?.some((s) => s.name === name));
-/** In these languages a program starts with "main", whatever the file is called. A header can only have one for trying it out. */
-export const isProgram = ({ language, path, symbols }: RepoFile) =>
-  /^(java|kotlin|scala|c|cpp|c_sharp|go|rust|dart|swift)$/.test(language) && !/\.(h|hh|hpp|hxx)$/i.test(path) && !!symbols?.some((s) => /^([mM]ain|w?WinMain)$/.test(s.name) && (s.kind === "function" || s.kind === "method"));
+/** Python and Ruby say so in the file. In the other languages a program starts with "main", whatever the file is called. A header can only have one for trying it out. */
+export const isProgram = ({ language, path, symbols, starts }: RepoFile) =>
+  !!starts || /^(java|kotlin|scala|c|cpp|c_sharp|go|rust|dart|swift)$/.test(language) && !/\.(h|hh|hpp|hxx)$/i.test(path) && !!symbols?.some((s) => /^([mM]ain|w?WinMain)$/.test(s.name) && (s.kind === "function" || s.kind === "method"));
 /** Said after what a file holds. In a window made with Java's tools every form has a "main", but the program opens most of them itself. */
 const canRun = (file: RepoFile, { from, onlyProgram }: Around) =>
   !isProgram(file) ? "" : onlyProgram ? " The program starts here." : from.length ? "" : " You can run it on its own.";

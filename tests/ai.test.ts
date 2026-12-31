@@ -11,8 +11,8 @@ import { relevantFiles, wordIndex } from "../lib/relevant.ts";
 import { planCity } from "../lib/city/layout.ts";
 import { findFolder } from "../lib/city/places.ts";
 import { plainFolderName } from "../lib/city/signs.ts";
-import { foldersToRead } from "../lib/purpose.ts";
-import { firstInExamples } from "../lib/readme.ts";
+import { foldersToRead, purposesOf } from "../lib/purpose.ts";
+import { firstInExamples, runInReadme } from "../lib/readme.ts";
 import { searchMap } from "../lib/search.ts";
 import { hideSecrets, isSecretFile } from "../lib/secrets.ts";
 import { onLines } from "../lib/long-names.ts";
@@ -156,7 +156,8 @@ test("a first tour starts at the file that opens the project, and says honestly 
   assert.match(await door({ "src/requests/__init__.py": "from . import sessions", "src/requests/sessions.py": "from . import models, hooks, cookies", "src/requests/models.py": "", "src/requests/hooks.py": "", "src/requests/cookies.py": "" }), /^src\/requests\/__init__\.py: Python opens this file first when other code asks for "requests"\./);
   // Nothing says where it starts, so neither do we.
   assert.match(await door({ "bake.ts": uses("./oven", "./dough"), "oven.ts": uses("./dough"), "dough.ts": "" }), /^bake\.ts: No file has a name that says where the project starts/);
-  assert.equal(await door({ "bake.ts": "export const a = 1;" }), "bake.ts: No file has a name that says where the project starts, so this is just a place to begin.");
+  assert.equal(await door({ "bake.ts": "export const a = 1;", "oven.ts": "export const b = 1;" }), "bake.ts: No file has a name that says where the project starts, so this is just a place to begin.");
+  assert.equal(await door({ "bake.ts": "export const a = 1;" }), "bake.ts: It's the only file with code, so begin here.");
   // Two files that are as close to the top: the one that opens the other, even when that one has more roads.
   assert.match(await door({ "public/index.ts": uses("../bootstrap/app"), "bootstrap/app.ts": uses("../routes/web", "../routes/console"), "routes/web.ts": "", "routes/console.ts": "" }), /^public\/index\.ts:/);
   // "page" opens an app when it's code, but "page.html" is the template of an ordinary page. A style sheet opens nothing.
@@ -292,6 +293,43 @@ test("a first tour starts at the file with main, in languages where every progra
   assert.match(highlightsTour(await mapOf(exercises)).text, /where to begin/);
   // JavaScript doesn't start by itself at a function called "main".
   assert.match(await door({ "bake.ts": 'import "./oven";', "oven.ts": "export function main() {}" }), /^bake\.ts: No file has a name/);
+});
+
+test("a first tour starts at the file that the readme runs, or that says itself what to do when you run it", async () => {
+  const door = async (files: Record<string, string>) => {
+    const stop = highlightsTour(await mapOf(files)).stops.find((s) => s.title === "The front door")!;
+    return `${stop.path}: ${stop.caption}`;
+  };
+  const code = { "bench.py": "import model\nimport config\n", "train.py": "import model\n", "sample.py": "import model\n", "model.py": "class Model:\n    pass\n", "config.py": "size = 1\n", "data/prepare.py": "size = 2\n" };
+  const readme = (...lines: string[]) => ({ "README.md": ["# Speller", "", ...lines].join("\n") });
+  assert.match(await door(code), /^bench\.py: No file has a name/);
+  // The one that it runs most often. "sample.py" comes after it, and "prepare.py" only once before it.
+  assert.match(await door({ ...code, ...readme("```sh", "$ python data/prepare.py", "python3 -u train.py --fast", "python train.py --device=cpu", "python sample.py", "```") }), /^train\.py: The readme says to run this file\./);
+  assert.match(await door({ ...code, ...readme("Then run `python sample.py`.") }), /^sample\.py: The readme says/);
+  assert.match(await door({ ...code, ...readme("streamlit run .\\sample.py") }), /^sample\.py: The readme says/);
+  assert.match(await door({ "src/shop/web.py": "import shop.cart\n", "src/shop/cart.py": "size = 1\n", "src/shop/pay.py": "import shop.web\nimport shop.cart\n", ...readme("    uvicorn shop.web:site --reload") }), /^src\/shop\/web\.py: The readme says/);
+  assert.match(await door({ "bot.js": "", "deploy.js": 'require("./bot.js");\n', ...readme("node bot.js") }), /^bot\.js: The readme says/);
+  assert.match(await door({ "bot.js": "", "deploy.js": 'require("./bot.js");\n', "loadtest/storm.js": "", ...readme("node loadtest/storm.js") }), /^deploy\.js: No file has a name/);
+  // These commands are about something else.
+  for (const line of ["python -m pip install model", "python setup.py install", "python other.py", "pip install train.py-tools", "ipython train.pyx"]) assert.match(await door({ ...code, ...readme(line) }), /^bench\.py: No file has a name/, line);
+
+  const runs = '\nif __name__ == "__main__":\n    open_window()\n';
+  const app = { "menu.py": "import rooms\nimport patients\n", "rooms.py": "size = 1\n", "patients.py": "size = 2\n" };
+  assert.match(await door({ ...app, "login.py": `import menu\n${runs}` }), /^login\.py: The program starts here: this file says itself what to do when you run it\. It leads to 1 other place\.$/);
+  assert.match(await door({ "shop.rb": "require_relative 'cart'\nrequire_relative 'pay'\n", "cart.rb": "", "pay.rb": "require_relative 'shop'\nif __FILE__ == $0\n  pay\nend\n" }), /^pay\.rb: The program starts here/);
+  // A script that comes with a project isn't where it starts, and neither is a line that only talks about it.
+  assert.match(await door({ ...app, "bin/count_stars.py": runs }), /^menu\.py: No file has a name/);
+  assert.match(await door({ ...app, "rooms.py": `"""\nEnd it with:\n    if __name__ == "__main__":\n"""\n` }), /^menu\.py: No file has a name/);
+  assert.match(await door({ "hospital.py": "size = 1\n", ...readme("A hospital.") }), /^hospital\.py: It's the only file with code, so begin here\.$/);
+
+  const says = purposesOf(await mapOf({ ...app, "login.py": `import menu\ndef open_window():\n    pass\n${runs}` }));
+  assert.equal(says.get("login.py")!.text, "What it does: open window. The program starts here.");
+});
+
+test("finding the file that a readme runs stays fast, whatever the readme holds", () => {
+  const file = { path: "a.py", language: "python", lines: 1, bytes: 1, district: "", parsedBy: "tree-sitter", imports: [], external: [], importedBy: 0 } as const;
+  for (const text of ["python ", "python -a ", "python3 -m a.", "node a/", "uvicorn a.", "ruby ../"].flatMap((piece) => [piece.repeat(40_000 / piece.length), `${piece.repeat(290 / piece.length)}\n`.repeat(130)]))
+    assert.ok(quickest(100, () => () => runInReadme(text, "", [{ ...file, imports: [], external: [] }])) < 100, text.slice(0, 20));
 });
 
 test("a label can't add anything to the diagram's code", () => {

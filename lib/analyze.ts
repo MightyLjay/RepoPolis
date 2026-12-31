@@ -7,7 +7,7 @@ import { languageOf, writtenIn } from "./languages.ts";
 import { NameIndex, goAliases, type ReadFile, type ImportedFolder } from "./names.ts";
 import type { CodeParser } from "./parser.ts";
 import { openingWords } from "./opening.ts";
-import { firstInExamples } from "./readme.ts";
+import { firstInExamples, runInReadme } from "./readme.ts";
 import { Resolver } from "./resolve.ts";
 import { isMade, libraryIn, madeFromSass } from "./made.ts";
 import { drawsWithReact } from "./symbols.ts";
@@ -36,6 +36,9 @@ const SEARCHING_MS = 8_000;
  * can have hundreds of pages made from its comments in a folder "docs". Once they took all the time, and its code got none.
  */
 const turnOf = ({ path }: SourceFile) => (isSupporting(path) ? 2 : 0) + (languageOf(path) === "html" ? 1 : 0);
+
+/** What a file does when someone runs it, and not when another file uses it. */
+const SAYS_HOW_IT_STARTS: Record<string, RegExp> = { python: /^if[ \t(]+__name__[ \t]*==[ \t]*["']__main__["']/m, ruby: /^if[ \t(]+__FILE__[ \t]*==[ \t]*\$(?:0|PROGRAM_NAME)\b/m };
 
 /** Hears now and then how many files have been read, out of how many. */
 export type OnRead = (read: number, of: number) => void;
@@ -109,6 +112,7 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
       importedBy: 0,
       ...(about ? { about } : {}),
       ...(language === "javascript" && drawsWithReact(source.path, source.content) ? { draws: true } : {}),
+      ...(SAYS_HOW_IT_STARTS[language]?.test(source.content) ? { starts: true } : {}),
       ...(library || isMade(source.path, source.content, input.repo.name) ? { made: true } : {}),
       ...(library ? { library } : {}),
       ...(refs.symbols ? { symbols: refs.symbols } : {}),
@@ -132,8 +136,10 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
   for (const e of edges) if (e.kind === "file") byPath.get(e.to)!.importedBy++;
 
   for (const { source } of read) {
-    const begins = isReadme(source) && firstInExamples(source.content, files, input.repo.name);
+    if (!isReadme(source)) continue;
+    const begins = firstInExamples(source.content, files, input.repo.name), runs = runInReadme(source.content, source.path.slice(0, source.path.lastIndexOf("/") + 1), files);
     if (begins) byPath.get(source.path)!.begins = begins;
+    if (runs) byPath.get(source.path)!.runs = runs;
   }
 
   const districts = assignDistricts(files);
