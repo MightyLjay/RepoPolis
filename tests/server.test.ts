@@ -219,6 +219,33 @@ test("when there's too little time, a project's own code comes before its tests 
   assert.deepEqual(map.files.find((f) => f.path === "src/main.js")!.symbols?.map((s) => s.name), ["f"]);
 });
 
+test("a copy of a file isn't read again, and still gets its own roads", async () => {
+  const { buildRepoMap } = await import("../lib/analyze.ts");
+  const { nodeParser } = await import("../lib/parser-node.ts");
+  const page = '<main id="intro"><a href="next.html">Next</a></main>';
+  const files = [["docs/next.html", "<p>1</p>"], ["docs/start.html", page], ["old/next.html", "<p>2</p>"], ["old/start.html", page], ["old/start.md", page]].map(([path, content]) => ({ path, content, bytes: content.length }));
+  const input = { repo: { source: "local" as const, name: "x", ref: "" }, files, skipped: 0 };
+  const read: string[] = [];
+  let wait = 0;
+  const counting = { ...nodeParser, read: async (language: string, content: string, quick?: boolean) => {
+    read.push(`${language} ${content === page ? "page" : content}${quick ? ", quickly" : ""}`);
+    const refs = await nodeParser.read(language, content, quick);
+    await new Promise((resume) => setTimeout(resume, wait));
+    return refs;
+  } };
+  const map = await buildRepoMap(input, counting);
+  assert.deepEqual(read.sort(), ["html <p>1</p>", "html <p>2</p>", "html page", "markdown page"], "the same text in another language is something else");
+  assert.deepEqual(map.edges.map((e) => `${e.from} > ${e.to}`), ["docs/start.html > docs/next.html", "old/start.html > old/next.html", "old/start.md > old/next.html"]);
+  for (const path of ["docs/start.html", "old/start.html"]) assert.deepEqual(map.files.find((f) => f.path === path)!.symbols?.map((s) => s.name), ["main#intro"]);
+
+  // When the time is up, a copy of what was read in full doesn't have to be an estimate.
+  wait = 600;
+  const twins = [["a.js", 'import "./c.js"'], ["b.js", 'import "./c.js"'], ["c.js", "export const c = 1;"]].map(([path, content]) => ({ path, content, bytes: content.length }));
+  const short = await buildRepoMap({ ...input, files: twins }, counting, 500);
+  assert.deepEqual(short.files.map((f) => `${f.path} ${f.parsedBy}`), ["a.js tree-sitter", "b.js tree-sitter", "c.js regex"]);
+  assert.equal(short.stats.hurried, 1);
+});
+
 test("works without its database, and doesn't keep asking for it", async () => {
   let hour = 1;
   for (const broken of [() => new Response("<html>Project paused</html>"), () => new Response("no", { status: 500 }), () => { throw new Error("timeout"); }]) {

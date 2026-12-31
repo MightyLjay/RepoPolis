@@ -43,12 +43,22 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
 
   // Read every file first: some roads depend on what the other files contain.
   const read: ReadFile[] = [];
+  // The same text in the same language uses the same names, so a copy of a file isn't read again. The pages made from
+  // a library's comments are often there twice, and together they can be more than all of its code.
+  const known = new Map<string, Map<string, ReadFile["refs"]>>();
   const start = Date.now();
   let pause = start;
   let hurried = 0;
   let unopened = 0;
   for (const source of [...sources].sort((a, b) => turnOf(a) - turnOf(b))) {
     const language = languageOf(source.path);
+    const alike = known.get(language) ?? new Map<string, ReadFile["refs"]>();
+    known.set(language, alike);
+    const same = alike.get(source.content);
+    if (same) {
+      read.push({ source, language, refs: same });
+      continue;
+    }
     const spent = Date.now() - start;
     if (spent > readingMs + SEARCHING_MS) {
       read.push({ source, language, refs: { imports: [], urls: [], parsedBy: "none" } });
@@ -63,7 +73,8 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
       pause = Date.now();
     }
     const refs = await parser.read(language, source.content, quick);
-    if (quick && refs.parsedBy === "regex") hurried++;
+    if (!quick) alike.set(source.content, refs);
+    else if (refs.parsedBy === "regex") hurried++;
     read.push({ source, language, refs });
   }
   read.sort((a, b) => a.source.path.localeCompare(b.source.path));
