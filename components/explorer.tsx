@@ -131,11 +131,14 @@ export function Explorer({ map, source, shared = null }: Props) {
   }, [plan, place?.kind, place?.index, inside, most]);
   const inBuilding = useMemo(() => opened && new Set(opened.floors.map((f) => f.key)), [opened]);
   const [floor, setFloor] = useState<string | null>(null);
+  // The floor you came for stays lit while the mouse isn't on another one: the function you searched for, or the file or
+  // subfolder you just came out of.
+  const [mark, setMark] = useState<string | null>(null);
   const [allFloors, setAllFloors] = useState(false);
-  // Coming back from a file or a subfolder, its floor lights up, so you can see where you were.
   const cameFrom = useRef<string | null>(null);
   useEffect(() => {
-    setFloor(opened?.floors.find((f) => f.key === cameFrom.current || f.key.startsWith(`${place?.line}:`))?.key ?? null);
+    setFloor(null);
+    setMark(opened?.floors.find((f) => f.key === cameFrom.current || f.key.startsWith(`${place?.line}:`))?.key ?? null);
     cameFrom.current = null;
     setAllFloors(false);
   }, [opened]);
@@ -405,7 +408,7 @@ export function Explorer({ map, source, shared = null }: Props) {
                 selected={selected}
                 hovered={hovered}
                 open={opened}
-                hoveredFloor={floor}
+                litFloor={floor ?? mark}
                 roads={roads}
                 roadsKey={`${place ? `${place.kind}${place.index}` : ""}@${opened?.h ?? ""}|${lit.join()}|${layer}`}
                 signs={signs}
@@ -457,6 +460,7 @@ export function Explorer({ map, source, shared = null }: Props) {
             onGoFolder={goToFolder}
             onOpenFolder={() => goToFolderOf(plan.buildings[place.index].file.path)}
             floor={floor}
+            mark={mark}
             onFloor={setFloor}
             inBuilding={inBuilding}
             allFloors={allFloors}
@@ -476,6 +480,7 @@ export function Explorer({ map, source, shared = null }: Props) {
             onUp={goUp}
             focus={!place.byClick}
             floor={floor}
+            mark={mark}
             onFloor={setFloor}
             inBuilding={inBuilding}
             allFloors={allFloors}

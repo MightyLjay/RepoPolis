@@ -30,7 +30,7 @@ export interface SceneProps {
   /** The folder or file that's opened up into floors. */
   open?: OpenPlace | null;
   /** The key of the floor the mouse is on, here or in the panel. */
-  hoveredFloor?: string | null;
+  litFloor?: string | null;
   roads: Road[];
   /** Changes whenever the roads should grow again, for example for another building. */
   roadsKey: string;
@@ -80,7 +80,7 @@ export function Scene(props: SceneProps) {
         <CameraRig plan={plan} view={view} open={open} handle={props.camera} covered={props.covered} coveredBelow={props.coveredBelow} coveredAbove={props.coveredAbove ?? 0} reducedMotion={props.reducedMotion} showcase={!!props.showcase} home={home} startAt={props.startAt} height={height} />
         <SignMover signs={props.signs} layer={layer} covered={props.covered} coveredBelow={props.coveredBelow} cameraButtons={props.cameraButtons ?? 0} />
       </Canvas>
-      <SignLayer signs={props.signs} layer={layer} active={props.hoveredFloor ? `f:${props.hoveredFloor}` : null} onPick={props.onSign} onHover={props.onSignHover} />
+      <SignLayer signs={props.signs} layer={layer} active={props.litFloor ? `f:${props.litFloor}` : null} onPick={props.onSign} onHover={props.onSignHover} />
     </div>
   );
 }
@@ -93,7 +93,7 @@ interface CityProps extends SceneProps {
   home: { current: number };
 }
 
-function City({ plan, night, lit, selected, hovered, open, aside, height, hoveredFloor, roads, roadsKey, reducedMotion, showcase, onHover, onPick, onLost, far, home }: CityProps) {
+function City({ plan, night, lit, selected, hovered, open, aside, height, litFloor, roads, roadsKey, reducedMotion, showcase, onHover, onPick, onLost, far, home }: CityProps) {
   const { gl, scene, camera } = useThree();
   const uniforms = useMemo(() => createUniforms(plan.radius), [plan]);
   const buildings = useMemo(() => createBuildings(plan, uniforms), [plan, uniforms]);
@@ -120,9 +120,9 @@ function City({ plan, night, lit, selected, hovered, open, aside, height, hovere
   useEffect(() => () => glow.dispose(), [glow]);
   useEffect(() => () => opened?.dispose(), [opened]);
   useEffect(() => {
-    const floor = open?.floors.findIndex((f) => f.key === hoveredFloor) ?? -1;
+    const floor = open?.floors.findIndex((f) => f.key === litFloor) ?? -1;
     opened?.setHover(floor === -1 ? null : floor);
-  }, [open, opened, hoveredFloor]);
+  }, [open, opened, litFloor]);
   useEffect(() => {
     revealed.current = reducedMotion ? 1 : 0;
     nightNow.current = Math.min(nightNow.current, 0.999) - 0.0001; // repaint the new roads for the time of day

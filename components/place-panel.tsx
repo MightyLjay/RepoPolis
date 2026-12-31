@@ -65,6 +65,8 @@ export function Panel({ title, subtitle, color, isQuestion, focus, onClose, chil
 interface FloorLink {
   /** The floor the mouse is on, in the city or in the list. */
   floor: string | null;
+  /** The floor someone came for, such as the function they searched for. It's lit while the mouse isn't on another one. */
+  mark: string | null;
   onFloor: (key: string | null) => void;
   /** The floors the building has room for. The list starts with the same ones. */
   inBuilding: Set<string> | null;
@@ -88,10 +90,11 @@ interface FileProps extends FloorLink {
   onClose: () => void;
 }
 
-export function FilePanel({ map, file, purpose, source, focus, explanation, floor, onFloor, inBuilding, allFloors, onGo, onGoFolder, onOpenFolder, onShowCode, onClose }: FileProps) {
+export function FilePanel({ map, file, purpose, source, focus, explanation, floor, mark, onFloor, inBuilding, allFloors, onGo, onGoFolder, onOpenFolder, onShowCode, onClose }: FileProps) {
   const uses = useMemo(() => map.edges.filter((e) => e.from === file.path), [map, file]);
   const usedBy = useMemo(() => map.edges.filter((e) => e.to === file.path), [map, file]);
   const media = mediaKind(file.path);
+  const found = file.symbols?.find((s) => keyOf(s) === mark);
 
   return (
     <Panel title={nameOfFile(file.path)} subtitle={file.path} color={colorOf(file.language)} focus={focus} onClose={onClose}>
@@ -113,7 +116,7 @@ export function FilePanel({ map, file, purpose, source, focus, explanation, floo
       )}
       <div className="panel-actions">
         {!isUnread(file) && (
-          <button type="button" onClick={() => onShowCode()}>
+          <button type="button" onClick={() => (found ? onShowCode(...linesOf(found)) : onShowCode())}>
             Show code
           </button>
         )}
@@ -127,7 +130,7 @@ export function FilePanel({ map, file, purpose, source, focus, explanation, floo
         )}
       </div>
 
-      <Floors file={file} floor={floor} onFloor={onFloor} inBuilding={inBuilding} allFloors={allFloors} onShowCode={onShowCode} />
+      <Floors file={file} floor={floor} mark={mark} onFloor={onFloor} inBuilding={inBuilding} allFloors={allFloors} onShowCode={onShowCode} />
       <Roads title="Uses" roads={uses} end="to" onGo={onGo} onGoFolder={onGoFolder} />
       <Roads title="Used by" roads={usedBy} end="from" onGo={onGo} onGoFolder={onGoFolder} />
       {file.external.length > 0 && (
@@ -148,15 +151,16 @@ export function FilePanel({ map, file, purpose, source, focus, explanation, floo
 }
 
 const KIND_NAMES: Record<CodeSymbol["kind"], string> = { function: "function", class: "class", method: "method", type: "type", part: "page part" };
+const keyOf = (s: CodeSymbol) => `${s.line}:${s.name}`;
+const linesOf = (s: CodeSymbol) => [s.line, s.line + s.lines - 1] as const;
 /** The functions inside a file, drawn as the floors of its building. */
-function Floors({ file, floor, onFloor, inBuilding, allFloors, onShowCode }: FloorLink & { file: RepoFile; onShowCode: FileProps["onShowCode"] }) {
+function Floors({ file, floor, mark, onFloor, inBuilding, allFloors, onShowCode }: FloorLink & { file: RepoFile; onShowCode: FileProps["onShowCode"] }) {
   const [all, setAll] = useState(false);
   useEffect(() => setAll(allFloors), [file, allFloors]);
   if (file.parsedBy === "none") return null;
   if (!file.symbols) return <p className="note">We can&apos;t list the functions in {languageName(file.language)} files yet, so this building has no floors.</p>;
   if (!file.symbols.length) return null;
 
-  const keyOf = (s: CodeSymbol) => `${s.line}:${s.name}`;
   const shown = all || !inBuilding ? file.symbols : file.symbols.filter((s) => inBuilding.has(keyOf(s)));
   const most = file.symbols.length > shown.length ? " These are the longest ones." : "";
   return (
@@ -164,8 +168,9 @@ function Floors({ file, floor, onFloor, inBuilding, allFloors, onShowCode }: Flo
       <h3>Floors</h3>
       <p className="muted">{file.symbols.length === 1 ? "One piece inside this file. Click it to see its code." : `${count(file.symbols.length, "piece")} inside this file, in order. Wider means longer.${most} Click one to see its code.`}</p>
       <FloorList
-        floors={shown.map((s) => ({ key: keyOf(s), name: s.name, detail: `${KIND_NAMES[s.kind]}, ${count(s.lines, "line")}`, lines: s.lines, inner: !!s.in, onClick: () => onShowCode(s.line, s.line + s.lines - 1) }))}
+        floors={shown.map((s) => ({ key: keyOf(s), name: s.name, detail: `${KIND_NAMES[s.kind]}, ${count(s.lines, "line")}`, lines: s.lines, inner: !!s.in, onClick: () => onShowCode(...linesOf(s)) }))}
         floor={floor}
+        mark={mark}
         onFloor={onFloor}
       />
       {file.symbols.length > shown.length && (
@@ -189,7 +194,7 @@ interface ListedFloor {
   onClick: () => void;
 }
 
-function FloorList({ floors, floor, onFloor }: Pick<FloorLink, "floor" | "onFloor"> & { floors: ListedFloor[] }) {
+function FloorList({ floors, floor, mark, onFloor }: Pick<FloorLink, "floor" | "mark" | "onFloor"> & { floors: ListedFloor[] }) {
   const longest = floors.reduce((most, f) => Math.max(most, f.lines), 1);
   const list = useRef<HTMLOListElement>(null);
   // The up and down keys walk through the building, wherever you are on the page. They move the focus
@@ -208,13 +213,16 @@ function FloorList({ floors, floor, onFloor }: Pick<FloorLink, "floor" | "onFloo
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   // A floor marked in the city may be out of sight here. Not while the mouse is in the list: it would run away.
-  useEffect(() => {
-    if (floor && !list.current!.matches(":hover")) list.current!.querySelector("[data-on]")?.scrollIntoView({ block: "nearest" });
-  }, [floor]);
+  // Back to the marked floor doesn't scroll: someone may have just left the list to read on below it.
+  const show = (key: string | null) => {
+    if (key && !list.current!.matches(":hover")) list.current!.querySelector("[data-on]")?.scrollIntoView({ block: "nearest" });
+  };
+  useEffect(() => show(floor), [floor]);
+  useEffect(() => show(mark), [mark]);
   return (
     <ol className="floors" ref={list} onPointerLeave={() => onFloor(null)}>
       {floors.map((f) => (
-        <li key={f.key} className={f.inner ? "floor inner" : "floor"} data-on={f.key === floor || undefined}>
+        <li key={f.key} className={f.inner ? "floor inner" : "floor"} data-on={f.key === (floor ?? mark) || undefined}>
           <button type="button" onClick={f.onClick} onPointerEnter={() => onFloor(f.key)} onFocus={() => onFloor(f.key)} style={{ ["--long" as string]: `${Math.max(6, (100 * f.lines) / longest)}%` }}>
             <code>
               {f.color && <span className="swatch" style={{ background: f.color }} aria-hidden />}
@@ -286,7 +294,7 @@ interface FolderProps extends FloorLink {
   onClose: () => void;
 }
 
-export function FolderPanel({ path, entries, purposes, explain, above, onUp, label, summary, focus, floor, onFloor, inBuilding, allFloors, onGo, onGoFolder, onClose }: FolderProps) {
+export function FolderPanel({ path, entries, purposes, explain, above, onUp, label, summary, focus, floor, mark, onFloor, inBuilding, allFloors, onGo, onGoFolder, onClose }: FolderProps) {
   const files = useMemo(() => entries.flatMap((e) => e.files), [entries]);
   const [all, setAll] = useState(false);
   useEffect(() => setAll(allFloors), [entries, allFloors]);
@@ -319,6 +327,7 @@ export function FolderPanel({ path, entries, purposes, explain, above, onUp, lab
         <FloorList
           floors={shown.map((e) => ({ key: e.path, name: e.name, detail: e.detail, lines: e.lines, about: e.kind === "file" ? purposes.get(e.path) : undefined, color: e.color, onClick: () => (e.kind === "folder" ? onGoFolder(e.path) : onGo(e.path)) }))}
           floor={floor}
+          mark={mark}
           onFloor={onFloor}
         />
         {entries.length > shown.length && (

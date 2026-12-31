@@ -445,6 +445,41 @@ test("with a file open, the camera buttons turn around its building and zoom in 
 const TOWN: Record<string, string> = { "town/tower.ts": Array.from({ length: 20 }, (_, i) => `export function floor${i}() {\n${"  work();\n".repeat(30)}}\n`).join("") };
 for (let i = 0; i < 48; i++) TOWN[`${["town", "docs", "web", "api", "shop", "mail"][i % 6]}/${i < 6 ? "door" : `f${i}`}.ts`] = "export const a = 1;\n".repeat(20 + i * 5);
 
+test("the function you searched for stays marked, and its code opens at the right place", async ({ page }, info) => {
+  await pickFolder(page, info.outputPath("town"), TOWN);
+  await expectCity(page);
+  await searchBox(page).fill("floor12");
+  await page.getByRole("option", { name: /^floor12/ }).click();
+  const tower = panel(page, "tower.ts"), lit = page.locator(".floor[data-on]"), tag = page.locator(".sign-floor[data-on]");
+  await expect(lit).toContainText("floor12");
+  // Over the city and to the panel, like anyone's mouse.
+  const { x, y } = (await tower.boundingBox())!;
+  for (const [toX, toY] of [[x / 3, y + 300], [x - 60, y + 200], [x + 80, y + 40]]) await page.mouse.move(toX, toY, { steps: 5 });
+  await expect(lit).toContainText("floor12");
+  await expect(tag).toContainText("floor12");
+  // Another floor lights up while the mouse is on it.
+  await tower.getByRole("button", { name: /^floor3/ }).hover();
+  await expect(lit).toContainText("floor3");
+  await tower.getByRole("heading", { name: "tower.ts" }).hover();
+  await expect(lit).toContainText("floor12");
+
+  await tower.getByRole("button", { name: "Show code" }).click();
+  const code = page.getByRole("dialog", { name: "Code of town/tower.ts" });
+  await expect(code.getByText("export function floor12()")).toBeInViewport();
+  await expect(code.locator(".marked")).toHaveCount(32);
+  await page.keyboard.press("Escape");
+
+  // Back in the folder, the file you came from stays marked too. And a file that you just open starts at the top.
+  await tower.getByRole("button", { name: "Open its folder" }).click();
+  await page.mouse.move(x / 2, y + 250, { steps: 5 });
+  await page.mouse.move(x + 80, y + 40, { steps: 5 });
+  await expect(lit).toContainText("tower.ts");
+  await lit.getByRole("button").click();
+  await tower.getByRole("button", { name: "Show code" }).click();
+  await expect(code.getByText("export function floor0()")).toBeInViewport();
+  await expect(code.locator(".marked")).toHaveCount(0);
+});
+
 test("a phone turned on its side fits the view again, but leaves a view chosen by hand alone", async ({ page }, info) => {
   const upright = { width: 412, height: 839 }, sideways = { width: 863, height: 360 };
   /** Where the signs are on the screen, in tens of pixels. */
