@@ -106,7 +106,7 @@ const IN_README = "It's the first file that the examples in the readme use, so t
 const isStyle = (f: RepoFile) => /^(css|scss|sass|less)$/.test(f.language);
 
 /** A page in "templates" is one that code fills in. So the code is where a site starts, and not its "templates/index.html". */
-const isTemplate = (f: RepoFile) => f.language === "html" && /(^|\/)(templates|views)\//.test(f.path);
+const isTemplate = (f: RepoFile) => (["html", "pug"].includes(f.language) || f.path.endsWith(".blade.php")) && /(^|\/)(templates|views)\//.test(f.path);
 
 /**
  * The "urls.py" of a Django site. Each of its apps can have one too, but the first one is named in the settings, or lies next

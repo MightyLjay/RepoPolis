@@ -6,7 +6,7 @@ import { SYMBOL_QUERIES, arrangeSymbols, isWrappedFunction, listedExports, pageP
 import { repairGrammar } from "./grammar-fixes.ts";
 import type { CodeSymbol, ParsedBy } from "./types.ts";
 import type { Language, Node, Parser, Query } from "web-tree-sitter";
-import { attributeUrls, quotedUrls, tagUrls, unwrapCssUrl, type UrlRef } from "./urls.ts";
+import { attributeUrls, quotedUrls, tagUrls, unwrapCssUrl, viewNames, type UrlRef } from "./urls.ts";
 
 /** Where to get tree-sitter: from disk on the server, by URL in the browser. */
 export interface WasmSource {
@@ -185,7 +185,7 @@ export function createParser(wasm: WasmSource): CodeParser {
       if (language === "css" && refs.parsedBy === "tree-sitter") return refs;
       // Skip addresses we already know exactly. Guessing at those could turn a broken link into a working one.
       const known = new Set(refs.urls.map((u) => u.url));
-      refs.urls.push(...quotedUrls(content).filter((u) => !known.has(u.url)));
+      refs.urls.push(...quotedUrls(content).filter((u) => !known.has(u.url)), ...viewNames(language, content));
       return refs;
     },
     note() {

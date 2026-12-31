@@ -22,6 +22,8 @@ const EXTENSIONS = new Map(Object.entries({
   vue: "vue", svelte: "svelte", astro: "astro",
   css: "css", scss: "scss", sass: "scss", less: "less",
   html: "html", htm: "html",
+  // Pages with gaps that a server fills in. Pug looks different: it has no "<" and ">".
+  ejs: "html", hbs: "html", handlebars: "html", njk: "html", twig: "html", liquid: "html", pug: "pug", jade: "pug",
   md: "markdown", markdown: "markdown", mdx: "markdown", rst: "markdown", adoc: "markdown", txt: "text",
   ipynb: "notebook",
   json: "json", yml: "yaml", yaml: "yaml", toml: "toml",
@@ -37,6 +39,9 @@ export function languageOf(path: string): string {
   if (name === "makefile") return "make";
   const dot = name.lastIndexOf(".");
   if (dot <= 0) return "other";
+  // "page.html.erb" is a page. "component.tsx.hbs" makes code, and "nginx.conf.j2" settings.
+  const filled = EXTENSIONS.get(/\.(\w+)\.(ejs|hbs|handlebars|njk|twig|liquid|erb|jinja2?|j2|eex|heex)$/.exec(name)?.[1] ?? "");
+  if (filled) return filled === "html" ? "html" : "other";
   return EXTENSIONS.get(name.slice(dot + 1)) ?? "other";
 }
 
@@ -230,6 +235,7 @@ export const LANGUAGES: Record<string, LanguageSpec> = {
     queries: [...TAG_QUERIES, { query: "(script_element (raw_text) @js)" }],
     regex: [], // tagUrls in urls.ts is the fallback
   },
+  pug: { regex: [] }, // viewNames in urls.ts finds the layout and the parts
 };
 
 /**

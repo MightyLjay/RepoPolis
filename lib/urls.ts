@@ -11,6 +11,8 @@ export interface UrlRef {
   estimated: boolean;
   /** True when it's only a file name in quotes, so we don't know which folder it starts from. */
   guess?: boolean;
+  /** True for the name of a page that a server fills in, without its folder and its ending: "users/login". */
+  view?: boolean;
 }
 
 /** Tags that send people to another page, or show one inside this page. */
@@ -95,6 +97,42 @@ export function quotedUrls(content: string): UrlRef[] {
       return { url, link: IS_PAGE.test(url), estimated: true, guess: true };
     }),
   );
+}
+
+const NAME = String.raw`(["'\`])([\w@./:-]{1,200})\1`;
+/** Where code shows a page by its name: Express's `res.render("login")`, Laravel's `view("posts.index")`. */
+const SHOWS: Record<string, RegExp[]> = {
+  javascript: [new RegExp(String.raw`\b(?:res|resp|response|reply|ctx|context|this)(?:\.(?:status|code|type)\([^()\n]{0,80}\))?\.(?:render|view)\(\s*${NAME}`, "g")],
+  php: [
+    new RegExp(String.raw`(?:\bview|\bView::make|\bInertia::render|\binertia|->view|->render(?:View|Form)?)\(\s*${NAME}`, "g"),
+    new RegExp(String.raw`\bRoute::(?:view|inertia)\(\s*["'][^"'\n]{0,200}["']\s*,\s*${NAME}`, "g"),
+    new RegExp(String.raw`#\[Template\(\s*${NAME}`, "g"),
+  ],
+};
+SHOWS.typescript = SHOWS.javascript;
+/** Where one page takes in another: a layout around it, or a part such as the menu. */
+const TAKES_IN: Record<string, RegExp[]> = {
+  html: [
+    new RegExp(String.raw`<%[-=_]?\s*(?:include|layout)\(\s*${NAME}`, "g"),
+    /<%[-=_]?\s*include\s+()([\w./-]{1,200})/g,
+    /\{\{~?#?>\s*(["']?)([\w./-]{1,200})/g,
+    new RegExp(String.raw`\{%-?\s*(?:extends|include|import|from|embed|use|render|section)\s+${NAME}`, "g"),
+    new RegExp(String.raw`\binclude\(\s*${NAME}`, "g"),
+  ],
+  pug: [/^[ \t]*(?:extends|include)(?::[\w-]+)?[ \t]+()([\w./-]{1,200})/gm],
+  php: [new RegExp(String.raw`@(?:extends|component|each|include(?:If|When|Unless|First)?) ?\([^"'\n]{0,100}${NAME}`, "g")],
+};
+/** `<x-app-layout>` in Laravel is the page "components/app-layout". */
+const COMPONENT = /<x-([a-z][\w.-]{0,100})/g;
+
+/** The pages that code shows by their name. Like a guess, such a name only becomes a road when there's a file for it. */
+export function viewNames(language: string, content: string): UrlRef[] {
+  const shown = SHOWS[language] ?? [], taken = TAKES_IN[language] ?? [];
+  if (!shown.length && !taken.length) return [];
+  const names = (patterns: RegExp[], link: boolean): UrlRef[] =>
+    patterns.flatMap((pattern) => [...content.matchAll(pattern)].map(([, , url]) => ({ url, link, estimated: true, guess: true, view: true })));
+  const parts = language === "php" ? [...content.matchAll(COMPONENT)].map(([, name]) => ({ url: `components.${name}`, link: false, estimated: true, guess: true, view: true })) : [];
+  return [...names(shown, true), ...names(taken, false), ...parts];
 }
 
 /** Drops <!-- ... --> so images and links that were switched off don't become roads. */

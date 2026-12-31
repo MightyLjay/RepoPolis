@@ -334,6 +334,9 @@ const inAGame = (path: string, kinds: [RegExp, string][] = []) => withName(kinds
 /** Puts the words of the file's name behind it, unless it's a whole sentence already. */
 const withName = (what: string | undefined, path: string) => (!what || what.endsWith(".") ? what : `${what}: ${wordsOf(baseOf(path))}.`);
 
+/** Pages with gaps in them, which a server fills in. */
+const IS_TEMPLATE = /\.(blade\.php|erb|haml|slim|hbs|handlebars|ejs|pug|jade|njk|jinja2?|j2|tmpl|liquid|mustache|twig|gohtml|cshtml|razor)$/;
+
 /** What the folder and the kind of file say. */
 function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames }: Around): string | undefined {
   const { path, language } = file;
@@ -349,7 +352,7 @@ function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames }:
   if (/(^|\/)\.github\/issue_template\//i.test(path)) return `The form for people who report something on GitHub: ${wordsOf(base)}.`;
 
   const isData = ["json", "yaml", "toml", "text", "other"].includes(language);
-  const isPage = isStyle(file) || ["html", "markdown"].includes(language);
+  const isPage = isStyle(file) || ["html", "pug", "markdown"].includes(language);
   if (isSketch(file)) return undefined; // "SPIFFS_Test" tries out a part of the board, and has no tests in it
   if (isTestFile(path) && file.parsedBy !== "none" && !isPage) {
     if (isStillWithoutTests(file)) return "A place for tests. There are none in it yet.";
@@ -389,9 +392,9 @@ function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames }:
   if (TEXTS.test(path)) return textsIn(nameOfFile(path).replace(/^messages_/, "messages."), /(?:^|\/)(?!Base\.)([\w-]+)\.lproj\//.exec(path)?.[1] ?? /\/values-([\w-]+)\//.exec(path)?.[1]);
   if (language === "markdown") return file.about ? `A document: "${file.about}".` : `A document, judging by its name about: ${wordsOf(base)}.`;
   if (language === "notebook") return file.about ? `A notebook, with text and code: "${file.about}".` : `A notebook, with text and code, judging by its name about: ${wordsOf(base)}.`;
-  if (language === "html") return file.about ? `The page "${file.about}".` : base === "index" ? "The first page visitors see." : `A page: ${wordsOf(base)}.`;
+  if (language === "html" && (file.about || !IS_TEMPLATE.test(path))) return file.about ? `The page "${file.about}".` : base === "index" ? "The first page visitors see." : `A page: ${wordsOf(base)}.`;
   if (/(^|\/)(routes\/(web|api|auth)\.php|config\/routes\.rb|urls\.py)$/.test(path)) return "Says which address leads to which code.";
-  if (/\.(blade\.php|erb|haml|slim|hbs|ejs|pug|jinja2?|j2|tmpl|liquid|mustache|twig|gohtml|cshtml|razor)$/.test(path) && !file.symbols?.length) return `A template for a page: ${wordsOf(EVERY_FOLDER_HAS.test(base) ? `${folderOf(path)} ${base.replace("index", "")}` : base)}.`;
+  if (IS_TEMPLATE.test(path) && (language === "html" || !file.symbols?.length)) return `A template for a page: ${wordsOf(EVERY_FOLDER_HAS.test(base) ? `${folderOf(path)} ${base.replace("index", "")}` : base)}.`;
   if (isStyle(file)) {
     return twin ? `How ${shortName(twin)} looks: its colours, sizes and layout.` : `How things look: colours, sizes and layout${/^(index|main|styles?|globals?|app)$/i.test(base) ? "" : `, for ${wordsOf(base)}`}.`;
   }

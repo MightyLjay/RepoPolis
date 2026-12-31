@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chooseFiles } from "../lib/folders.ts";
-import { mapOf, quickest } from "./helpers.ts";
+import { purposesOf } from "../lib/purpose.ts";
+import { mapOf, quickest, roadsFrom } from "./helpers.ts";
 
 /** Roads as text: "index.html -> about.html (link)", with "~" in front when it's an estimate. */
 async function roadsOf(project: Record<string, string>) {
@@ -118,4 +119,67 @@ test("text made to be slow is searched for addresses and imports in a moment, an
   assert.deepEqual(tagUrls(`<a class="x" href="page.html" title="<?= $t ?>">Go</a> <img\n src="logo.png">`).map((u) => u.url), ["page.html", "logo.png"]);
   assert.deepEqual(attributeUrls("div", "style", "background: url('a.png'), url(b.png)").map((u) => u.url), ["a.png", "b.png"]);
   assert.deepEqual(jsImports(`import {\n  important,\n  exported\n} from "./shop";\nexport * from './cart';\nimport type { A } from "./types";`), ["./shop", "./cart", "./types"]);
+});
+
+test("a server's code leads to the pages that it shows by name", async () => {
+  const site = {
+    "app.js": 'app.get("/", (req, res) => res.render("home"));\napp.use((err, req, res, next) => res.status(500).render("errors/500"));\n// view("cart") without a page for it is no road, and neither is a file that is no page\nres.render("cart"); res.render("app");\n',
+    "src/users.ts": "export const show = (req, res) => res.render(`users/show`, { user: req.user });\n",
+    "views/home.ejs": '<%- include("partials/menu") %>\n<% include partials/foot %>\n<script src="/js/menu.js"></script>\n',
+    "views/errors/500.pug": "extends ../layout\n\nblock content\n  include /partials/sorry\n",
+    "views/layout.pug": "html\n  block content\n",
+    "views/partials/sorry.pug": "p Sorry\n",
+    "views/partials/menu.ejs": "<nav></nav>\n",
+    "views/partials/foot.ejs": "<footer></footer>\n",
+    "views/users/show.hbs": "{{#> card}}\n{{> avatar user=this}}\n{{/card}}\n",
+    "views/partials/card.hbs": "<div></div>\n",
+    "views/partials/avatar.hbs": "<img>\n",
+    "public/js/menu.js": "let open = false;\n",
+    "cart.js": "let items = [];\n",
+  };
+  assert.deepEqual(await roadsFrom("app.js", site), ["~views/errors/500.pug", "~views/home.ejs"]);
+  assert.deepEqual(await roadsFrom("src/users.ts", site), ["~views/users/show.hbs"]);
+  assert.deepEqual(await roadsFrom("views/home.ejs", site), ["public/js/menu.js", "~views/partials/foot.ejs", "~views/partials/menu.ejs"].sort());
+  assert.deepEqual(await roadsFrom("views/errors/500.pug", site), ["~views/layout.pug", "~views/partials/sorry.pug"]);
+  assert.deepEqual(await roadsFrom("views/users/show.hbs", site), ["~views/partials/avatar.hbs", "~views/partials/card.hbs"]);
+
+  const laravel = {
+    "routes/web.php": "<?php\nRoute::get('/', function () { return view('welcome'); });\nRoute::view('/about', 'pages.about');\n",
+    "app/Http/Controllers/PostController.php": "<?php\nclass PostController {\n  function index() { return view('posts.index')->with('posts', []); }\n  function edit() { return Inertia::render('Posts/Edit'); }\n}\n",
+    "resources/views/welcome.blade.php": "@extends('layouts.app')\n@include ('shared.menu')\n<x-alert type=\"info\"/>\n",
+    "resources/views/pages/about.blade.php": "<p>About</p>\n",
+    "resources/views/posts/index.blade.php": "<p>Posts</p>\n",
+    "resources/views/layouts/app.blade.php": "<html></html>\n",
+    "resources/views/shared/menu.blade.php": "<nav></nav>\n",
+    "resources/views/components/alert.blade.php": "<div></div>\n",
+    "resources/js/Pages/Posts/Edit.vue": "<template><p>Edit</p></template>\n",
+  };
+  assert.deepEqual(await roadsFrom("routes/web.php", laravel), ["~resources/views/pages/about.blade.php", "~resources/views/welcome.blade.php"]);
+  assert.deepEqual(await roadsFrom("app/Http/Controllers/PostController.php", laravel), ["~resources/js/Pages/Posts/Edit.vue", "~resources/views/posts/index.blade.php"]);
+  assert.deepEqual(await roadsFrom("resources/views/welcome.blade.php", laravel), ["~resources/views/components/alert.blade.php", "~resources/views/layouts/app.blade.php", "~resources/views/shared/menu.blade.php"]);
+
+  const symfony = {
+    "src/Controller/BlogController.php": "<?php\nclass BlogController {\n  function index() { return $this->render('blog/index.html.twig', []); }\n}\n",
+    "templates/blog/index.html.twig": "{% extends 'base.html.twig' %}\n{{ include('blog/_post.html.twig') }}\n",
+    "templates/blog/_post.html.twig": "<article></article>\n",
+    "templates/base.html.twig": "<html></html>\n",
+  };
+  assert.deepEqual(await roadsFrom("src/Controller/BlogController.php", symfony), ["~templates/blog/index.html.twig"]);
+  assert.deepEqual(await roadsFrom("templates/blog/index.html.twig", symfony), ["~templates/base.html.twig", "~templates/blog/_post.html.twig"]);
+});
+
+test("a page with gaps in it is read as a page, and a template that makes code isn't", async () => {
+  const map = await mapOf({ "views/login.ejs": '<form action="/login"><input name="<%= field %>"></form>\n', "views/shop.ejs": "<title>Our shop</title>\n", "views/add.user.hbs": "<p></p>\n", "app/show.html.erb": "<p></p>\n", "plop/component.tsx.hbs": "export const {{name}} = 1;\n", "etc/nginx.conf.j2": "listen 80;\n", "views/menu.pug": "nav\n" });
+  assert.deepEqual(Object.fromEntries(map.files.map((f) => [f.path, f.language])), { "app/show.html.erb": "html", "etc/nginx.conf.j2": "other", "plop/component.tsx.hbs": "other", "views/add.user.hbs": "html", "views/login.ejs": "html", "views/menu.pug": "pug", "views/shop.ejs": "html" });
+  const says = purposesOf(map);
+  assert.equal(says.get("views/login.ejs")?.text, "A template for a page: login.");
+  assert.equal(says.get("views/shop.ejs")?.text, 'The page "Our shop".');
+  assert.equal(says.get("views/menu.pug")?.text, "A template for a page: menu.");
+  const { viewNames } = await import("../lib/urls.ts");
+  // A file that's made to cause trouble is read as fast as any other.
+  for (const part of ["<%", "<% include ", "{{>", "{% include ", "@include(", "res.render(", "res.status(", "include ", "<x-a", "view( ", "->render(  "]) {
+    const text = part.repeat(20_000);
+    const ms = quickest(150, () => () => { for (const language of ["html", "pug", "php", "javascript"]) viewNames(language, text); });
+    assert.ok(ms < 150, `${ms} ms for ${part}`);
+  }
 });

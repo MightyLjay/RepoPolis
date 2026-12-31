@@ -18,6 +18,13 @@ export type Resolution =
 /** Folders that often hold a website's files without being part of the address. */
 const SITE_FOLDERS = ["", "public/", "static/", "assets/", "src/", "templates/", "views/"];
 
+/** Where servers keep the pages that they fill in: Express, Laravel, CodeIgniter, Symfony, and Laravel with Vue or React. */
+const VIEW_FOLDERS = ["views/", "templates/", "src/views/", "app/views/", "app/Views/", "application/views/", "resources/views/", "resources/js/Pages/", "resources/js/pages/"];
+const VIEW_ENDINGS = ["", ".ejs", ".pug", ".jade", ".hbs", ".handlebars", ".njk", ".html", ".blade.php", ".html.twig", ".twig", ".liquid", ".php", ".vue", ".jsx", ".tsx", ".svelte"];
+
+/** `view("cart")` can't mean "app/cart.js", only a page. */
+const IS_VIEW = /\.(ejs|pug|jade|hbs|handlebars|njk|html|php|twig|liquid|vue|jsx|tsx|svelte)$/;
+
 const JS_EXTS = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".vue", ".svelte", ".astro", ".json", ".d.ts", ".d.mts", ".d.cts"];
 
 const TYPES_ONLY = /\.d\.[cm]?ts$/;
@@ -485,6 +492,24 @@ export class Resolver {
     for (const base of bases) {
       const hit = this.lowerSuffix.get(base.toLowerCase())?.find((p) => p.length === base.length);
       if (hit) return { kind: "file", to: hit };
+    }
+    return null;
+  }
+
+  /** The page that a server shows by its name: "users/login" is "views/users/login.ejs", and "posts.index" is "posts/index.blade.php". */
+  view(name: string, from: string): Resolution {
+    const plain = name.replace(/^[/@]+/, "");
+    // Laravel writes a dot for each folder. In any other name it's the dot of an ending.
+    const names = /\.php$/.test(from) && !/[/:]|\.(php|html|twig)$/.test(plain) && plain.includes(".") ? [plain.replaceAll(".", "/"), plain] : [plain];
+    const files = names.flatMap((n) => [...VIEW_ENDINGS.map((end) => n + end), ...VIEW_ENDINGS.slice(1).map((end) => `${n}/index${end}`)]);
+    const folders = [dirOf(from)];
+    while (folders[folders.length - 1]) folders.push(dirOf(folders[folders.length - 1]));
+    // Inside a page, a name can also start from the page's own folder. Handlebars keeps the parts of pages in "partials".
+    const isPage = /(^|\/)(views|templates)\//i.test(from);
+    const places = name.startsWith(".") ? [dirOf(from)] : folders.flatMap((dir) => [...(isPage ? ["", "partials/"] : []), ...VIEW_FOLDERS].map((folder) => joinPath(dir, `${folder}x`).slice(0, -1)));
+    for (const place of places) {
+      const hit = this.firstFile(files.map((file) => joinPath(place.replace(/\/$/, ""), file)));
+      if (hit && hit !== from && IS_VIEW.test(hit)) return { kind: "file", to: hit };
     }
     return null;
   }
