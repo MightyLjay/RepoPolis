@@ -180,6 +180,49 @@ for (const [device, width, height] of [["a phone", 412, 839], ["a laptop", 1366,
   });
 }
 
+for (const { room, question, project, words, caption } of [
+  {
+    room: "when its boxes move closer together", question: "How do the campgrounds work?",
+    project: {
+      "routes/campgrounds.js": 'const campgrounds = require("../controllers/campgrounds");\nconst Model = require("../models/campground");\nmodule.exports = [campgrounds, Model];\n',
+      "controllers/campgrounds.js": `const Model = require("../models/campground");\n${["index", "new", "show"].map((name) => `module.exports.${name}Page = (req, res) => res.render("campgrounds/${name}", { all: Model.all() });\n`).join("")}`,
+      "models/campground.js": "module.exports.all = () => [];\n",
+      ...Object.fromEntries(["index", "new", "show"].map((name) => [`views/campgrounds/${name}.ejs`, `<h1>${name}</h1>\n`])),
+    },
+    words: ["links to", "links to", "links to", "uses", "uses", "uses"], caption: [],
+  },
+  {
+    room: "when it says its most common word once", question: "How do the customers work?",
+    project: {
+      "app/CustomerController.js": `${["Repository", "CreateRequest", "UpdateRequest", ""].map((name, i) => `const part${i} = require("./Customer${name}");\n`).join("")}module.exports.create = (req, res) => res.render("customer", { part0 });\n`,
+      ...Object.fromEntries(["Repository", "CreateRequest", "UpdateRequest"].map((name) => [`app/Customer${name}.js`, 'const all = require("./Customer");\nmodule.exports = all;\n'])),
+      "app/Customer.js": "module.exports = [];\n",
+      "views/customer.ejs": "<h1>New</h1>\n",
+    },
+    words: ["links to"], caption: ["An arrow without a word means “uses”."],
+  },
+]) {
+  test(`a diagram whose arrows don't all say the same fits ${room}`, async ({ page }, info) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await pickFolder(page, info.outputPath("project"), project);
+    await expectCity(page);
+    await ask(page, question);
+    const drawing = page.locator("figure.diagram svg");
+    await expect(drawing).toBeVisible();
+    const seen = await drawing.evaluate((svg: SVGSVGElement) => ({
+      boxes: svg.querySelectorAll("g.node").length,
+      letters: (parseFloat(getComputedStyle(svg.querySelector("g.node text")!).fontSize) * svg.getBoundingClientRect().width) / svg.viewBox.baseVal.width,
+      outOfSight: svg.parentElement!.scrollWidth - svg.parentElement!.clientWidth,
+      words: [...svg.querySelectorAll(".edgeLabel text")].map((text) => text.textContent).filter(Boolean).sort(),
+    }));
+    expect(seen.boxes).toBe(6);
+    expect(seen.outOfSight, "part of the drawing that's out of sight").toBeLessThanOrEqual(0);
+    expect(seen.letters, "height of the letters in pixels").toBeGreaterThanOrEqual(10.9);
+    expect(seen.words).toEqual(words);
+    await expect(page.locator("figure.diagram figcaption")).toHaveText(caption);
+  });
+}
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 412, height: 839 } });
 

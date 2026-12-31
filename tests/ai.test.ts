@@ -16,7 +16,7 @@ import { firstInExamples } from "../lib/readme.ts";
 import { searchMap } from "../lib/search.ts";
 import { hideSecrets, isSecretFile } from "../lib/secrets.ts";
 import { onLines } from "../lib/long-names.ts";
-import { checkAnswer, diagramOf, pieceInCaption, stopOf, toMermaid, wordOfAll, type Answer } from "../lib/tour.ts";
+import { checkAnswer, commonWord, diagramOf, pieceInCaption, stopOf, toMermaid, type Answer } from "../lib/tour.ts";
 import { namesOfFiles } from "../lib/words.ts";
 import type { RepoMap } from "../lib/types.ts";
 import { mapOf, quickest } from "./helpers.ts";
@@ -1033,9 +1033,14 @@ test("a diagram that doesn't fit gets its long names on several lines, split bet
 
   const diagram = { boxes: [{ id: "a", label: "SessionDelegate.swift" }, { id: "b", label: "a<br/>b" }], arrows: [{ from: "a", to: "b", label: "uses" }] };
   assert.equal(toMermaid(diagram), 'flowchart TD\n  n0["SessionDelegate.swift"]\n  n1["a br/ b"]\n  n0 -->|"uses"| n1');
-  assert.equal(toMermaid(diagram, { direction: "LR", narrow: true, bare: true }), 'flowchart LR\n  n0["Session<br/>Delegate.swift"]\n  n1["a br/ b"]\n  n0 --> n1');
-  assert.equal(wordOfAll(diagram), "uses");
-  assert.equal(wordOfAll({ ...diagram, arrows: [...diagram.arrows, { from: "b", to: "a", label: "shows" }] }), "", "then every arrow keeps its own word");
+  assert.equal(toMermaid(diagram, { direction: "LR", narrow: true, without: "uses" }), 'flowchart LR\n  n0["Session<br/>Delegate.swift"]\n  n1["a br/ b"]\n  n0 --> n1');
+  const saying = (...labels: string[]) => ({ ...diagram, arrows: labels.map((label) => ({ from: "a", to: "b", label })) });
+  assert.deepEqual(commonWord(diagram), { word: "uses", meaning: "Every arrow means “uses”." });
+  assert.deepEqual(commonWord(saying("shows", "uses", "uses")), { word: "uses", meaning: "An arrow without a word means “uses”." });
+  assert.match(toMermaid(saying("shows", "uses"), { without: "uses" }), /n0 -->\|"shows"\| n1\n {2}n0 --> n1$/, "only the common word goes");
+  assert.equal(commonWord(saying("saves", "shows")), undefined, "leaving one of them out saves no room");
+  assert.equal(commonWord(saying("uses", "uses", "")), undefined, "an arrow that says nothing would seem to say this");
+  assert.equal(commonWord(saying()), undefined);
 });
 
 test("the first tour of a library starts with what the examples in its readme use first", async () => {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { toMermaid, wordOfAll, type Diagram, type Drawing } from "../lib/tour.ts";
+import { commonWord, toMermaid, type Diagram, type Drawing } from "../lib/tour.ts";
 
 const FONT_SIZE = 15;
 /** In a narrow panel a wide diagram shrinks, but its letters never get smaller than this. If nothing else helps, it scrolls sideways. */
@@ -28,7 +28,7 @@ export function DiagramView({ diagram, night, onGo }: Props) {
     (async () => {
       const { default: mermaid } = await import("mermaid");
       const ink = night ? "#e8f0f2" : "#12303a", paper = night ? "#1a3449" : "#eef4f2", line = night ? "#9db4bd" : "#4d6871";
-      mermaid.initialize({
+      const setUp = (tight?: boolean) => mermaid.initialize({
         startOnLoad: false,
         securityLevel: "strict", // text stays text: no scripts, no links, no HTML
         // Plain SVG text. Mermaid 12 only reads this setting here, not under flowchart, and its HTML
@@ -39,27 +39,29 @@ export function DiagramView({ diagram, night, onGo }: Props) {
         look: "classic",
         layout: "dagre",
         themeVariables: { primaryColor: paper, primaryTextColor: ink, primaryBorderColor: line, lineColor: line, fontFamily: "inherit", fontSize: `${FONT_SIZE}px` },
-        flowchart: { curve: "basis", nodeSpacing: 14, rankSpacing: 24, padding: 7, minNodeWidth: 1, wrappingWidth: roomForNames(diagram) },
+        flowchart: { curve: "basis", nodeSpacing: tight ? 4 : 14, rankSpacing: 24, padding: tight ? 4 : 7, minNodeWidth: 1, wrappingWidth: roomForNames(diagram) },
       });
-      const word = wordOfAll(diagram);
+      const common = commonWord(diagram);
       const least = (svg: string) => Math.floor((widthOf(svg) * SMALLEST) / FONT_SIZE);
-      // The plain drawing first. When part of it would be out of sight: long names on several lines, and then the
-      // word on every arrow only once, below the drawing.
-      const ways: Drawing[] = [{}, { narrow: true }, ...(word ? [{ narrow: true, bare: true }] : [])];
-      let svg = "", bare = false;
+      // The plain drawing first. When part of it would be out of sight: long names on several lines, then the boxes
+      // closer together, and then the word that most arrows say only once, below the drawing.
+      const ways: Drawing[] = [{}, { narrow: true }, { narrow: true, tight: true }];
+      if (common) ways.push({ narrow: true, without: common.word }, { narrow: true, without: common.word, tight: true });
+      let svg = "", without: string | undefined;
       for (const way of ways) {
+        setUp(way.tight);
         // One file that uses many others is narrower from left to right.
         for (const direction of ["TD", "LR"] as const) {
           const { svg: drawn } = await mermaid.render(id, toMermaid(diagram, { ...way, direction }));
           if (!current || !holder.current) return;
-          if (!svg || widthOf(drawn) < widthOf(svg)) [svg, bare] = [drawn, !!way.bare];
+          if (!svg || widthOf(drawn) < widthOf(svg)) [svg, without] = [drawn, way.without];
           if (widthOf(svg) <= holder.current.clientWidth) break;
         }
         if (least(svg) <= holder.current!.clientWidth) break;
       }
       holder.current!.innerHTML = svg;
       holder.current!.querySelector("svg")!.style.minWidth = `${least(svg)}px`;
-      setBelow(bare ? word : "");
+      setBelow((without && common?.meaning) || "");
       // Boxes that stand for a file fly there when clicked. The numbers come from toMermaid().
       holder.current!.querySelectorAll<SVGGElement>("g.node").forEach((node) => {
         const path = diagram.boxes[Number(/-n(\d+)-/.exec(node.id)?.[1])]?.path;
@@ -78,7 +80,7 @@ export function DiagramView({ diagram, night, onGo }: Props) {
   return (
     <figure className="diagram">
       {!failed && <div ref={holder} aria-hidden tabIndex={-1} />}
-      {!failed && below && <figcaption aria-hidden>Every arrow means “{below}”.</figcaption>}
+      {!failed && below && <figcaption aria-hidden>{below}</figcaption>}
       {/* The same steps as text, for screen readers and for when the drawing fails. */}
       <ol className={failed ? undefined : "visually-hidden"}>
         {diagram.arrows.map((a, i) => <li key={i}>{nameOf(a.from)} {a.label || "leads to"}: {nameOf(a.to)}</li>)}

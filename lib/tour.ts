@@ -107,27 +107,33 @@ const isCodeName = (word: string) => /\p{Ll}\p{Lu}|\p{Lu}{2}\p{Ll}|[_$\p{N}]/u.t
 export interface Drawing {
   direction?: "TD" | "LR";
   narrow?: boolean;
-  bare?: boolean;
+  /** This word isn't written on the arrows: the panel explains it once, below the drawing. */
+  without?: string;
+  /** Boxes with less room around and between them. */
+  tight?: boolean;
 }
 
 /**
  * Writes the diagram in Mermaid's language. We build it ourselves from checked parts, so a strange
  * label can't break the drawing or sneak anything into the page.
  */
-export function toMermaid({ boxes, arrows }: Diagram, { direction = "TD", narrow, bare }: Drawing = {}): string {
+export function toMermaid({ boxes, arrows }: Diagram, { direction = "TD", narrow, without }: Drawing = {}): string {
   const name = (id: string) => `n${boxes.findIndex((b) => b.id === id)}`;
   const safe = (text: string) => text.replace(/[^\p{L}\p{N} .,:;!?'()/_+&-]/gu, " ").replace(/\s+/g, " ").trim() || "?";
   return [
     `flowchart ${direction}`,
     ...boxes.map((b) => `  ${name(b.id)}["${narrow ? onLines(safe(b.label), 12).join("<br/>") : safe(b.label)}"]`),
-    ...arrows.map((a) => `  ${name(a.from)} -->${a.label && !bare ? `|"${safe(a.label)}"|` : ""} ${name(a.to)}`),
+    ...arrows.map((a) => `  ${name(a.from)} -->${a.label && a.label !== without ? `|"${safe(a.label)}"|` : ""} ${name(a.to)}`),
   ].join("\n");
 }
 
-/** What every arrow says, when they all say the same. */
-export function wordOfAll({ arrows }: Diagram): string {
-  const words = new Set(arrows.map((a) => a.label));
-  return words.size === 1 ? [...words][0] : "";
+/** The word that most arrows say, and what to write below a drawing that leaves it out. Nothing when that would save no room or be unclear. */
+export function commonWord({ arrows }: Diagram): { word: string; meaning: string } | undefined {
+  const times = new Map<string, number>();
+  for (const { label } of arrows) times.set(label, (times.get(label) ?? 0) + 1);
+  const [word, most] = [...times].sort((a, b) => b[1] - a[1])[0] ?? ["", 0];
+  if (!most || times.has("") || (times.size > 1 && most < 2)) return; // an arrow that never had a word would seem to mean this one
+  return { word, meaning: `${times.size > 1 ? "An arrow without a word" : "Every arrow"} means “${word}”.` };
 }
 
 const VERBS: Record<Edge["type"], string> = { import: "uses", link: "links to", media: "shows" };
