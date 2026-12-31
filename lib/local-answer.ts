@@ -1,5 +1,5 @@
 // Answers without AI: which files a question is about, with facts from the map as captions.
-import { besideTheCode, isSupporting, isTest, isUnread } from "./files.ts";
+import { besideTheCode, isStillWithoutTests, isSupporting, isTest, isUnread } from "./files.ts";
 import { authorsWords, OPENS_AN_APP } from "./purpose.ts";
 import { askedPieces, isGeneral, relevantFiles, type Match, wordIndex, wordsIn } from "./relevant.ts";
 import { isSecretFile } from "./secrets.ts";
@@ -95,12 +95,28 @@ export function inOrderOfUse(map: RepoMap, files: RepoFile[]): RepoFile[] {
 
 const FIRST_NAMES = /^(main|index|app|server|cli|__main__|manage|program|lib|mod|start|run)(\.[^.]+)?$|^(page|layout)\.[jt]sx?$/i; // "page.tsx" opens a Next.js app, "page.html" is just a page
 /** Where every visit to a site starts, by the rules of Ruby on Rails, and of Laravel and Symfony. No other name comes before these. */
+const ADDRESSES = "This file says which code answers which address, so every visit to the site starts here.";
 const FIRST_OF_A_SITE = new Map([
-  ["config/routes.rb", "This file says which code answers which address, so every visit to the site starts here."],
+  ["config/routes.rb", ADDRESSES],
   ["public/index.php", "The web server opens this file first, for every visit to the site."],
 ]);
 const IN_README = "It's the first file that the examples in the readme use, so that's where people start with this project.";
 const isStyle = (f: RepoFile) => /^(css|scss|sass|less)$/.test(f.language);
+
+/** A page in "templates" is one that code fills in. So the code is where a site starts, and not its "templates/index.html". */
+const isTemplate = (f: RepoFile) => f.language === "html" && /(^|\/)(templates|views)\//.test(f.path);
+
+/**
+ * The "urls.py" of a Django site. Each of its apps can have one too, but the first one lies next to the settings, in a folder
+ * beside "manage.py". Not in a course with a site for every chapter, and not when the site's pages are a project of their own.
+ */
+function addressesOfDjango(map: RepoMap, code: RepoFile[]): RepoFile | undefined {
+  const inFolder = (name: string) => map.files.filter((f) => nameOfFile(f.path) === name).map((f) => f.path.slice(0, -name.length));
+  const sites = code.filter((f) => nameOfFile(f.path) === "manage.py").map((f) => f.path.slice(0, -"manage.py".length));
+  if (sites.length !== 1 || inFolder("package.json").some((folder) => !folder.startsWith(sites[0]) || /^[^/]+\/$/.test(folder.slice(sites[0].length)))) return undefined;
+  const settings = new Set(map.files.map((f) => /^(.*\/)settings(\.py$|\/)/.exec(f.path)?.[1]));
+  return code.find((f) => f.path.startsWith(sites[0]) && /^\w+\/urls\.py$/.test(f.path.slice(sites[0].length)) && settings.has(f.path.slice(0, -"urls.py".length)));
+}
 
 const depth = (f: RepoFile) => f.path.split("/").length;
 const isInOwn = (f: RepoFile, map: RepoMap) => isInFolder(map.repo.name, f.path);
@@ -141,13 +157,16 @@ function doorForOthers(map: RepoMap, door: RepoFile, doors: RepoFile[], isBeside
 function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, number>, isBeside: (path: string) => boolean): { file: RepoFile; why: string; isGuess?: boolean } | null {
   const site = allCode.find((f) => FIRST_OF_A_SITE.has(f.path));
   if (site) return { file: site, why: FIRST_OF_A_SITE.get(site.path)! };
+  const addresses = addressesOfDjango(map, allCode);
+  if (addresses) return { file: addresses, why: ADDRESSES };
   const stem = (f: RepoFile) => nameOfFile(f.path).replace(/\.[^.]+$/, "");
   const roads = (f: RepoFile) => leaving.get(f.path) ?? 0;
   const isFirst = (f: RepoFile) => FIRST_NAMES.test(nameOfFile(f.path)) || OPENS_AN_APP.test(nameOfFile(f.path));
   const project = map.repo.name.toLowerCase();
   const isNamesake = (f: RepoFile) => nameOfFile(f.path).toLowerCase() === project; // "normalize.css" in the project normalize.css
   // Nothing else starts with a style sheet, unless there's only that.
-  const code = allCode.every(isStyle) ? allCode : allCode.filter((f) => !isStyle(f) || isNamesake(f));
+  const starts = allCode.filter((f) => (!isStyle(f) && !isTemplate(f)) || isNamesake(f));
+  const code = allCode.every((f) => isStyle(f) || isTemplate(f)) ? allCode : starts;
   const next = new Map<string, string[]>();
   for (const e of map.edges) {
     if (!next.has(e.from)) next.set(e.from, []);
@@ -190,7 +209,7 @@ function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, numbe
 
 // What a first tour can stop at.
 const isCode = (f: RepoFile) => !isUnread(f) && f.parsedBy !== "none" && !isSupporting(f.path);
-const isTestCode = (f: RepoFile) => f.parsedBy !== "none" && isTest(f.path);
+const isTestCode = (f: RepoFile) => f.parsedBy !== "none" && isTest(f.path) && !isStillWithoutTests(f);
 
 /** What the stops of a first tour tell, with only what this tour really has. */
 function aboutTour(stops: Stop[], knowsStart: boolean): string {

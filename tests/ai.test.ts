@@ -576,6 +576,54 @@ test("a word such as samples in the name of a Java package doesn't make the code
   assert.equal(new Set(found).size, found.length, "no file twice");
 });
 
+test("the first tour of a Django site starts at its addresses, and its tests are known as tests", async () => {
+  const site = (folder: string) => ({
+    [`${folder}manage.py`]: "import os\nimport sys\n\ndef main():\n    os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'site.settings')\n",
+    [`${folder}mysite/settings.py`]: "DEBUG = True\n",
+    [`${folder}mysite/urls.py`]: "from polls import views\nurlpatterns = [path('', views.index)]\n",
+    [`${folder}polls/urls.py`]: "from . import views\nurlpatterns = []\n",
+    [`${folder}polls/models.py`]: "class Question:\n    text = 1\n",
+    [`${folder}polls/views.py`]: "from .models import Question\ndef index(request):\n    return render(request, 'index.html')\n",
+    [`${folder}polls/tests.py`]: "from .models import Question\n\nclass QuestionTests(TestCase):\n    def test_is_new(self):\n        pass\n\n    def test_is_old(self):\n        pass\n",
+    [`${folder}shop/tests.py`]: "from django.test import TestCase\n\n# Create your tests here.\n",
+    [`${folder}templates/index.html`]: '<a href="about.html">About</a><a href="help.html">Help</a>',
+    [`${folder}templates/about.html`]: '<a href="index.html">Home</a>',
+    [`${folder}templates/help.html`]: '<a href="index.html">Home</a>',
+  });
+  const stop = (map: RepoMap, title: string) => highlightsTour(map).stops.find((s) => s.title === title);
+  const map = await mapOf(site(""));
+  assert.equal(stop(map, "The front door")?.path, "mysite/urls.py");
+  assert.match(stop(map, "The front door")!.caption, /which code answers which address/);
+  assert.equal(stop(map, "The inspector")?.path, "polls/tests.py");
+  assert.notEqual(stop(map, "The tallest tower")?.path, "polls/tests.py");
+  assert.equal(stop(await mapOf(site("backend/")), "The front door")?.path, "backend/mysite/urls.py");
+
+  // Django makes an empty "tests.py" for every app. That's nothing to visit.
+  const untested = Object.fromEntries(Object.entries(site("")).filter(([path]) => path !== "polls/tests.py"));
+  assert.equal(stop(await mapOf(untested), "The inspector"), undefined);
+
+  // A course has a site for every chapter, and with pages in a project of their own not every visit starts here.
+  const course = await mapOf({ ...site("ch01/"), ...site("ch02/") });
+  assert.equal(stop(course, "The front door")?.path, "ch01/manage.py");
+  const twoParts = await mapOf({ ...site("backend/"), "frontend/package.json": "{}", "frontend/src/main.js": "import './app.js';\n", "frontend/src/app.js": "export function app() {}\n" });
+  assert.notEqual(stop(twoParts, "The front door")?.path, "backend/mysite/urls.py");
+});
+
+test("\"How is it tested?\" leads to the project's own tests, in every form of the word", async () => {
+  const map = await mapOf({
+    "src/cart.ts": "export function verifyCart() {}\nexport function checkTotal() {}\n",
+    "scripts/verify-commit.js": "export function verifyCommit() {}\n",
+    "tests/cart.test.ts": 'import { verifyCart } from "../src/cart.ts";\nfunction makeCart() {}\n',
+    "examples/shop/tests/shop.test.ts": "function makeShop() {}\n",
+    "examples/shop/tests/test-tests.test.ts": "export function testTheTests() {}\n",
+  });
+  for (const question of ["How is it tested?", "Where are the tests?", "How does testing work?", "Is there a test?"]) {
+    assert.equal(relevantFiles(map, question)[0].file.path, "tests/cart.test.ts", question);
+  }
+  // Someone who asks about the work itself doesn't get the tests.
+  assert.ok(relevantFiles(map, "How is the cart checked?").every(({ file }) => !file.path.startsWith("tests/")));
+});
+
 test("the first tour of a Rails or PHP site starts where every visit starts", async () => {
   const rails = await mapOf({
     "README.md": "# News\n",

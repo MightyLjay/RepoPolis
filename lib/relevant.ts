@@ -1,6 +1,6 @@
 // Finds the files a question is about, by comparing its words with file, folder and function names.
 // No AI involved. It picks what the AI gets to read, and answers by itself when there is no AI.
-import { besideTheCode, isSupporting, isUnread } from "./files.ts";
+import { besideTheCode, isSupporting, isTest, isUnread } from "./files.ts";
 import { isSecretFile } from "./secrets.ts";
 import type { CodeSymbol, RepoFile, RepoMap } from "./types.ts";
 import { nameOfFile } from "./words.ts";
@@ -66,6 +66,9 @@ function stem(written: string): string {
   const base = word.replace(/(ies|ied|ie)$/, "y").replace(/s$/, "").replace(/(ing|ers|er|ed|e|(?<=\w{3}[st])(ion|or))$/, "");
   return (base.length < 3 ? word.replace(/s$/, "") : base).replace(/([bdglmnprt])\1$/, "$1"); // "running" → "runn" → "run"
 }
+
+/** With one of these in a question, in any form, someone wants to see the tests, examples or documents. "How is it tested?" does. */
+const BESIDE_THE_CODE = new Set(["test", "benchmark", "example", "docs", "documentation"].map(stem));
 
 /** Code of an example app, without its own tests, documents and settings. */
 const isExample = ({ path, parsedBy }: RepoFile) =>
@@ -232,7 +235,8 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
 
   const rarity = (w: string) => Math.log(1 + files.length / (1 + (common.get(w) ?? 0)));
 
-  const aboutTests = asked.some((w) => ["test", "tests", "testing", "benchmark", "benchmarks", "example", "examples", "docs", "documentation"].includes(w));
+  const aboutTests = asked.some((w) => BESIDE_THE_CODE.has(stem(w)));
+  const howTested = asked.some((w) => stem(w) === "test");
   const aboutDatabase = asked.some((w) => /^(migrat|database|db$|schema|table|column)/.test(w));
   const scores = new Map<string, Match>();
   for (const k of known) {
@@ -253,6 +257,8 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
     if (!score) continue;
     score *= 1 + Math.log2(1 + k.file.importedBy) * 0.08;
     if (k.file.parsedBy === "none" && !aboutTests) score *= 0.6;
+    // "verify-commit.js" checks something too, and an example can have tests, but the project's own tests show how it's tested.
+    if (howTested && (!isTest(k.file.path) || /(^|\/)(examples?|samples?|docs?)\//i.test(k.file.path))) score *= 0.5;
     // A tool wrote "user_service.pb.go" from what people wrote in "user_service.proto", and the work is done in "user_service.go".
     if (k.file.made) score *= 0.4;
     // "add_submitter_to_stories.rb" once changed the database. How a story is submitted is in the code that does it.

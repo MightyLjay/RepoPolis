@@ -300,6 +300,7 @@ test("the AI is asked about the files of one folder, never about secrets or pict
 
 test("small first projects, app texts and settings get more than their own name back", async () => {
   const is = await purposes({
+    "votes/tests.py": "from .models import Question\n\nclass QuestionTests(TestCase):\n    def test_is_new(self):\n        pass\n", "news/tests.py": "from django.test import TestCase\n\n# Create your tests here.\n",
     "index.html": '<script src="script.js"></script><script src="js/data.js"></script>', "about.html": '<script src="script.js"></script>',
     "script.js": 'document.querySelector("button").addEventListener("click", () => alert("hi"));\n', "js/data.js": "const questions = [1, 2];\n", "public/js/menu.js": "document.title = 1;\n",
     "quiz/index.html": '<script src="script.js"></script>', "quiz/script.js": "function startQuiz() {}\nfunction showScore() {}\nfunction timer() {}\nstartQuiz();\n", "relax/index.html": '<script src="script.js"></script>', "relax/script.js": "function breathAnimation() {}\nbreathAnimation();\n", "todo/index.html": '<script src="app.js"></script>', "todo/app.js": "function addTodo() {}\nfunction removeTodo() {}\naddTodo();\n",
@@ -314,6 +315,8 @@ test("small first projects, app texts and settings get more than their own name 
     "script.js": "Code that runs on the pages about.html and index.html.",
     "js/data.js": "Code that runs on the page index.html, judging by its name about: data.",
     "public/js/menu.js": "Code that runs on the site's pages, judging by its name about: menu.",
+    "votes/tests.py": "Checks that this works: votes.",
+    "news/tests.py": "A place for tests. There are none in it yet.",
     "quiz/script.js": "Code that runs on the page index.html. It can start quiz, show score, and more.",
     "relax/script.js": "The code for breath animation, on the page index.html.",
     "todo/app.js": "Code that runs on the page index.html: add todo and remove todo.",

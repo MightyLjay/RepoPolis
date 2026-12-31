@@ -1,7 +1,7 @@
 // One plain sentence for every file: what is it for? Made from the map alone, so it's there at once, for every
 // project, without AI. Famous names come first, then the author's own words, then what the file's name, its
 // contents and its roads say.
-import { besideTheCode, isInTests, isSupporting, isUnread, mediaKind, withoutPackage } from "./files.ts";
+import { besideTheCode, isInTests, isStillWithoutTests, isSupporting, isTestsInOneFile, isUnread, mediaKind, withoutPackage } from "./files.ts";
 import { filesByUse } from "./city/floors.ts";
 import { mainSymbol, outerSymbols } from "./opening.ts";
 import { isSecretFile } from "./secrets.ts";
@@ -226,7 +226,7 @@ const WORKFLOW = /(^|\/)\.github\/workflows\/[^/]+\.ya?ml$/;
 
 // Go only runs files that end in "_test.go". Its "test_helpers.go" is no test.
 const isTestFile = (path: string) =>
-  !PREPARES_TESTS.test(path) && !HELPS_TESTS.test(path) && (/[._-](test|spec)s?(-d)?\.\w+$|(^|\/)test_[^/]+(?<!\.go)$|(Tests?|Specs?)\.\w+$/.test(path) || (/(^|\/)tests?\.\w+$/.test(path) && isInTests(path)));
+  !PREPARES_TESTS.test(path) && !HELPS_TESTS.test(path) && (/[._-](test|spec)s?(-d)?\.\w+$|(^|\/)test_[^/]+(?<!\.go)$|(Tests?|Specs?)\.\w+$/.test(path) || (/(^|\/)tests?\.\w+$/.test(path) && isInTests(path)) || isTestsInOneFile(path));
 // In Python, "test_utils.py" is a test of the utils.
 const HELPS_TESTS = /(^|\/)(test-(helpers?|utils?)\.\w+|test_?(helpers?|utils?)\.(go|rs|[jt]sx?))$/i;
 /** "setupTests.js" is in every project that Create React App made, and "test_helper.rb" in every one of Rails. */
@@ -307,6 +307,7 @@ function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames }:
   const isData = ["json", "yaml", "toml", "text", "other"].includes(language);
   const isPage = isStyle(file) || ["html", "markdown"].includes(language);
   if (isTestFile(path) && file.parsedBy !== "none" && !isPage) {
+    if (isStillWithoutTests(file)) return "A place for tests. There are none in it yet.";
     const tested = whatItTests(base, to);
     const about = testedBy(path) || aroundTests(path);
     return tested ? `Checks that ${shortName(tested)} works.` : about ? `Checks that this works: ${about}.` : "Checks that the project works.";

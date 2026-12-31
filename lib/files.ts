@@ -103,6 +103,14 @@ const SAMPLES = /(^|\/)(__)?(fixtures?|snapshots?|testdata|test-data|test_data|b
 const TEST_FOLDER = /(^|\/)([^/]*[-_. ])?tests?_*\/|^tests?[-_][^/]*\//i;
 const TEST_FOLDER_IN_ONE_WORD = /([a-z0-9.]|UI|OS)Tests\/|(^|[/.])Test[A-Z]\w*\/|(^|\/)src\/(test|[a-z]\w*Test)([A-Z]\w*)?\//;
 const TEST_FILE = /(^|\/)(tests?|specs?)(\/|$)|[._-](test|spec)\.\w+$|(^|\/)test_[^/]+$/i;
+/**
+ * Every app of a Django site has a "tests.py", many a Rust module a "tests.rs", and small packages a "test.js" at the top.
+ * Python's "test.py" often tries out a trained model, and "routers/tests.py" can be the tests that pupils take.
+ */
+const TESTS_IN_ONE_FILE = /(^|\/)(?<!(^|\/)(settings|config|routers?|routes|views|models|schemas|endpoints|services)\/)tests\.py$|(^|\/)tests?\.rs$|^(packages\/[^/]+\/)?tests?\.[cm]?[jt]s$/;
+export const isTestsInOneFile = (path: string) => TESTS_IN_ONE_FILE.test(path);
+/** Django writes a "tests.py" for every new app, with only a line that says "Create your tests here". */
+export const isStillWithoutTests = ({ path, lines, symbols }: { path: string; lines: number; symbols?: unknown[] }) => /(^|\/)tests\.py$/.test(path) && lines <= 5 && !symbols?.length;
 const AROUND_THE_CODE = /(^|\/)([^/]*[-_. ])?(e2e|fixtures?|testdata|examples?|samples?|playgrounds?|bench(es|suite|marks?|marking)?|docs?|documentation)_*\/|(^|\/)docs[-_][^/]*\/|^(examples?|samples?|demos?|e2e)[-_][^/]*\/|^(demos?|perf|profiling)\/|(^|\/)[^/]*[-_. ]demos?\/|(^|\/)(examples?|docs?)$/i;
 
 /**
@@ -118,7 +126,7 @@ export function isInTests(path: string): boolean {
 }
 
 /** A test, or something in a folder with tests. */
-export const isTest = (path: string) => isInTests(path) || TEST_FILE.test(withoutPackage(path));
+export const isTest = (path: string) => isInTests(path) || TEST_FILE.test(withoutPackage(path)) || isTestsInOneFile(path);
 
 /**
  * Tests, examples and documents: they talk about the code, but aren't how it works. A folder's path ends in "/".
