@@ -107,19 +107,33 @@ const isStyle = (f: RepoFile) => /^(css|scss|sass|less)$/.test(f.language);
 const isTemplate = (f: RepoFile) => f.language === "html" && /(^|\/)(templates|views)\//.test(f.path);
 
 /**
- * The "urls.py" of a Django site. Each of its apps can have one too, but the first one lies next to the settings, in a folder
- * beside "manage.py". Not in a course with a site for every chapter, and not when the site's pages are a project of their own.
+ * The "urls.py" of a Django site. Each of its apps can have one too, but the first one is named in the settings, or lies next
+ * to them in a folder beside "manage.py". Not in a course with a site for every chapter, and not when the site's pages are a project of their own.
  */
 function addressesOfDjango(map: RepoMap, code: RepoFile[]): RepoFile | undefined {
   const inFolder = (name: string) => map.files.filter((f) => nameOfFile(f.path) === name).map((f) => f.path.slice(0, -name.length));
   const sites = code.filter((f) => nameOfFile(f.path) === "manage.py").map((f) => f.path.slice(0, -"manage.py".length));
   if (sites.length !== 1 || inFolder("package.json").some((folder) => !folder.startsWith(sites[0]) || /^[^/]+\/$/.test(folder.slice(sites[0].length)))) return undefined;
+  const named = map.edges.find((e) => e.from.startsWith(sites[0]) && /(^|\/)settings(\.py|\/\w+\.py)$/.test(e.from) && /(^|\/)urls(\.py|\/\w+\.py)$/.test(e.to))?.to;
+  if (named) return code.find((f) => f.path === named);
   const settings = new Set(map.files.map((f) => /^(.*\/)settings(\.py$|\/)/.exec(f.path)?.[1]));
   return code.find((f) => f.path.startsWith(sites[0]) && /^\w+\/urls\.py$/.test(f.path.slice(sites[0].length)) && settings.has(f.path.slice(0, -"urls.py".length)));
 }
 
 const depth = (f: RepoFile) => f.path.split("/").length;
 const isInOwn = (f: RepoFile, map: RepoMap) => isInFolder(map.repo.name, f.path);
+
+/** A course has the same file in every chapter: "ch01-setup/manage.py", "ch02-pages/manage.py", and on. It starts at the first. */
+function inFirstChapter(door: RepoFile, code: RepoFile[]): RepoFile {
+  const chapter = (path: string) => /^([a-z]*)[-_ ]?(\d+)[^/]*(\/.+)$/i.exec(path);
+  const own = chapter(door.path);
+  if (!own || /^v(ersion)?$/i.test(own[1])) return door; // "v1", "v2" and "v3" aren't chapters
+  const same = code.flatMap((file) => {
+    const other = chapter(file.path);
+    return other && other[1] === own[1] && other[3] === own[3] ? [{ file, number: Number(other[2]) }] : [];
+  });
+  return same.length < 3 ? door : same.reduce((a, b) => (b.number < a.number ? b : a)).file;
+}
 
 /**
  * The door that other people's code comes in by, when it's another one than `door`. Tailwind's upgrade tool uses Tailwind
@@ -184,7 +198,8 @@ function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, numbe
     const doors = some.filter((s) => s.far >= furthest / 2).map((s) => s.file);
     const door = doors.sort((a, b) => depth(a) - depth(b) || Number(isInOwn(b, map)) - Number(isInOwn(a, map)) || Number(isFirst(b)) - Number(isFirst(a)) || roads(b) - roads(a))[0];
     const opens = (a: RepoFile, b: RepoFile) => next.get(a.path)?.includes(b.path) ?? false;
-    return doors.find((f) => depth(f) === depth(door) && isInOwn(f, map) === isInOwn(door, map) && isFirst(f) === isFirst(door) && opens(f, door) && !opens(door, f)) ?? door;
+    const opener = doors.find((f) => depth(f) === depth(door) && isInOwn(f, map) === isInOwn(door, map) && isFirst(f) === isFirst(door) && opens(f, door) && !opens(door, f)) ?? door;
+    return opener && inFirstChapter(opener, files);
   };
   const plain = project.replace(/[-.](js|ts|py|go|rs|rb|php|net|swift)$/, ""); // "Immutable.js" in the project immutable-js
   const withName = code.filter((f) => isFirst(f) || isNamesake(f) || [project, plain].includes(stem(f).toLowerCase()));

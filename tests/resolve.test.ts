@@ -24,6 +24,52 @@ test("Python: 'import flask' finds the package, not a test file with the same na
   assert.deepEqual(await roadsFrom("src/flask/json/__init__.py", project), []);
 });
 
+test("Python: a Django site is connected by the names in its strings", async () => {
+  const project = {
+    "manage.py": 'import os\n\ndef main():\n    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "mysite.settings")\n',
+    "mysite/__init__.py": "",
+    "mysite/settings.py": `INSTALLED_APPS = [
+    "polls.apps.PollsConfig",
+    "django.contrib.admin",
+    "news",
+]
+MIDDLEWARE = ["mysite.middleware.Logger", "whitenoise.middleware.WhiteNoiseMiddleware"]
+ROOT_URLCONF = "mysite.urls"
+WSGI_APPLICATION = 'mysite.wsgi.application'
+LANGUAGE_CODE = "polls.models"
+`,
+    "mysite/urls.py": `"""
+    2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
+"""
+from django.urls import include, path
+urlpatterns = [
+    path("polls/", include("polls.urls")),
+    path("news/", include(("news.urls", "news"), namespace="news")),
+    path("accounts/", include("allauth.urls")),
+    # path("shop/", include("shop.urls")),
+    path("api/", include(router.urls)),
+]
+`,
+    "mysite/wsgi.py": 'import os\nos.environ.setdefault("DJANGO_SETTINGS_MODULE", "mysite.settings")\n',
+    "mysite/middleware.py": "class Logger: pass\n",
+    "polls/__init__.py": "", "polls/apps.py": "class PollsConfig: pass\n", "polls/urls.py": "from . import views\n", "polls/views.py": "", "polls/models.py": "",
+    "news/__init__.py": "", "news/urls.py": "", "news/plugins.py": 'import importlib\nimportlib.import_module("news.extra")\nprint("polls.models", len("polls.views"))\n', "news/extra.py": "",
+    "blog/__init__.py": "", "blog/urls.py": "", "shop/__init__.py": "", "shop/urls.py": "",
+  };
+  assert.deepEqual(await roadsFrom("manage.py", project), ["mysite/settings.py"]);
+  assert.deepEqual(await roadsFrom("mysite/settings.py", project), ["mysite/middleware.py", "mysite/urls.py", "mysite/wsgi.py", "polls/apps.py"]);
+  assert.deepEqual(await roadsFrom("mysite/urls.py", project), ["news/urls.py", "polls/urls.py"], "not what a comment says");
+  assert.deepEqual(await roadsFrom("news/plugins.py", project), ["news/extra.py"], "any other string is only text");
+  const { files } = await mapOf(project);
+  assert.deepEqual(files.find((f) => f.path === "mysite/urls.py")?.external, ["allauth", "django"]);
+
+  // Without the parser, a text search still finds the way from "manage.py" to every part.
+  for (const [path, found] of [["manage.py", "mysite.settings"], ["mysite/settings.py", "mysite.urls"], ["mysite/urls.py", "polls.urls"], ["mysite/urls.py", "news.urls"]] as const) {
+    const { imports } = await nodeParser.read("python", project[path], true);
+    assert.ok(imports.includes(found) && !imports.includes("blog.urls") && !imports.includes("shop.urls"), `${path} → ${found}: ${imports}`);
+  }
+});
+
 test("JavaScript: a project can import itself by the name in package.json", async () => {
   const roads = await roadsFrom("test/main.ts", {
     "package.json": `{ "name": "ky", "exports": { ".": "./distribution/index.js", "./errors": "./distribution/errors.js" } }`,

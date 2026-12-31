@@ -578,8 +578,8 @@ test("a word such as samples in the name of a Java package doesn't make the code
 
 test("the first tour of a Django site starts at its addresses, and its tests are known as tests", async () => {
   const site = (folder: string) => ({
-    [`${folder}manage.py`]: "import os\nimport sys\n\ndef main():\n    os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'site.settings')\n",
-    [`${folder}mysite/settings.py`]: "DEBUG = True\n",
+    [`${folder}manage.py`]: "import os\nimport sys\n\ndef main():\n    os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'mysite.settings')\n",
+    [`${folder}mysite/settings.py`]: "ROOT_URLCONF = 'mysite.urls'\n",
     [`${folder}mysite/urls.py`]: "from polls import views\nurlpatterns = [path('', views.index)]\n",
     [`${folder}polls/urls.py`]: "from . import views\nurlpatterns = []\n",
     [`${folder}polls/models.py`]: "class Question:\n    text = 1\n",
@@ -598,15 +598,37 @@ test("the first tour of a Django site starts at its addresses, and its tests are
   assert.notEqual(stop(map, "The tallest tower")?.path, "polls/tests.py");
   assert.equal(stop(await mapOf(site("backend/")), "The front door")?.path, "backend/mysite/urls.py");
 
+  // A bigger site has a folder with addresses, and its settings say which file comes first.
+  const { "mysite/urls.py": urls, "mysite/settings.py": settings, ...rest } = site("");
+  const bigger = await mapOf({ ...rest, "mysite/settings/base.py": settings.replace("mysite.urls", "mysite.urls.www"), "mysite/urls/docs.py": urls, "mysite/urls/www.py": urls });
+  assert.equal(stop(bigger, "The front door")?.path, "mysite/urls/www.py");
+  // When we can't read that name, it's the file next to the settings.
+  assert.equal(stop(await mapOf({ ...site(""), "mysite/settings.py": "ROOT_URLCONF = env('URLS')\n" }), "The front door")?.path, "mysite/urls.py");
+
   // Django makes an empty "tests.py" for every app. That's nothing to visit.
   const untested = Object.fromEntries(Object.entries(site("")).filter(([path]) => path !== "polls/tests.py"));
   assert.equal(stop(await mapOf(untested), "The inspector"), undefined);
 
   // A course has a site for every chapter, and with pages in a project of their own not every visit starts here.
-  const course = await mapOf({ ...site("ch01/"), ...site("ch02/") });
-  assert.equal(stop(course, "The front door")?.path, "ch01/manage.py");
+  const course = await mapOf({ ...site("ch1-setup/"), "ch1-setup/mysite/urls.py": "urlpatterns = []\n", ...site("ch2-pages/"), ...site("ch10-end/") });
+  assert.equal(stop(course, "The front door")?.path, "ch1-setup/manage.py");
+  // The last chapters of a React course have more files, and there "index.js" opens "App.js".
+  const lesson = (folder: string) => ({ [`${folder}/src/index.js`]: 'import "./App.js";\n', [`${folder}/src/App.js`]: 'import "./data.js";\n', [`${folder}/src/data.js`]: "export const a = 1;\n" });
+  const react = await mapOf({ ...lesson("01-birthdays"), ...lesson("02-tours"), ...lesson("10-shop"), "10-shop/src/data.js": 'import "./a.js";\nimport "./b.js";\n', "10-shop/src/a.js": "", "10-shop/src/b.js": "" });
+  assert.equal(stop(react, "The front door")?.path, "01-birthdays/src/index.js");
   const twoParts = await mapOf({ ...site("backend/"), "frontend/package.json": "{}", "frontend/src/main.js": "import './app.js';\n", "frontend/src/app.js": "export function app() {}\n" });
   assert.notEqual(stop(twoParts, "The front door")?.path, "backend/mysite/urls.py");
+});
+
+test("a form for GitHub only answers questions about GitHub", async () => {
+  const map = await mapOf({
+    ".github/PULL_REQUEST_TEMPLATE.md": "# Pull request\n", ".github/ISSUE_TEMPLATE/community_request.md": "# Request\n", "docs/requests.md": "# Requests\n",
+    "app/urls.py": "import views\nrouter = 1\n", "app/router.py": "def handle_request():\n    pass\n",
+  });
+  const paths = (question: string) => answerBySearch(map, question).stops.map((s) => s.path);
+  assert.equal(paths("How are requests handled?")[0], "app/router.py");
+  assert.ok(!paths("How are requests handled?").some((path) => path.startsWith(".github/")));
+  assert.ok(paths("What do I write in a pull request?").includes(".github/PULL_REQUEST_TEMPLATE.md"));
 });
 
 test("\"How is it tested?\" leads to the project's own tests, in every form of the word", async () => {

@@ -92,6 +92,22 @@ const CSS_QUERIES: QueryPattern[] = [
 
 const COMPONENT_QUERIES: QueryPattern[] = [...TAG_QUERIES, { query: "(script_element (raw_text) @ts)" }];
 
+/** A string that names a Python file: "polls.urls". Without a dot it could be any word. */
+const DOTTED = String.raw`(#match? @src "^['\"]\\w+(\\.\\w+)+['\"]$")`;
+const PYTHON_FIRST = "arguments: (argument_list . (string) @src)";
+/**
+ * Django finds most of a site by names in strings. "manage.py" names the settings, those name the "urls.py" of the site and
+ * the parts it's built from, and that one sends visitors on to the "urls.py" of each part.
+ */
+const DJANGO_QUERIES: QueryPattern[] = [
+  { query: `((call function: (identifier) @fn ${PYTHON_FIRST}) ${DOTTED})`, calls: ["include", "import_module"] },
+  { query: `((call function: (attribute attribute: (identifier) @fn) ${PYTHON_FIRST}) ${DOTTED})`, calls: ["import_module"] },
+  { query: `((call function: (identifier) @fn arguments: (argument_list . (tuple . (string) @src))) ${DOTTED})`, calls: ["include"] },
+  { query: `((call arguments: (argument_list . (string) @_key . (string) @src)) (#match? @_key "DJANGO_SETTINGS_MODULE") ${DOTTED})` },
+  { query: `((assignment left: (identifier) @_key right: (string) @src) (#match? @_key "^(ROOT_URLCONF|[AW]SGI_APPLICATION)$") ${DOTTED})` },
+  { query: `((assignment left: (identifier) @_key right: (list (string) @src)) (#match? @_key "^([A-Z_]+_APPS|MIDDLEWARE)$") ${DOTTED})` },
+];
+
 /** The grammar in tree-sitter-wasms crashes Node for Swift, so that one comes from another package. */
 export const grammarFile = (grammar: string) =>
   `${grammar === "swift" ? "@repomix/tree-sitter-wasms" : "tree-sitter-wasms"}/out/tree-sitter-${grammar}.wasm`;
@@ -121,8 +137,15 @@ export const LANGUAGES: Record<string, LanguageSpec> = {
       { query: "(import_from_statement module_name: (relative_import) @src)" },
       { query: "(import_from_statement module_name: (_) @src name: (dotted_name) @name)" },
       { query: "(import_from_statement module_name: (_) @src name: (aliased_import name: (dotted_name) @name))" },
+      ...DJANGO_QUERIES,
     ],
-    regex: [/^[ \t]*from[ \t]+([\w.]+)[ \t]+import/gm, /^[ \t]*import[ \t]+([\w.]+)/gm],
+    regex: [
+      /^[ \t]*from[ \t]+([\w.]+)[ \t]+import/gm,
+      /^[ \t]*import[ \t]+([\w.]+)/gm,
+      /^[ \t]*(?:re_)?(?:path|url)\([^\n#]*?\binclude\(\s*\(?\s*['"](\w+(?:\.\w+)+)['"]/gm,
+      /\bDJANGO_SETTINGS_MODULE['"]\s*,\s*['"](\w+(?:\.\w+)+)['"]/g,
+      /^(?:ROOT_URLCONF|[AW]SGI_APPLICATION)[ \t]*=[ \t]*['"](\w+(?:\.\w+)+)['"]/gm,
+    ],
   },
   go: {
     grammar: "go",

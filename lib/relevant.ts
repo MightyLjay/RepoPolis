@@ -70,6 +70,10 @@ function stem(written: string): string {
 /** With one of these in a question, in any form, someone wants to see the tests, examples or documents. "How is it tested?" does. */
 const BESIDE_THE_CODE = new Set(["test", "benchmark", "example", "docs", "documentation"].map(stem));
 
+/** What people fill in on GitHub. "How are requests handled?" isn't about "PULL_REQUEST_TEMPLATE.md". */
+const FORM_ON_GITHUB = /(^|\/)(pull_request_template|issue_template)(\.\w+$|\/)/i;
+const ABOUT_GITHUB = new Set(["pull", "issue", "contribute", "contributing", "contributor", "template", "github", "bug"].map(stem));
+
 /** Code of an example app, without its own tests, documents and settings. */
 const isExample = ({ path, parsedBy }: RepoFile) =>
   parsedBy !== "none" && isSupporting(path) && /(^|\/)(examples?|samples?)\//i.test(path) && !isSupporting(path.replace(/(^|\/)(examples?|samples?)(?=\/)/gi, "$1"));
@@ -237,6 +241,7 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
 
   const aboutTests = asked.some((w) => BESIDE_THE_CODE.has(stem(w)));
   const howTested = asked.some((w) => stem(w) === "test");
+  const aboutGitHub = asked.some((w) => ABOUT_GITHUB.has(stem(w)));
   const aboutDatabase = asked.some((w) => /^(migrat|database|db$|schema|table|column)/.test(w));
   const scores = new Map<string, Match>();
   for (const k of known) {
@@ -257,6 +262,7 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
     if (!score) continue;
     score *= 1 + Math.log2(1 + k.file.importedBy) * 0.08;
     if (k.file.parsedBy === "none" && !aboutTests) score *= 0.6;
+    if (!aboutGitHub && FORM_ON_GITHUB.test(k.file.path)) score *= 0.1;
     // "verify-commit.js" checks something too, and an example can have tests, but the project's own tests show how it's tested.
     if (howTested && (!isTest(k.file.path) || /(^|\/)(examples?|samples?|docs?)\//i.test(k.file.path))) score *= 0.5;
     // A tool wrote "user_service.pb.go" from what people wrote in "user_service.proto", and the work is done in "user_service.go".
