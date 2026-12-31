@@ -1,5 +1,5 @@
 // Answers without AI: which files a question is about, with facts from the map as captions.
-import { besideTheCode, isStillWithoutTests, isSupporting, isTest, isUnread, pageRole, pluginsIn } from "./files.ts";
+import { besideTheCode, isPageAboutTests, isStillWithoutTests, isSupporting, isTest, isUnread, pageRole, pluginsIn } from "./files.ts";
 import { ownQuestions } from "./own-questions.ts";
 import { authorsWords, isProgram, isSketch, OPENS_AN_APP, roleOf } from "./purpose.ts";
 import { askedPieces, goodMatches, isGeneral, relevantFiles, type Match, wordIndex, wordsIn } from "./relevant.ts";
@@ -181,6 +181,18 @@ function doorForOthers(map: RepoMap, door: RepoFile, doors: RepoFile[], isBeside
 }
 
 /**
+ * In a site in plain PHP the web server opens the "index.php" nearest to the top. When two are as near, neither is the first.
+ * A collection of projects can have a small site in one of its folders, but it doesn't start there.
+ */
+function firstPageInPhp(allCode: RepoFile[]): RepoFile | undefined {
+  const work = allCode.filter((f) => !isStyle(f) && !/^(javascript|html)$/.test(f.language)), site = work.filter((f) => f.web);
+  if (site.length < 3 || site.length * 2 < work.length) return undefined;
+  const depth = (f: RepoFile) => f.path.split("/").length;
+  const [first, second] = allCode.filter((f) => /(^|\/)index\.php$/i.test(f.path)).sort((a, b) => depth(a) - depth(b));
+  return first && !(second && depth(second) === depth(first)) ? first : undefined;
+}
+
+/**
  * The file a project most likely starts with, and why we think so. From a real front door you can walk to much of the
  * project, which leaves out the "run.js" of a small helper. Of the files that lead that far, the one closest to the top
  * wins: "src/index.ts" is the door of the project, "src/jsx/index.ts" only that of one of its folders. When two are as
@@ -192,6 +204,8 @@ function doorForOthers(map: RepoMap, door: RepoFile, doors: RepoFile[], isBeside
 function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, number>, isBeside: (path: string) => boolean): { file: RepoFile; why: string; isGuess?: boolean } | null {
   const site = allCode.find((f) => CODEIGNITER_ROUTES.test(f.path)) ?? allCode.find((f) => FIRST_OF_A_SITE.has(f.path));
   if (site) return { file: site, why: FIRST_OF_A_SITE.get(site.path) ?? ADDRESSES };
+  const visited = firstPageInPhp(allCode);
+  if (visited) return { file: visited, why: visited.web?.is === "page" ? "The first page visitors see." : "Visitors of the site come in here." };
   if (map.files.some((f) => /^nuxt\.config\.\w+$/.test(f.path))) {
     const find = (path: string) => allCode.find((f) => f.path === `app/${path}` || f.path === path);
     const app = find("app.vue"), page = find("pages/index.vue");
@@ -257,7 +271,7 @@ function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, numbe
   }
   const sketches = code.filter(isSketch).length > 1 ? map.files.filter(isSketch).length : 1;
   if (named && !isBetter && isSketch(named) && sketches > 1) return { file: named, isGuess: true, why: `The project holds ${sketches} separate programs for an electronics board. This one is a place to begin.` };
-  if (named && !isBetter) return { file: named, why: isProgram(named) ? whyFirst(named) : isSketch(named) ? "The board starts here: it runs setup once, and then loop again and again." : isFirst(named) ? "Judging by its name, the project starts here." : "It has the name of the project itself, so that's most likely where it starts." };
+  if (named && !isBetter) return { file: named, why: isProgram(named) ? whyFirst(named) : isSketch(named) ? "The board starts here: it runs setup once, and then loop again and again." : named.web?.is === "page" && isFirst(named) ? "The first page visitors see." : isFirst(named) ? "Judging by its name, the project starts here." : "It has the name of the project itself, so that's most likely where it starts." };
   const run = map.files.filter((f) => f.runs && (depth(f) === 1 || isInOwn(f, map))).sort((a, b) => depth(a) - depth(b))[0]?.runs, told = code.find((f) => f.path === run);
   if (told) return { file: told, why: "The readme says to run this file." };
   const pack = first(code.filter((f) => stem(f) === "__init__" && f.path.includes("/")));
@@ -405,7 +419,7 @@ export function suggestQuestions(map: RepoMap, most = 3): string[] {
     const paths = new Set(about.map(({ file }) => file.path));
     return { question, score: fits ? best(question, (path) => paths.has(path)) : 0 };
   });
-  const usual = [...scored, { question: ABOUT_TESTS, score: best(ABOUT_TESTS, (path) => isTest(path) || wordsIn(path).includes("test")) }]
+  const usual = [...scored, { question: ABOUT_TESTS, score: best(ABOUT_TESTS, (path) => isTest(path) || (wordsIn(path).includes("test") && !isPageAboutTests(path))) }]
     .filter((q) => q.score > 4)
     .sort((a, b) => b.score - a.score)
     .slice(0, most)

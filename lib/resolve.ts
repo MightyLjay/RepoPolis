@@ -414,7 +414,7 @@ export class Resolver {
       if (hit) return { kind: "file", to: hit };
       return { kind: "external", name: p.split("/")[0] };
     }
-    const hit = this.firstFile([joinPath(dirOf(from), spec)]) ?? this.bySuffix([spec.replace(/^\.?\//, "")], from);
+    const hit = this.firstFile([joinPath(dirOf(from), spec)]) ?? this.bySuffix([spec.replace(/^\.?\//, "")], from) ?? this.byLowerSuffix(spec.replace(/^(\.{0,2}\/)+/, ""), from); // on Windows "includes/" also finds "Includes/"
     return hit ? { kind: "file", to: hit } : null;
   }
 

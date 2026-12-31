@@ -14,6 +14,7 @@ import { classesInWebXml, gapsOf, javaOnPage, pagesInWebXml } from "./java-web.t
 import { drawnBeside, isMade, libraryIn, madeFromSass } from "./made.ts";
 import { codeOnPage, PagesByName } from "./pages-by-name.ts";
 import { LoadedByName } from "./php-by-name.ts";
+import { PartsOfPages } from "./php-pages.ts";
 import { VisualBasic } from "./visual-basic.ts";
 import { onScreen } from "./screens.ts";
 import { drawsWithReact } from "./symbols.ts";
@@ -100,12 +101,12 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
   const names = new NameIndex(read);
   const unsaid = new AutoImports(read);
   const games = new Games(sources, input.codes);
-  const pages = new PagesByName(sources), loads = new LoadedByName(sources), basic = new VisualBasic(sources);
+  const pages = new PagesByName(sources), loads = new LoadedByName(sources), basic = new VisualBasic(sources), parts = new PartsOfPages(read, resolver);
 
   const files: RepoFile[] = [];
   const edges: Edge[] = [];
   for (const file of read) {
-    const found = findRoads(file, resolver, names, unsaid, spare, games, pages, loads, basic);
+    const found = findRoads(file, resolver, names, unsaid, spare, games, pages, loads, basic, parts);
     edges.push(...found.roads);
     const { source, language, refs } = file;
     const library = libraryIn(source.path, source.content, input.repo);
@@ -142,6 +143,12 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
     files.push(file);
   }
   if (files.length > read.length) files.sort((a, b) => a.path.localeCompare(b.path));
+
+  const linked = new Set(edges.filter((e) => e.type === "link").map((e) => e.to));
+  for (const { source, language } of read) {
+    const file = byPath.get(source.path)!, web = language === "php" ? parts.onTheWeb(file, source.content, linked.has(file.path)) : undefined;
+    if (web) file.web = web;
+  }
 
   // Busy roads: how many files lead to each file.
   for (const e of edges) if (e.kind === "file") byPath.get(e.to)!.importedBy++;
@@ -184,7 +191,7 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
 }
 
 /** Works out where one file's roads lead, which outside packages it uses, and which addresses are broken. */
-function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, unsaid: AutoImports, spare: Resolver | null, games: Games, pages: PagesByName, loads: LoadedByName, basic: VisualBasic) {
+function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, unsaid: AutoImports, spare: Resolver | null, games: Games, pages: PagesByName, loads: LoadedByName, basic: VisualBasic, parts: PartsOfPages) {
   const { source, language, refs } = file;
   const roads = new Map<string, Edge>();
   const external = new Set<string>();
@@ -219,8 +226,10 @@ function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, unsaid:
 
   for (const { to, link } of [...pages.usedBy(source, refs.symbols), ...loads.usedBy(source), ...basic.usedBy(source)]) addRoad(to, "file", link, true);
   // Exact addresses come before guesses, so a road found both ways isn't marked as an estimate.
+  const places = parts.placesOf(source.path);
   for (const ref of refs.urls) {
-    const r = (ref.view ? resolver.view(ref.url, source.path, ref.view) : resolver.url(ref.url, source.path, ref.guess)) ?? (java && !ref.guess ? resolver.url(ref.url, source.path, true) : null) ?? (ref.guess ? null : spare?.url(ref.url, source.path));
+    const onPage = places.map((page) => (ref.view ? null : resolver.url(ref.url, page, ref.guess))).find(Boolean);
+    const r = onPage ?? (ref.view ? resolver.view(ref.url, source.path, ref.view) : resolver.url(ref.url, source.path, ref.guess)) ?? (java && !ref.guess ? resolver.url(ref.url, source.path, true) : null) ?? (ref.guess ? null : spare?.url(ref.url, source.path));
     if (r?.kind === "external") {
       // A link to another website isn't something this project uses, but a script or font from one is.
       if (!ref.link && !ref.guess) external.add(r.name);

@@ -138,8 +138,11 @@ export function isInTests(path: string): boolean {
   return TEST_FOLDER.test(kind) || TEST_FOLDER_IN_ONE_WORD.test(kind);
 }
 
+/** "add_lab_test.php" is a page about tests in a hospital. The tests of PHP code are in a folder for them, or called "LabTest.php". */
+export const isPageAboutTests = (path: string) => /[_-]tests?\.php$/i.test(path) && !isInTests(path);
+
 /** A test, or something in a folder with tests. */
-export const isTest = (path: string) => isInTests(path) || TEST_FILE.test(withoutPackage(path)) || isTestsInOneFile(path);
+export const isTest = (path: string) => isInTests(path) || (TEST_FILE.test(withoutPackage(path)) && !isPageAboutTests(path)) || isTestsInOneFile(path);
 
 /**
  * Tests, examples and documents: they talk about the code, but aren't how it works. A folder's path ends in "/".

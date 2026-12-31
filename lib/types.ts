@@ -50,6 +50,19 @@ export interface RepoFile {
   draws?: true;
   /** What people see of this file when they use the program: a window on a computer, a screen on a phone, a part of one of those, or something in a game. */
   onScreen?: "window" | "screen" | "part" | "game";
+  /**
+   * Only for a site in plain PHP, where a file has no functions that say it: a page, a part that pages share, or something
+   * that happens without a page. An "answer" gets what a page sends or asks. A "guard" stops visitors who aren't logged in.
+   */
+  web?: {
+    is: "page" | "part" | "answer" | "connection" | "guard" | "exit" | "bundle";
+    /** The page has a form, or the answer is for one. */
+    form?: true;
+    /** People log in here, with a name and a password. */
+    login?: true;
+    /** Tables of the database that it writes in. */
+    saves?: { how: "adds to" | "changes" | "deletes from"; tables: string[] };
+  };
   /** Nobody writes this file by hand: a tool made it, or it's a copy of a library. */
   made?: true;
   /** The library by other people that this file is a copy of, as it calls itself: "Skeleton V2.0.4". */

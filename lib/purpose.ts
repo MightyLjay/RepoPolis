@@ -1,7 +1,7 @@
 // One plain sentence for every file: what is it for? Made from the map alone, so it's there at once, for every
 // project, without AI. Famous names come first, then the author's own words, then what the file's name, its
 // contents and its roads say.
-import { besideTheCode, FILLED_IN, isDrawing, isInTests, isStillWithoutTests, isSupporting, isTestsInOneFile, isUnread, mediaKind, pageRole, withoutPackage } from "./files.ts";
+import { besideTheCode, FILLED_IN, isDrawing, isInTests, isPageAboutTests, isStillWithoutTests, isSupporting, isTestsInOneFile, isUnread, mediaKind, pageRole, withoutPackage } from "./files.ts";
 import { filesByUse } from "./city/floors.ts";
 import { mainSymbol, outerSymbols, withOwners } from "./opening.ts";
 import { isSecretFile } from "./secrets.ts";
@@ -257,7 +257,7 @@ const WORKFLOW = /(^|\/)\.github\/workflows\/[^/]+\.ya?ml$/;
 
 // Go only runs files that end in "_test.go". Its "test_helpers.go" is no test.
 const isTestFile = (path: string) =>
-  !PREPARES_TESTS.test(path) && !HELPS_TESTS.test(path) && (/[._-](test|spec)s?(-d)?\.\w+$|(^|\/)test_[^/]+(?<!\.go)$|(Tests?|Specs?)\.\w+$/.test(path) || (/(^|\/)tests?\.\w+$/.test(path) && isInTests(path)) || isTestsInOneFile(path));
+  !PREPARES_TESTS.test(path) && !HELPS_TESTS.test(path) && !isPageAboutTests(path) && (/[._-](test|spec)s?(-d)?\.\w+$|(^|\/)test_[^/]+(?<!\.go)$|(Tests?|Specs?)\.\w+$/.test(path) || (/(^|\/)tests?\.\w+$/.test(path) && isInTests(path)) || isTestsInOneFile(path));
 // In Python, "test_utils.py" is a test of the utils.
 const HELPS_TESTS = /(^|\/)(test-(helpers?|utils?)\.\w+|test_?(helpers?|utils?)\.(go|rs|[jt]sx?))$/i;
 /** "setupTests.js" is in every project that Create React App made, and "test_helper.rb" in every one of Rails. */
@@ -436,6 +436,7 @@ function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames, s
   if (language === "html" && (file.about || !FILLED_IN.test(path))) return file.about ? `The page "${file.about}".` : base === "index" ? "The first page visitors see." : `A page: ${wordsOf(base)}.`;
   if (/(^|\/)(routes\/(web|api|auth)\.php|config\/routes\.rb|urls\.py)$/.test(path)) return "Says which address leads to which code.";
   if (FILLED_IN.test(path) && (language === "html" || !file.symbols?.length)) return `A template for a page: ${withFolder(path, base)}.`;
+  if (file.web && !file.made) return forVisitors(file, file.web, to);
   if (isStyle(file)) {
     return twin ? `How ${shortName(twin)} looks: its colours, sizes and layout.` : `How things look: colours, sizes and layout${/^(index|main|styles?|globals?|app)$/i.test(base) ? "" : `, for ${wordsOf(base)}`}.`;
   }
@@ -450,6 +451,31 @@ function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames, s
 }
 
 /** A class that a website made with Java runs for an address. "doGet" is what it does when someone opens that, and "doPost" when they send something. */
+/** A file of a site in plain PHP, by what it does when a visitor asks for it. */
+function forVisitors({ path }: RepoFile, { is, form, login, saves }: NonNullable<RepoFile["web"]>, to: RepoFile[]): string {
+  const base = baseOf(path), folder = folderOf(path), topic = withFolder(path, base);
+  const database = saves ? ` It ${saves.how} the table${saves.tables.length > 1 ? "s" : ""} ${listed(saves.tables, 3)}.` : "";
+  switch (is) {
+    case "page": {
+      const withForm = login ? " with a form to log in" : form ? " with a form" : "";
+      if (base !== "index") return `A page${withForm}: ${topic}.${database}`;
+      return `${/^(public|htdocs|www|web|html)?$/i.test(folder) ? "The first page visitors see" : `The first page of the folder ${folder}`}${login ? `,${withForm}` : ""}.${database}`;
+    }
+    case "part":
+      return `A part of a page: ${topic}.`;
+    case "answer":
+      return `Answers when a page ${form ? "sends it a form" : "asks for it"}: ${topic}.${database}`;
+    case "connection":
+      return "Connects the site to its database.";
+    case "guard":
+      return "Keeps out visitors who aren't logged in.";
+    case "exit":
+      return "Logs the visitor out.";
+    case "bundle":
+      return `Brings together what other files need: ${listed(to.filter((f) => !isUnread(f)).map(shortName), 3)}.`;
+  }
+}
+
 const isServlet = ({ path, language, symbols }: RepoFile) =>
   ["java", "kotlin"].includes(language) && !!symbols?.some((s) => s.kind === "method" && (/^do(Get|Post)$/.test(s.name) || (s.name === "service" && /Servlet\.\w+$/.test(path))));
 

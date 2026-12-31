@@ -80,6 +80,7 @@ Each run saves `maps/<owner>-<repo>.json`.
 | `lib/parser.ts` | Reads imports with tree-sitter. Where tree-sitter can't, it uses regex and marks the file `"parsedBy": "regex"` (estimated) |
 | `lib/parser-node.ts`, `lib/parser-browser.ts` | Tell the parser where tree-sitter's files are: on disk, or by URL |
 | `lib/gdscript.ts` | Reads the functions in a script of Godot (a program for making games) line by line, because there are no tree-sitter rules for it here |
+| `lib/php-pages.ts` | Websites in plain PHP: whether a file is a page, a part that pages share, or something that happens without a page, and where the links in a shared menu start |
 | `lib/visual-basic.ts` | The same for programs in Visual Basic, and which windows and shared pieces of code their files use by name |
 | `lib/grammar-fixes.ts` | Repairs a bug in the Swift grammar as it loads, which made every Swift file after the first slow and wrong |
 | `lib/folder.ts`, `lib/folder-map.ts`, `lib/folder-worker.ts` | Read a picked folder and map it in a background thread in the browser |

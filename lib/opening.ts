@@ -32,7 +32,7 @@ const MARKS = new Map<string, Marks>([
     before: /^(@?tool|@(icon|static_unload)\b.*|(class_name|extends)\b.*)$/,
     detail: /^(@?(export|onready|rpc|warning_ignore)\w*\b|(static\s)?(var|func)\b|(const|signal|enum|class)\b)/,
   }],
-  ["php", { line: /^(\/\/|#(?!\[))/, blocks: SLASHES.blocks }],
+  ["php", { line: /^(\/\/|#(?!\[))/, blocks: SLASHES.blocks, detail: /^define\s*\(/i }],
   ["visual_basic", { line: /^'{1,3}/, blocks: [], before: /^(Option|Imports)\b/i }],
   ["sql", { line: /^--/, blocks: SLASHES.blocks }],
   ...["vue", "svelte", "astro", "html"].map((l) => [l, { ...SLASHES, blocks: [...SLASHES.blocks, ["<!--", "-->"]] }] as [string, Marks]),

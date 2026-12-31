@@ -190,6 +190,7 @@ export interface WordIndex {
   hasTwoSides: boolean;
 }
 const indexes = new WeakMap<RepoMap, WordIndex>();
+const IN_THE_DATABASE = { "adds to": "add", changes: "update", "deletes from": "delete" };
 
 /**
  * The words in every file's name, folders and functions. Made once per map: the search box tries 11 example
@@ -209,6 +210,10 @@ export function wordIndex(map: RepoMap): WordIndex {
     const said = [asSaid(forFolder ? wholeWordsIn(folder) : whole), asSaid(wholeWordsIn(parts.at(forFolder ? -2 : -1) ?? ""))];
     const inside = new Map<string, number>();
     for (const s of file.symbols ?? []) for (const w of wordsIn(s.name)) inside.set(w, (inside.get(w) ?? 0) + 1);
+    // A page in plain PHP has no functions with a name. What it writes in the database says what it does: add a user, change an order.
+    // The table "user_groups" is about groups.
+    if (file.web?.saves) for (const w of [IN_THE_DATABASE[file.web.saves.how], ...file.web.saves.tables.map((table) => table.replace(/^tbl_?/i, ""))].flatMap((name) => wordsIn(name).slice(-1))) inside.set(w, (inside.get(w) ?? 0) + 1);
+    if (file.web?.login) for (const w of ["login", "password"]) inside.set(w, (inside.get(w) ?? 0) + 8);
     return { file, name: new Set(name), title: said[0], folder: said[1], folders: new Set(parts.flatMap(wordsIn)), inside };
   });
   // A word that's everywhere says little: "flask" in the flask project, for example.
@@ -276,6 +281,7 @@ function otherSide(map: RepoMap, question: string, shown: Match[], all: Match[],
   return there.filter((m) => m.score >= there[0].score * 0.3);
 }
 
+const ABOUT_LOOKS = new Set(["css", "style", "stylesheet", "scss", "sass", "look", "design", "theme", "colour", "color", "font", "layout", "dark", "light", "animation", "responsive", "button", "spacing"].map(stem));
 const LOGGING_OUT = /\b(log|sign)(g?ing|ged|ned|s)?[ -]?out\b/i;
 
 export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[] {
@@ -299,6 +305,7 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
   const isDoing = (word: string) => DOING.has(stem(word));
   const aboutUsers = asked.some(isUser);
   const aboutLogin = wanted.some(({ same }) => same.has("login")), goesOut = LOGGING_OUT.test(question);
+  const aboutPasswords = asked.some((w) => /^passw/.test(w)), aboutLooks = asked.some((w) => ABOUT_LOOKS.has(stem(w)));
   const hasThing = wanted.some(({ word, same }) => !isDoing(word) && [...same.keys()].some((w) => common.has(w)));
   const scores = new Map<string, Match>();
   for (const k of known) {
@@ -320,6 +327,12 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
     if (hasThing && words.every(isDoing) && !(aboutUsers && NEW_USER.some((w) => k.name.has(w)))) score *= 0.2;
     // "LogoutServlet.java" doesn't say how logging in works, and "LoginServlet.java" not how you log out.
     if (aboutLogin && (goesOut ? ![k.name, k.inside].some((names) => names.has("logout") || names.has("signout")) : k.name.has("logout") || k.name.has("signout"))) score *= 0.3;
+    // Nor does the page where you change your password.
+    if (aboutLogin && !aboutPasswords && k.name.has("password") && ["reset", "forgot", "change", "update", "edit", "set", "confirm"].some((w) => k.name.has(stem(w)))) score *= 0.5;
+    // In a hospital or a shop an account can be about money: "update_payable_account.php".
+    if (aboutLogin && k.name.has("account") && !["login", "auth", "session", "password", "user"].some((w) => k.name.has(stem(w)) || k.inside.has(stem(w)))) score *= 0.5;
+    // A stylesheet says how the login page looks.
+    if (!aboutLooks && /^(css|scss|sass|less|stylus)$/.test(k.file.language)) score *= 0.4;
     score *= 1 + Math.log2(1 + k.file.importedBy) * 0.08;
     if (k.file.parsedBy === "none" && !aboutTests) score *= 0.6;
     if (!aboutGitHub && FORM_ON_GITHUB.test(k.file.path)) score *= 0.1;
