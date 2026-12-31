@@ -7,7 +7,7 @@ import { languageOf, writtenIn } from "./languages.ts";
 import { NameIndex, goAliases, type ReadFile, type ImportedFolder } from "./names.ts";
 import type { CodeParser } from "./parser.ts";
 import { openingWords } from "./opening.ts";
-import { Games } from "./games.ts";
+import { Games, type UnityCodes } from "./games.ts";
 import { firstInExamples, runInReadme } from "./readme.ts";
 import { Resolver } from "./resolve.ts";
 import { isMade, libraryIn, madeFromSass } from "./made.ts";
@@ -24,6 +24,8 @@ export interface AnalyzeInput {
   tooMany?: number;
   /** Files that weren't read. The ones a page links to still get a building. */
   leftOut?: LeftOut[];
+  /** In a game made with Unity, the files by the code that its scenes use for them. */
+  codes?: UnityCodes;
 }
 
 /**
@@ -93,7 +95,7 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
   const tooLate = unopened > 0 && `There was no time left for ${many(unopened)} files, so they have no roads.`;
   const names = new NameIndex(read);
   const unsaid = new AutoImports(read);
-  const games = new Games(sources);
+  const games = new Games(sources, input.codes);
 
   const files: RepoFile[] = [];
   const edges: Edge[] = [];

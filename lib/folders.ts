@@ -1,6 +1,7 @@
 // Decides which folders of a project we read. Tools put finished copies and other people's code next to
 // the code someone wrote, in folders with ordinary names: "build" can hold what a tool made, or the
 // project's own code for building things. What's around a folder and inside it tells which one it is.
+import { isUnityNote } from "./games.ts";
 import { LIMITS, canBeLinked, groupOf, isOnlyABuild, mediaKind, mostTelling, skipsFile, type LeftOut } from "./files.ts";
 import { dirOf, nameOf } from "./paths.ts";
 
@@ -188,12 +189,15 @@ class Pool<F> {
  * shared out the way a repo's map is (mostTelling), not given to the first ones listed: files a page may link to
  * keep their names as before (up to LIMITS.maxLeftOut), pictures and other media get up to their own limit, and
  * code gets the rest, the files that say the most first. Media get what's left after that.
+ *
+ * `notes` are the small files that Unity writes next to every file of a game. They stay closed until someone needs them.
  */
-export async function walk<F extends { size: number }>(root: Folder<F>): Promise<{ found: (Found & { file: F })[]; unopened: number; tooMany: number }> {
+export async function walk<F extends { size: number }>(root: Folder<F>): Promise<{ found: (Found & { file: F })[]; unopened: number; tooMany: number; notes: Map<string, () => Promise<F>> }> {
   const code = new Pool<F>();
   const media = new Pool<F>();
   /** Files we only remember by name, in case a page links to them. */
   const byName: Waiting<F>[] = [];
+  const notes = new Map<string, () => Promise<F>>();
   let listed = 0;
   let unopened = 0;
 
@@ -210,6 +214,7 @@ export async function walk<F extends { size: number }>(root: Folder<F>): Promise
         if (own !== "never") await visit(entriesInside, path, stricter(rule, own));
         continue;
       }
+      if (isUnityNote(path) && notes.size < LIMITS.maxFound) notes.set(path, open!);
       const waiting = { path, open: open!, group: groupOf(path), order: listed++ };
       if (rule === "read" && mediaKind(path)) media.add({ ...waiting, place: places.media++ });
       else if (rule === "read" && !skipsFile(path, 0)) code.add({ ...waiting, place: places.code++ });
@@ -242,7 +247,7 @@ export async function walk<F extends { size: number }>(root: Folder<F>): Promise
   mediaTried = await openSome(bestMedia, mediaTried, room());
 
   const found = opened.sort((a, b) => a.order - b.order).map((file) => file.found);
-  return { found, unopened, tooMany: code.added - codeTried + (media.added - mediaTried) };
+  return { found, unopened, notes, tooMany: code.added - codeTried + (media.added - mediaTried) };
 }
 
 /** True when a path goes through a folder that we may have left out, so a missing file there proves nothing. */

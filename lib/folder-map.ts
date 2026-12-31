@@ -4,6 +4,7 @@ import { buildRepoMap, type OnRead } from "./analyze.ts";
 import { mediaKind, toSourceFiles, type RawFile } from "./files.ts";
 import { languageOf } from "./languages.ts";
 import type { PickedFolder } from "./folder.ts";
+import { NOTE_BYTES, readUnityNote, type UnityCodes } from "./games.ts";
 import type { CodeParser } from "./parser.ts";
 import { isProblem, Problem } from "./problem.ts";
 import type { RepoMap } from "./types.ts";
@@ -21,7 +22,8 @@ export async function mapPickedFolder(folder: PickedFolder, parser: CodeParser, 
       else unreadable++;
     }
     if (!entries.length && unreadable) throw new Problem("None of the files in that folder could be read. Check that they still exist and that you may open them.", 422);
-    const { files, binary } = toSourceFiles(entries);
+    const { files, binary } = toSourceFiles(entries), codes: UnityCodes = new Map();
+    await Promise.all((folder.notes ?? []).map(async ({ path, file }) => readUnityNote(path, await file.slice(0, NOTE_BYTES).text().catch(() => ""), codes)));
     const map = await buildRepoMap(
       {
         repo: { source: "local", name: folder.name, ref: "local" },
@@ -29,6 +31,7 @@ export async function mapPickedFolder(folder: PickedFolder, parser: CodeParser, 
         skipped: folder.skipped + binary + unreadable,
         tooMany: folder.tooMany,
         leftOut: folder.leftOut,
+        codes,
       },
       parser,
       undefined,

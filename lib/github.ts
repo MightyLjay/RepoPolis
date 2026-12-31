@@ -2,6 +2,7 @@
 import { readTarGz, TOO_BIG } from "./tar.ts";
 import { FIRST_BYTES, LIMITS, looksBinary, mediaKind, skipsFile, toSourceFiles, type LeftOut, type RawFile } from "./files.ts";
 import { chooseFiles, type Found } from "./folders.ts";
+import { isUnityNote, NOTE_BYTES, readUnityNote, type UnityCodes } from "./games.ts";
 import { possibleRefs, type RepoRef } from "./github-url.ts";
 import { Problem } from "./problem.ts";
 import type { SourceFile } from "./types.ts";
@@ -14,6 +15,7 @@ export interface FetchedRepo extends RepoRef {
   skipped: number;
   tooMany: number;
   leftOut: LeftOut[];
+  codes: UnityCodes;
 }
 
 /** Vercel stops us after a minute, so there we give up in time to say why. A home connection can be slow. */
@@ -102,10 +104,14 @@ export async function fetchGitHubRepo(repo: RepoRef, newest = !repo.ref, token =
   // Go through the archive twice. First only the names and the start of each file, to choose what goes on the map.
   // Then the files we chose. This way a repo of 600 MB never sits in memory as a whole.
   const list: Found[] = [];
+  const codes: UnityCodes = new Map();
   const unread = (path: string, size: number) => skipsFile(path, size) || mediaKind(path) !== undefined;
   const { commit } = await readTarGz(gz, {
-    want: (path, size) => (unread(path, size) ? 0 : FIRST_BYTES),
-    found: (path, size, start) => list.push({ path, size, binary: looksBinary(start) }),
+    want: (path, size) => (isUnityNote(path) ? NOTE_BYTES : unread(path, size) ? 0 : FIRST_BYTES),
+    found: (path, size, start) => {
+      list.push({ path, size, binary: looksBinary(start) });
+      if (isUnityNote(path)) readUnityNote(path, start.toString("latin1"), codes);
+    },
   });
   const { files: chosen, ...rest } = chooseFiles(list, true);
 
@@ -118,5 +124,5 @@ export async function fetchGitHubRepo(repo: RepoRef, newest = !repo.ref, token =
   const { files } = toSourceFiles(entries);
   // Only lockfiles, binary files or files too big to read. An empty city wouldn't say why.
   if (!files.length) throw new Problem(`There's nothing to map in ${repo.owner}/${repo.name}. It has no code, web pages or pictures that RepoPolis can read.`, 422);
-  return { ...repo, ref: ref || "default branch", commit, files, ...rest };
+  return { ...repo, ref: ref || "default branch", commit, files, codes, ...rest };
 }

@@ -149,11 +149,11 @@ const WEBSITE = /^(website|site|www|homepage)\//i;
 /** "immutable-js" and "src/Immutable.js" → "immutable" */
 const plainName = (name: string) => name.slice(name.lastIndexOf("/") + 1).toLowerCase().replace(/[-_.](js|ts|py|rb|go|php|java)$/, "").replace(/[^a-z0-9]/g, "");
 
-/** Where a game made with Godot keeps plugins by other people. */
-const PLUGIN = /^(.*\/)?addons\/([^/]+)\//;
+/** Where a game made with Godot or Unity keeps plugins by other people. */
+const PLUGIN = /^(.*\/)?(?:addons\/|Assets\/(?:Plugins\/|(?=(?:TextMesh Pro|Standard Assets|DOTween|Demigiant|LeanTween|Photon|Mirror)\/)))([^/]+)\//;
 /** A project can also be about a plugin itself, with a small game to try it out. Then the two share their name. */
 function pluginsOf(files: RepoMap["files"], name: string): ((path: string) => boolean) | undefined {
-  const games = files.filter((f) => f.opensGame && !PLUGIN.test(f.path));
+  const games = files.filter((f) => (f.opensGame || f.path.endsWith(".unity")) && !PLUGIN.test(f.path));
   if (!games.length) return undefined;
   return (path) => {
     const [, root = "", plugin] = PLUGIN.exec(path) ?? [];

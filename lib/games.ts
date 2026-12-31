@@ -1,5 +1,6 @@
-// Roads in a game made with Godot, and the scene that a game starts in. A scene lists the scripts, pictures and other
-// scenes that it uses, written as "res://player/Player.gd". "res://" is the folder with "project.godot" in it.
+// Roads in a game, and the scene that it starts in. A scene lists the scripts, pictures and other scenes that it uses.
+// Godot writes "res://player/Player.gd", and "res://" is the folder with "project.godot" in it. Unity gives every file
+// a code of 32 letters and digits, and writes it in a note next to the file: "Player.cs.meta".
 import { joinPath } from "./paths.ts";
 import type { SourceFile } from "./types.ts";
 
@@ -14,6 +15,24 @@ const FROM_HERE = /(?:\b(?:pre)?load\(\s{0,9}|^extends[ \t]{1,9})["']([^"'\n:]{1
 const COMMENT_LINE = /^[ \t]*#.*$/gm;
 const TEXT_OR_COMMENT = /"""[^]*?(?:"""|$)|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?|#.*/g;
 
+const IN_UNITY = /\.(unity|prefab|asset|mat|\w*controller|anim|asmdef|asmref|playable|mixer|preset|spriteatlas(v2)?|shadergraph|guiskin|terrainlayer)$/i;
+const UNITY_CODE = /\bguid:\s?([0-9a-f]{32})\b/gi;
+/** "SceneManager.LoadScene("Level 1")" */
+const OPENS_A_SCENE = /\bLoadScene(?:Async)?\(\s{0,9}"([^"\n]{1,300})"/g;
+const CS_COMMENT_LINE = /^[ \t]*\/\/.*$/gm;
+/** What Unity calls the files that it can find by their code. */
+export type UnityCodes = Map<string, string>;
+/** How much of a note to read. The code stands in the second line. */
+export const NOTE_BYTES = 200;
+export const isUnityNote = (path: string) => path.endsWith(".meta");
+/** Only a game with scenes or objects in it needs the codes. */
+export const usesUnityCodes = (files: { path: string }[]) => files.some((f) => /\.(unity|prefab)$/.test(f.path));
+/** Remembers which file a note is about, and its code. */
+export function readUnityNote(note: string, text: string, codes: UnityCodes): void {
+  const code = /^guid:\s?([0-9a-f]{32})\b/im.exec(text)?.[1];
+  if (code) codes.set(code.toLowerCase(), note.replace(/\.meta$/, ""));
+}
+
 const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/") + 1);
 
 export class Games {
@@ -24,7 +43,16 @@ export class Games {
   /** What every script of a game can use by its name: a class with a "class_name", and what the settings call "autoload". */
   private byName = new Map<string, Map<string, string>>();
 
-  constructor(sources: SourceFile[]) {
+  private unity: UnityCodes;
+  /** The scenes of a game made with Unity, by their name. A name that several have is left out. */
+  private scenes = new Map<string, string | null>();
+
+  constructor(sources: SourceFile[], unity: UnityCodes = new Map()) {
+    this.unity = unity;
+    for (const { path } of sources) {
+      const name = /([^/]+)\.unity$/.exec(path)?.[1];
+      if (name) this.scenes.set(name, this.scenes.has(name) ? null : path);
+    }
     this.paths = new Set(sources.map((s) => s.path));
     this.roots = sources.filter((s) => /(^|\/)project\.godot$/.test(s.path)).map((s) => folderOf(s.path)).sort((a, b) => b.length - a.length);
     // A plugin comes without a game around it. Its paths start at the folder that a game would get.
@@ -49,8 +77,19 @@ export class Games {
     return this.roots.find((root) => path.startsWith(root));
   }
 
-  /** The files that a file of a game uses. A name found in the code is an estimate, and a path isn't. */
-  usedBy({ path, content }: SourceFile): { to: string; estimated: boolean }[] {
+  /** The files that a file of a game uses. A name found in the code is an estimate, and a path or a code isn't. */
+  usedBy(source: SourceFile): { to: string; estimated: boolean }[] {
+    return [...this.inUnity(source), ...this.inGodot(source)];
+  }
+
+  private inUnity({ path, content }: SourceFile): { to: string; estimated: boolean }[] {
+    const used = new Set<string>();
+    if (this.unity.size && IN_UNITY.test(path)) for (const [, code] of content.matchAll(UNITY_CODE)) used.add(this.unity.get(code.toLowerCase()) ?? "");
+    if (this.scenes.size && path.endsWith(".cs")) for (const [, name] of content.replace(CS_COMMENT_LINE, "").matchAll(OPENS_A_SCENE)) used.add(this.scenes.get(name.replace(/^.*\//, "").replace(/\.unity$/, "")) ?? "");
+    return [...used].filter((to) => this.paths.has(to)).map((to) => ({ to, estimated: false }));
+  }
+
+  private inGodot({ path, content }: SourceFile): { to: string; estimated: boolean }[] {
     const root = this.roots.length && IN_GODOT.test(path) ? this.rootOf(path) : undefined;
     if (root === undefined) return [];
     const used = new Map<string, boolean>();

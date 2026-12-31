@@ -2,6 +2,7 @@
 // no file is sent to our server.
 import type { LeftOut } from "./files.ts";
 import { chooseFiles, walk, type Folder } from "./folders.ts";
+import { usesUnityCodes } from "./games.ts";
 import type { OnRead } from "./analyze.ts";
 import type { RepoMap } from "./types.ts";
 
@@ -13,6 +14,8 @@ export interface PickedFolder {
   tooMany: number;
   /** Files we don't read, in case a page links to them. */
   leftOut: LeftOut[];
+  /** The notes that Unity writes next to the files of a game: "Player.cs.meta". */
+  notes?: { path: string; file: File }[];
 }
 
 /** Chrome and Edge: the folder comes as a handle we can walk ourselves. */
@@ -51,16 +54,21 @@ const fromEntry = (dir: FileSystemDirectoryEntry): Folder<File> => ({
 
 async function readFolder(name: string, root: Folder<File>): Promise<PickedFolder> {
   // The browser's own message for this is a riddle.
-  const { found, unopened, tooMany } = await walk(root).catch(() => { throw new Error("Your browser couldn't open that folder. Check that it still exists and that you may read it."); });
-  const chosen = chooseFiles(found, false);
-  return { name, ...chosen, skipped: chosen.skipped + unopened + tooMany, tooMany: chosen.tooMany + tooMany };
+  const { found, unopened, tooMany, notes: closed } = await walk(root).catch(() => { throw new Error("Your browser couldn't open that folder. Check that it still exists and that you may read it."); });
+  const chosen = chooseFiles(found, false), notes: { path: string; file: File }[] = [];
+  const wanted = usesUnityCodes(chosen.files) ? chosen.files.map((f) => `${f.path}.meta`).filter((path) => closed.has(path)) : [];
+  // A browser takes its time for every file, so some are opened at the same time.
+  for (let i = 0; i < wanted.length; i += 50)
+    await Promise.all(wanted.slice(i, i + 50).map((path) => closed.get(path)!().then((file) => notes.push({ path, file }), () => null)));
+  return { name, ...chosen, notes, skipped: chosen.skipped + unopened + tooMany, tooMany: chosen.tooMany + tooMany };
 }
 
 /** Firefox and Safari: a normal file input gives one flat list, with paths like "my-site/css/main.css". */
 export async function readFileList(list: FileList | File[]): Promise<PickedFolder> {
   const files = [...list];
   const found = files.map((file) => ({ path: file.webkitRelativePath.split("/").slice(1).join("/"), size: file.size, file }));
-  return { name: files[0]?.webkitRelativePath.split("/")[0] || "folder", ...chooseFiles(found, false) };
+  const chosen = chooseFiles(found, false), wanted = new Set(usesUnityCodes(chosen.files) ? chosen.files.map((f) => `${f.path}.meta`) : []);
+  return { name: files[0]?.webkitRelativePath.split("/")[0] || "folder", ...chosen, notes: found.filter((f) => wanted.has(f.path)) };
 }
 
 /** A background thread that waits for a folder. */
