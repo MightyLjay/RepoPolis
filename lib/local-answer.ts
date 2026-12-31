@@ -1,7 +1,7 @@
 // Answers without AI: which files a question is about, with facts from the map as captions.
 import { besideTheCode, isSupporting, isTest, isUnread } from "./files.ts";
 import { OPENS_AN_APP } from "./purpose.ts";
-import { isGeneral, relevantFiles, wordsIn, type Match } from "./relevant.ts";
+import { isGeneral, relevantFiles, type Match, wordIndex, wordsIn } from "./relevant.ts";
 import { isSecretFile } from "./secrets.ts";
 import { diagramOf, type Answer, type Stop } from "./tour.ts";
 import type { RepoFile, RepoMap } from "./types.ts";
@@ -233,33 +233,45 @@ export function highlightsTour(map: RepoMap): Answer {
 export const hasFirstTour = (map: RepoMap, withAi = false) =>
   map.files.some((f) => isReadme(f) || isCode(f) || isTestCode(f) || (withAi && !isUnread(f) && !isSecretFile(f.path)));
 
-/** Each question with words for its subject. A function called "send" doesn't mean that a project sends emails. */
+/**
+ * Each question with words for its subject. A function called "send" doesn't mean that a project sends emails, and neither
+ * does a check for an email address. So "send+email" stands for a file with both words in it. And "search-param" is one with
+ * the first word and not the second, because "search params" are the end of an address.
+ */
 const QUESTIONS: [question: string, subject: string][] = [
   ["How does logging in work?", "login signin auth authentication password session"],
   ["How are payments handled?", "pay payment checkout billing invoice stripe"],
   ["How are errors handled?", "error exception"],
   ["How is data saved?", "save store storage database db sql persist repository"],
-  ["What happens when a request comes in?", "request route router endpoint handler controller"],
-  ["How are pages shown?", "page view template render screen"],
-  ["How are settings read?", "setting config configuration option preference env"],
-  ["How are emails sent?", "email mail mailer smtp"],
+  ["How are requests handled?", "request route router endpoint"],
+  ["How are pages shown?", "page view template screen"],
+  ["Where are the settings?", "setting config configuration option preference env"],
+  ["How are emails sent?", "mail mailer smtp send+email"],
   ["How does caching work?", "cache"],
-  ["How does searching work?", "search"],
-  ["How is it tested?", "test spec"],
+  ["How does searching work?", "search-param-parameter"],
 ];
+const ABOUT_TESTS = "How is it tested?";
+/** Settings for the tools around a project, such as "eslint.config.js". */
+const FOR_TOOLS = /[.-](config|options)\.\w+$|^settings\.gradle|\.d\.ts$/;
 
 /** Example questions this project can actually answer, judged by the names in it. */
 export function suggestQuestions(map: RepoMap, most = 3): string[] {
   const beside = besideTheCode(map);
-  return QUESTIONS.map(([question, subject]) => {
-    const words = new Set(wordsIn(subject));
-    const isAbout = ({ path, symbols }: RepoFile) => [path, ...(symbols ?? []).map((s) => s.name)].some((name) => wordsIn(name).some((w) => words.has(w)));
-    // Only when the project's own code is about it. GitHub's "pull request" template doesn't say how requests work.
-    const found = relevantFiles(map, question, 3).filter(({ file }) => file.parsedBy !== "none" && (subject.startsWith("test") || !beside(file.path)));
-    return { question, best: found.find(({ file }) => isAbout(file)) };
-  })
-    .filter((q) => q.best && q.best.score > 4)
-    .map(({ question, best }) => ({ question, score: best!.score }))
+  // Only the project's own code. GitHub's "pull request" template doesn't say how requests work.
+  const own = wordIndex(map).known.filter(({ file }) => file.parsedBy !== "none" && !file.made && !beside(file.path));
+  const best = (question: string, fits: (path: string) => boolean) => relevantFiles(map, question, 3).find(({ file }) => file.parsedBy !== "none" && fits(file.path))?.score ?? 0;
+  const scored = QUESTIONS.map(([question, subject]) => {
+    const subjects = subject.split(" ").map((words) => words.split("-").map(wordsIn));
+    const isAbout = (has: (word: string) => boolean) => subjects.some(([these, ...not]) => these.every(has) && !not.flat().some(has));
+    const about = own.filter(({ name, inside }) => isAbout((w) => name.has(w)) || isAbout((w) => name.has(w) || inside.has(w)));
+    const isNamed = about.some(({ file, name }) => !FOR_TOOLS.test(nameOfFile(file.path)) && isAbout((w) => name.has(w)));
+    // One function called "toPage" says little in a big project. A file that's called after it does, or many functions.
+    const fits = isNamed || (about.length * 15 >= own.length && !subject.startsWith("page"));
+    const paths = new Set(about.map(({ file }) => file.path));
+    return { question, score: fits ? best(question, (path) => paths.has(path)) : 0 };
+  });
+  return [...scored, { question: ABOUT_TESTS, score: best(ABOUT_TESTS, (path) => isTest(path) || wordsIn(path).includes("test")) }]
+    .filter((q) => q.score > 4)
     .sort((a, b) => b.score - a.score)
     .slice(0, most)
     .map((q) => q.question);

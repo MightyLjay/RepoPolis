@@ -4,8 +4,8 @@ import { besideTheCode, isSupporting, isUnread } from "./files.ts";
 import { isSecretFile } from "./secrets.ts";
 import type { RepoFile, RepoMap } from "./types.ts";
 
-const SMALL_WORDS = new Set(("a against all an and any are as at be between by can come could do does doing done each every find for from function functions get gets go goes happen happening happens has have how i if in into is it " +
-  "its just know like look made make makes me most my need of on one or our out over part place please project right remember code file files app application program repo repository see should show " +
+const SMALL_WORDS = new Set(("a against all an and any are as at be between by can come comes coming could do does doing done each every find for from function functions get gets go goes happen happening happens handle handled handles handling has have how i if in into is it " +
+  "its just know like look made make makes me most my need of on one or our out over part place please project right remember code file files app application program repo repository see should show shown " +
   "so some tell than that the their them then there these they thing things this through to up us use used user uses using want was way we what when where which who why will with work works would you your").split(" "));
 
 /** People and code often use different words for the same thing. */
@@ -54,7 +54,11 @@ export function wordsIn(text: string): string[] {
     .filter(Boolean)
     .map(stem);
 }
+/** Without their ending, these would be another word: "setting" isn't "set", "stripe" isn't "strip" and "cors" isn't "core". */
+const WHOLE = new Map(Object.entries({ setting: "setting", settings: "setting", stripe: "stripe", cors: "cors", role: "role", roles: "role", controller: "controller", controllers: "controller" }));
 function stem(written: string): string {
+  const whole = WHOLE.get(written);
+  if (whole) return whole;
   const word = PAST.get(written) ?? written;
   if (word.length < 4) return word;
   // "cookie" gets a "y" too, or it would be another word than "cookies". And "validator" and "validation" are about "validate".
@@ -81,12 +85,12 @@ export interface Match {
 
 /** The words in a question that could be in a name. "staffLogin" gives "staff" and "login" too, unless that word is `known` as it is. */
 function askedWords(question: string, known: (word: string) => boolean = () => false): string[] {
-  // "How is a cookie set?" isn't about settings, though both words lose their ending and look the same then.
   const plain = question.replace(/\b(log|sign)(s|ged|ging|ed|ing)?[ -](in|on|out|up)\b/gi, "login"); // "logged in" isn't about logs
   const words = plain.split(/[^\p{L}\p{N}]+/u).flatMap((written) => {
     const word = written.toLowerCase();
     return known(word) ? [word] : [word, ...spaced(written).split(" ").filter((part) => part !== "id")];
   });
+  // "How is a cookie set?" is about cookies. "set" stands in front of too many names to say anything.
   return [...new Set(words.filter((w) => w.length > 1 && w !== "set" && w !== "sets" && !SMALL_WORDS.has(w)))];
 }
 

@@ -453,6 +453,45 @@ test("the search box only suggests questions about something the project has", a
   assert.deepEqual(shop.filter((q) => /emails|payments/.test(q)).sort(), ["How are emails sent?", "How are payments handled?"]);
 });
 
+test("a suggested question fits the project, not only one of its words", async () => {
+  const files = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`src/part${i}.ts`, `export function part${i}() {}\n`]));
+  const suggested = async (more: Record<string, string>) => suggestQuestions(await mapOf({ ...files, ...more }), 11);
+  // Each of these has a word that only looks right: setMonth, strip, an address check, "search params", one "page" among many files.
+  const looksLike = {
+    "src/setMonth.ts": "export function setMonth() {}\nexport function setDay() {}\n",
+    "src/strip-comments.ts": "export function strip() {}\n",
+    "src/check.ts": "export function email() {}\n",
+    "src/url-search-params.ts": "export function readAll() {}\n",
+    "src/list.ts": "export function toPage() {}\n",
+    "eslint.config.js": "export default [];\n",
+    "src/TypeSpec.ts": "export class TypeSpec {}\n",
+  };
+  assert.deepEqual(await suggested(looksLike), []);
+  assert.deepEqual(await suggested({ "src/settings.ts": "export const a = 1;\n" }), ["Where are the settings?"]);
+  assert.deepEqual(await suggested({ "src/stripe.ts": "export function charge() {}\n" }), ["How are payments handled?"]);
+  assert.deepEqual(await suggested({ "src/welcome.ts": "export function sendEmail() {}\n" , "src/smtp.ts": "export const a = 1;\n" }), ["How are emails sent?"]);
+  assert.deepEqual(await suggested({ "src/search/index.ts": "export function readParams() {}\n" }), ["How does searching work?"]);
+  assert.deepEqual(await suggested({ "tests/part1.test.ts": 'import "../src/part1.ts";\n' }), ["How is it tested?"]);
+});
+
+test("words that only look alike without their ending aren't mixed up in a question", async () => {
+  const map = await mapOf({
+    "src/setMonth.ts": "export function setMonth() {}\nexport function setDay() {}\n",
+    "src/settings.ts": "export const a = 1;\n",
+    "src/strip.ts": "export function strip() {}\n",
+    "src/stripe.ts": "export const a = 1;\n",
+    "src/core.ts": "export function core() {}\n",
+    "src/cors.ts": "export const a = 1;\n",
+    "src/click.ts": "export function handleClick() {}\nexport function handleKey() {}\n",
+    "src/errors.ts": "export const a = 1;\n",
+  });
+  const found = (question: string) => answerBySearch(map, question).stops.map((s) => s.path);
+  assert.deepEqual(found("Where are the settings?"), ["src/settings.ts"]);
+  assert.deepEqual(found("Where is Stripe used?"), ["src/stripe.ts"]);
+  assert.deepEqual(found("What does CORS allow?"), ["src/cors.ts"]);
+  assert.deepEqual(found("How are errors handled?"), ["src/errors.ts"], "a function that handles a click has nothing to do with errors");
+});
+
 test("in a C# project with more tests than code, the tour and the answers show the code", async () => {
   const cs = (name: string, body: string) => `namespace Shop;\npublic class ${name}\n{\n${body}\n}\n`;
   const map = await mapOf({
