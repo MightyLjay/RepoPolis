@@ -129,7 +129,7 @@ export const signPoint = ({ rect, mass }: CityPlan["districts"][number]) => ({ x
  */
 function priorityOf({ district, rect, buildings, beside }: CityPlan["districts"][number], plan: CityPlan): number {
   const size = buildings.length + rect.w * rect.d * 0.05;
-  const code = beside || district.path.startsWith(".") ? 0 : buildings.filter((i) => plan.buildings[i].file.parsedBy !== "none").length / buildings.length;
+  const code = beside || district.path.startsWith(".") ? 0 : buildings.filter((i) => plan.buildings[i].file.parsedBy !== "none" && !plan.buildings[i].file.made).length / buildings.length;
   // Only as big as its share of code: the top folder often has one small "index.js" between twenty settings.
   const counts = code ? size * code : size;
   return (code ? 1000 : 0) + (1000 * counts) / (counts + 500);

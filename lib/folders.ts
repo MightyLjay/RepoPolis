@@ -3,7 +3,7 @@
 // project's own code for building things. What's around a folder and inside it tells which one it is.
 import { isUnityNote } from "./games.ts";
 import { LIMITS, canBeLinked, groupOf, isOnlyABuild, mediaKind, mostTelling, skipsFile, type LeftOut } from "./files.ts";
-import { dirOf, nameOf } from "./paths.ts";
+import { dirOf, joinPath, nameOf } from "./paths.ts";
 
 /** Read the files, remember only their names (a page may link to them), or stay out. */
 export type FolderRule = "read" | "names" | "never";
@@ -19,6 +19,9 @@ const MANIFEST = /^(package\.json|Cargo\.toml|pom\.xml|build\.gradle(\.kts)?|bui
 /** In an online shop, "app/vendor" is about the people who sell something. Anywhere else it's copied code. */
 const OWN_VENDOR = /(^|\/)(app|apps|pages|routes|features|modules|screens)$/;
 
+/** Libraries that people copied into their sites before PHP had a tool to fetch them. Not at the top: there it's the library's own project. */
+const COPIED_FOR_PHP = /^(zend|phpexcel|phpmailer|dompdf|tcpdf|m?pdf\d{0,3}|fpdf\d{0,3}|phpqrcode|htmlpurifier)([-_.](master|main|lib|v?\d[\d.]{0,10}))?$/i;
+
 type Names = ReadonlySet<string>;
 
 export interface Surroundings {
@@ -28,6 +31,8 @@ export interface Surroundings {
   beside: Names;
   /** Names of the files and folders in it. */
   inside: Names;
+  /** Names of the files and folders in any other folder of the project. */
+  namesIn?: (folder: string) => Names | undefined;
 }
 
 export interface Project {
@@ -37,7 +42,7 @@ export interface Project {
   built?: boolean;
 }
 
-export function folderRule(name: string, { parent, beside, inside }: Surroundings, { committed, built }: Project): FolderRule {
+export function folderRule(name: string, { parent, beside, inside, namesIn }: Surroundings, { committed, built }: Project): FolderRule {
   if (TOOLS.has(name)) return "never";
   const besideA = (file: RegExp) => [...beside].some((n) => file.test(n));
   const has = (...names: string[]) => names.some((n) => inside.has(n));
@@ -63,13 +68,25 @@ export function folderRule(name: string, { parent, beside, inside }: Surrounding
       if (built || (parent && !besideA(MANIFEST))) return "read";
       // In a repo, "build" mostly holds the scripts that do the building. Not when it has a home page.
       return committed && !has("index.html") ? "read" : "names";
+    case "system": // CodeIgniter itself, next to a site made with it
+      return (has("CodeIgniter.php") || ["core", "database", "helpers", "libraries"].every((n) => inside.has(n))) && isMadeWithCodeIgniter(parent, namesIn) ? "names" : "read";
+    case "user_guide":
+      return beside.has("system") && isMadeWithCodeIgniter(parent, namesIn) ? "names" : "read";
+    case "third_party":
+      return OWN_VENDOR.test(parent) || /(^|\/)application$/.test(parent) ? "names" : "read";
     case "bower_components":
       return "names";
     case "vendor":
       return OWN_VENDOR.test(parent) ? "read" : "names";
     default:
-      return "read";
+      return parent && COPIED_FOR_PHP.test(name) ? "names" : "read";
   }
+}
+
+/** True when somebody wrote controllers here. CodeIgniter's own project only has the ones that every new site begins with. */
+function isMadeWithCodeIgniter(site: string, namesIn: Surroundings["namesIn"]): boolean {
+  const within = (folder: string) => [...(namesIn?.(joinPath(site, folder)) ?? [])];
+  return within("application").includes("modules") || [...within("application/controllers"), ...within("app/Controllers")].some((name) => !/^(welcome\.php|home\.php|basecontroller\.php|index\.html|\..*)$/i.test(name));
 }
 
 /** A folder takes over the rule of the one around it, unless its own is stricter. */
@@ -93,7 +110,7 @@ function rulesFor(paths: string[], project: Project): (folder: string) => Folder
     const known = rules.get(folder);
     if (known) return known;
     const parent = dirOf(folder);
-    const rule = stricter(ruleOf(parent), folderRule(nameOf(folder), { parent, beside: names.get(parent)!, inside: names.get(folder)! }, project));
+    const rule = stricter(ruleOf(parent), folderRule(nameOf(folder), { parent, beside: names.get(parent)!, inside: names.get(folder)!, namesIn: (folder) => names.get(folder) }, project));
     rules.set(folder, rule);
     return rule;
   };

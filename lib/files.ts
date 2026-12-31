@@ -70,11 +70,12 @@ export const BINARY_EXTENSIONS: readonly string[] = [
 const BINARY_EXT = new Set(BINARY_EXTENSIONS);
 
 /** Pages with gaps in them, which a server or a site maker like Jekyll fills in. */
-export const FILLED_IN = /\.(blade\.php|erb|haml|slim|hbs|handlebars|ejs|pug|jade|njk|jinja2?|j2|tmpl|liquid|mustache|twig|gohtml|cshtml|vbhtml|razor|aspx|ascx|master|jspf?|tagx?|phtml|ftlh?)$/;
+export const FILLED_IN = /\.(blade\.php|erb|haml|slim|hbs|handlebars|ejs|pug|jade|njk|jinja2?|j2|tmpl|liquid|mustache|twig|gohtml|cshtml|vbhtml|razor|aspx|ascx|master|jspf?|tagx?|phtml|ftlh?)$|(^|\/)[Vv]iews\/.+\.php$/;
 /** A layout that goes around many pages, and a part such as the menu that many pages take in. */
 export const pageRole = (path: string): "layout" | "part" | undefined =>
   !FILLED_IN.test(path) && !/\.html?$/.test(path) ? undefined
-    : /(^|\/)fragments?\/(?!(.+\/)?_?(base|layout)\.)|(^|\/)WEB-INF\/tags\/(?!(.+\/)?layout\.)|(^|\/)(header|footer|nav|navbar|sidebar|topbar)\.\w+$|(^|\/)Shared\/(?!_?(\w*Layout(Page)?|Error|View\w+)\.)[^/]+\.(cshtml|vbhtml|razor)$|Partial\.(cshtml|vbhtml)$/i.test(path) ? "part"
+    : /(^|\/)views\/(.+\/)?(_?(main_?)?(template|layout)s?|master)\.php$/i.test(path) ? "layout"
+    : /(^|\/)fragments?\/(?!(.+\/)?_?(base|layout)\.)|(^|\/)WEB-INF\/tags\/(?!(.+\/)?layout\.)|(^|\/)(header|footer|nav|navbar|sidebar|topbar)\.\w+$|(^|\/)views\/.*(header|footer|navbar|sidebar|topbar)\.php$|(^|\/)Shared\/(?!_?(\w*Layout(Page)?|Error|View\w+)\.)[^/]+\.(cshtml|vbhtml|razor)$|Partial\.(cshtml|vbhtml)$/i.test(path) ? "part"
     : /(^|\/)(_includes\/(?!layouts\/)|(includes|_?partials?|_widgets?|snippets|sections|_?shortcodes|_markup)\/)|(^|\/)([Vv]iews|templates)\/(.+\/)?[Cc]omponents\/|(^|\/)_(?!base|[Ll]ayout|View(Start|Imports)|Imports)[^/]+$/.test(path) ? "part"
     : /(^|\/)_?layouts?\/|(^|\/)(views|templates|WEB-INF\/tags)\/(.+\/)?_?(base|layout)\.[\w.]+$|(^|\/)(_|\w+)Layout(Page)?\.(cshtml|vbhtml|razor)$|\.master$/.test(path) ? "layout" : undefined;
 

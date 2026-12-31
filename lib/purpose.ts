@@ -65,6 +65,7 @@ const FAMOUS: [RegExp, string][] = [
   [/^citation\.cff$/, "How to name this project as a source."],
   [/^\.nojekyll$/, "Tells GitHub to put the pages online as they are."],
   [/^\.?devcontainer\.json$/, "Settings for a ready-made place to work on the project, in a Docker box."],
+  [/^\.htaccess$/, "Settings for the web server Apache: who may open this folder, and which address leads where."],
   [/^\.(git)?keep$/, "Keeps an empty folder in git, which only saves files."],
   [/^androidmanifest\.xml$/, "Tells Android what the app is called, which screens it has and what it may use."],
   [/^(gradlew|mvnw)(\.(bat|cmd))?$/, "Starts the tool that builds the project, and downloads that tool first when it's missing."],
@@ -238,6 +239,12 @@ export const authorsWords = (file: RepoFile) => ((["markdown", "html", "notebook
 function byName({ path, language }: RepoFile): string | undefined {
   const name = nameOfFile(path).toLowerCase();
   if (isSecretFile(path)) return "Settings that can hold passwords or keys. RepoPolis never sends it to the AI.";
+  const [, , folder, setting] = /(^|\/)(application\/config|app\/Config)\/(\w+)\.php$/.exec(path) ?? [];
+  const known = setting?.toLowerCase().replaceAll("_", "");
+  if (known && Object.hasOwn(IN_CODEIGNITER, known)) return IN_CODEIGNITER[known];
+  if (folder === "app/Config") return `Settings: ${wordsOf(setting)}.`;
+  const wrong = /(^|\/)errors\/(.+\/)?error_(\w+)\.php$/.exec(path)?.[3];
+  if (wrong) return `What ${/\/cli\//.test(path) ? "the command line shows" : "visitors see"} when something goes wrong: ${wordsOf(wrong)}.`;
   const isDocument = ["markdown", "text", "html", "other"].includes(language);
   if (isDocument && /^readme/.test(name)) return path.includes("/") ? "Introduces this folder: what's in it and how to use it." : "Introduces the project: what it is and how to run it. Start here.";
   if (WORKFLOW.test(path)) return undefined; // "playwright.yml" there runs the tests, it doesn't hold their settings
@@ -298,7 +305,7 @@ const EVERY_FOLDER_HAS = /^(index|show|edit|create|new|delete|details?|list|defa
 /** The first page of a site made with ASP.NET. Folders with a dot in their names are projects, such as "Shop.Web". */
 const OPENS_THE_SITE = /(^|\/)(((pages|views\/home)\/index\.(cshtml|vbhtml|razor))|([^/]+\.[^/]+\/)default\.aspx)(\.(cs|vb))?$|^default\.aspx(\.(cs|vb))?$/i;
 /** "Cart/Index.cshtml" is about the cart, and "users/edit.html.erb" about editing users. */
-const withFolder = (path: string, base: string) => wordsOf(EVERY_FOLDER_HAS.test(base = base.replace(/(\w)Partial$/, "$1")) ? `${folderOf(path)} ${base.replace(/^(index|default)$/i, "")}` : base);
+const withFolder = (path: string, base: string) => wordsOf(EVERY_FOLDER_HAS.test(base = base.replace(/(\w)Partial$/, "$1")) || /^(add|update)$/i.test(base) ? `${folderOf(path)} ${base.replace(/^(index|default)$/i, "")}` : base);
 /** Kinds of files that say what they're for, whatever is in them. The words of the file's name come after it. */
 const KINDS: [RegExp, string][] = [
   [/(^|\/)nbproject\//, "Settings for NetBeans, the program this project was made with."],
@@ -417,6 +424,8 @@ function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames, s
   if (TEXTS.test(path)) return textsIn(nameOfFile(path).replace(/^messages_/, "messages."), /(?:^|\/)(?!Base\.)([\w-]+)\.lproj\//.exec(path)?.[1] ?? /\/values-([\w-]+)\//.exec(path)?.[1]);
   if (language === "markdown") return file.about ? `A document: "${file.about}".` : `A document, judging by its name about: ${wordsOf(base)}.`;
   if (language === "notebook") return file.about ? `A notebook, with text and code: "${file.about}".` : `A notebook, with text and code, judging by its name about: ${wordsOf(base)}.`;
+  // CodeIgniter puts this one in every folder.
+  if (base === "index" && file.about === "403 Forbidden") return "Keeps visitors from looking into this folder.";
   const role = !file.symbols?.length || language === "html" ? pageRole(path) : undefined;
   if (role === "layout") return layoutAround(base);
   if (role) return `A part of a page: ${withFolder(path, base)}.`;
@@ -481,6 +490,27 @@ function pageOfTheSite(path: string): string | undefined {
 /** Every page has it, or it's the only one: "Layout.astro", "layouts/default.vue". */
 const FOR_ALL_PAGES = /^_?(base|baseof|boilerplate|layout|default|main|mainlayout|theme|app|application|index)$/i;
 const layoutAround = (name: string) => (FOR_ALL_PAGES.test(name) ? "The layout around the pages: what they all have in common." : `The layout for one kind of page: ${wordsOf(name)}.`);
+/** The settings that every site made with CodeIgniter has. */
+const MAIN_SETTINGS = "The main settings of the site, such as its address.";
+const IN_CODEIGNITER: Record<string, string> = {
+  app: MAIN_SETTINGS, config: MAIN_SETTINGS,
+  autoload: "Lists what the site loads for every page.",
+  constants: "Names for the fixed values that the whole site uses.",
+  database: "Says how the site reaches its database.",
+  doctypes: "The first line that each version of HTML wants on a page.",
+  email: "Settings for sending emails.",
+  filters: "Says what's checked before and after a visit, such as who's logged in.",
+  foreignchars: "Says which plain letter stands for a letter with an accent.",
+  foreigncharacters: "Says which plain letter stands for a letter with an accent.",
+  hooks: "Code that runs at fixed moments, such as before every page.",
+  migration: "Settings for changing the database step by step.",
+  migrations: "Settings for changing the database step by step.",
+  mimes: "Lists kinds of files and how their names end.",
+  paths: "Says where the site's folders are.",
+  routes: "Says which address leads to which code.",
+  useragents: "Lists browsers, phones and robots, to tell which one a visitor has.",
+  validation: "Rules for checking what people fill in.",
+};
 /** What Vue calls by itself, or what only passes a value on. */
 const BY_ITSELF = /^(data|setup|created|mounted|updated?|destroyed|get|set|render|load|getStaticPaths)$/;
 /** Folders that hold all kinds of parts. "card" in "media" is a media card, but in "ui" it's just a card. */
@@ -650,7 +680,7 @@ function byContents(file: RepoFile, { to, from }: Around): string {
   const starts = (STARTS.test(base) && (base !== "index" || /^(src|server|backend|bot|cli|public)?$/i.test(folder)) || OPENS_AN_APP.test(nameOfFile(file.path))) && !from.length;
   // Java and C# need a class around it: "class Main" with only a "main" in it.
   const onlyStarts = !outer.length || everything.length === 1 && (file.symbols ?? []).every(({ name }) => /^main$/i.test(name) || name === base);
-  if (starts && onlyStarts && file.parsedBy !== "none" && file.bytes && !settings && !isComponent(file) && !FOR_PAGES.test(file.path)) return isProgram(file) ? "The program starts here." : "Judging by its name, the program starts here.";
+  if (starts && onlyStarts && file.parsedBy !== "none" && file.bytes && !settings && !isComponent(file) && !FOR_PAGES.test(file.path)) return isProgram(file) ? "The program starts here." : /(^|\/)index\.php$/.test(file.path) ? "The web server opens this file first when someone visits the site." : "Judging by its name, the program starts here.";
   const pages = from.filter((f) => f.language === "html").map((f) => nameOfFile(f.path));
   const onPages = pages.length && pages.length === from.length ? `the page${pages.length > 1 ? "s" : ""} ${listed(pages, 2)}` : !from.length && FOR_PAGES.test(file.path) ? "the site's pages" : "";
   if (!outer.length && file.parsedBy !== "none" && file.bytes && !settings) {

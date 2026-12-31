@@ -75,6 +75,7 @@ Each run saves `maps/<owner>-<repo>.json`.
 | `lib/urls.ts` | Finds the pages, styles and media that HTML, CSS and other code point to |
 | `lib/java-web.ts` | Websites made with Java: which class answers which address, and which classes the code in a JSP page uses |
 | `lib/pages-by-name.ts` | Websites made with ASP.NET and Ruby on Rails: which page a controller shows, and which parts and code a page uses |
+| `lib/php-by-name.ts` | Websites made with CodeIgniter, or with PHP and the same folders: which models, helpers and pages a file loads by name, and which code answers an address |
 | `lib/languages.ts` | Works out each file's language, plus the tree-sitter queries and regex fallbacks for imports |
 | `lib/parser.ts` | Reads imports with tree-sitter. Where tree-sitter can't, it uses regex and marks the file `"parsedBy": "regex"` (estimated) |
 | `lib/parser-node.ts`, `lib/parser-browser.ts` | Tell the parser where tree-sitter's files are: on disk, or by URL |

@@ -99,12 +99,14 @@ export function inOrderOfUse(map: RepoMap, files: RepoFile[]): RepoFile[] {
 }
 
 const FIRST_NAMES = /^(main|index|app|server|cli|__main__|manage|program|lib|mod|start|run)(\.[^.]+)?$|^(page|layout)\.[jt]sx?$/i; // "page.tsx" opens a Next.js app, "page.html" is just a page
-/** Where every visit to a site starts, by the rules of Ruby on Rails, and of Laravel and Symfony. No other name comes before these. */
+/** Where every visit to a site starts, by the rules of Ruby on Rails, of CodeIgniter, and of Laravel and Symfony. No other name comes before these. */
 const ADDRESSES = "This file says which code answers which address, so every visit to the site starts here.";
 const FIRST_OF_A_SITE = new Map([
   ["config/routes.rb", ADDRESSES],
   ["public/index.php", "The web server opens this file first, for every visit to the site."],
 ]);
+const CODEIGNITER_ROUTES = /(^|\/)(application\/config\/routes|app\/Config\/Routes)\.php$/;
+const WITH_CODEIGNITER = /(^|\/)((application\/config|app\/Config)\/\w+|(errors|public)\/.+|index|welcome_message)\.php$/;
 const IN_README = "It's the first file that the examples in the readme use, so that's where people start with this project.";
 const RUNS_FIRST = "The program starts here: this file holds main, which runs first.";
 const SAYS_SO_ITSELF = "The program starts here: this file says itself what to do when you run it.";
@@ -113,7 +115,7 @@ const whyFirst = (file: RepoFile) => (file.starts ? SAYS_SO_ITSELF : RUNS_FIRST)
 const isStyle = (f: RepoFile) => /^(css|scss|sass|less)$/.test(f.language);
 
 /** A page in "templates" is one that code fills in. So the code is where a site starts, and not its "templates/index.html". */
-const isTemplate = (f: RepoFile) => (["html", "pug"].includes(f.language) || /\.(blade\.php|phtml)$/.test(f.path)) && (/(^|\/)(templates|[Vv]iews)\/|\.(cshtml|vbhtml|razor)$/.test(f.path) || !!pageRole(f.path));
+const isTemplate = (f: RepoFile) => (["html", "pug"].includes(f.language) || /\.(blade\.php|phtml)$|(^|\/)[Vv]iews\/.+\.php$/.test(f.path)) && (/(^|\/)(templates|[Vv]iews)\/|\.(cshtml|vbhtml|razor)$/.test(f.path) || !!pageRole(f.path));
 
 /** The layout that goes around every page of a site made with Jekyll, Hugo, Eleventy, Hexo or Shopify. */
 const AROUND_ALL = /^(_layouts\/(default|base)|layouts\/(_default\/)?baseof|_includes\/(layouts\/)?(base|default|layout)|layout\/(layout|theme))\.\w+$/;
@@ -188,8 +190,8 @@ function doorForOthers(map: RepoMap, door: RepoFile, doors: RepoFile[], isBeside
  * like Java or C can have any name, but it always starts with "main".
  */
 function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, number>, isBeside: (path: string) => boolean): { file: RepoFile; why: string; isGuess?: boolean } | null {
-  const site = allCode.find((f) => FIRST_OF_A_SITE.has(f.path));
-  if (site) return { file: site, why: FIRST_OF_A_SITE.get(site.path)! };
+  const site = allCode.find((f) => CODEIGNITER_ROUTES.test(f.path)) ?? allCode.find((f) => FIRST_OF_A_SITE.has(f.path));
+  if (site) return { file: site, why: FIRST_OF_A_SITE.get(site.path) ?? ADDRESSES };
   if (map.files.some((f) => /^nuxt\.config\.\w+$/.test(f.path))) {
     const find = (path: string) => allCode.find((f) => f.path === `app/${path}` || f.path === path);
     const app = find("app.vue"), page = find("pages/index.vue");
@@ -336,7 +338,9 @@ export function highlightsTour(map: RepoMap): Answer {
     if (most) add(most, "The crossroads", facts(most, map));
   }
 
-  const biggest = [...byHand].sort((a, b) => b.lines - a.lines)[0];
+  // CodeIgniter's own files are long because they come with explanations. Nobody of the project wrote those.
+  const written = start && CODEIGNITER_ROUTES.test(start.path) ? byHand.filter((f) => !WITH_CODEIGNITER.test(f.path)) : byHand;
+  const biggest = [...(written.length ? written : byHand)].sort((a, b) => b.lines - a.lines)[0];
   const isLongest = !code.some((f) => f.made && f.lines > biggest.lines);
   if (biggest) add(biggest, "The tallest tower", `The longest piece of code${isLongest ? "" : " that people wrote themselves"}, with ${count(biggest.lines, "line")}.${facts(biggest, map).replace(/^It has [\d,]+ lines?\./, "").replace(/^(?=\S)/, " ")}`);
 

@@ -66,6 +66,8 @@ export function isMade(path: string, content: string, project: string): boolean 
   // Windows are drawn with the mouse in NetBeans, IntelliJ and Qt, which keep the drawing next to the code.
   if (isDrawing(path) && /<(form|ui)[\s>]/i.test(top)) return true;
   if (/\.(js|mjs|cjs)$/.test(path) && BUNDLED.test(top)) return true;
+  // CodeIgniter puts this page in every folder, so that visitors can't look around.
+  if (/(^|\/)index\.html$/.test(path) && /<title>403 Forbidden<\/title>/.test(top)) return true;
   const published = PUBLISHED.exec(top)?.[1];
   if (published && plain(published) !== plain(project)) return true;
   const notes = NOTES.exec(top)![0].split("\n").map((line) => line.replace(/^[\s/*#<!"'-]+/, "").trim());

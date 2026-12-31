@@ -13,6 +13,7 @@ import { Resolver } from "./resolve.ts";
 import { classesInWebXml, gapsOf, javaOnPage, pagesInWebXml } from "./java-web.ts";
 import { isMade, libraryIn, madeFromSass } from "./made.ts";
 import { codeOnPage, PagesByName } from "./pages-by-name.ts";
+import { LoadedByName } from "./php-by-name.ts";
 import { onScreen } from "./screens.ts";
 import { drawsWithReact } from "./symbols.ts";
 import type { District, Edge, RepoFile, RepoMap, SourceFile } from "./types.ts";
@@ -98,12 +99,12 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
   const names = new NameIndex(read);
   const unsaid = new AutoImports(read);
   const games = new Games(sources, input.codes);
-  const pages = new PagesByName(sources);
+  const pages = new PagesByName(sources), loads = new LoadedByName(sources);
 
   const files: RepoFile[] = [];
   const edges: Edge[] = [];
   for (const file of read) {
-    const found = findRoads(file, resolver, names, unsaid, spare, games, pages);
+    const found = findRoads(file, resolver, names, unsaid, spare, games, pages, loads);
     edges.push(...found.roads);
     const { source, language, refs } = file;
     const library = libraryIn(source.path, source.content, input.repo);
@@ -182,7 +183,7 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
 }
 
 /** Works out where one file's roads lead, which outside packages it uses, and which addresses are broken. */
-function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, unsaid: AutoImports, spare: Resolver | null, games: Games, pages: PagesByName) {
+function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, unsaid: AutoImports, spare: Resolver | null, games: Games, pages: PagesByName, loads: LoadedByName) {
   const { source, language, refs } = file;
   const roads = new Map<string, Edge>();
   const external = new Set<string>();
@@ -215,7 +216,7 @@ function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, unsaid:
     }
   }
 
-  for (const { to, link } of pages.usedBy(source, refs.symbols)) addRoad(to, "file", link, true);
+  for (const { to, link } of [...pages.usedBy(source, refs.symbols), ...loads.usedBy(source)]) addRoad(to, "file", link, true);
   // Exact addresses come before guesses, so a road found both ways isn't marked as an estimate.
   for (const ref of refs.urls) {
     const r = (ref.view ? resolver.view(ref.url, source.path, ref.view) : resolver.url(ref.url, source.path, ref.guess)) ?? (java && !ref.guess ? resolver.url(ref.url, source.path, true) : null) ?? (ref.guess ? null : spare?.url(ref.url, source.path));
