@@ -86,6 +86,21 @@ test.describe("on a phone", () => {
     await expect(panel(page, "index.js")).toContainText("admin/basket/index.js");
   });
 
+  test("stops of a tour with the same file name can be told apart", async ({ page }, info) => {
+    await pickFolder(page, info.outputPath("packages"), {
+      "packages/web/src/index.js": 'import { pay } from "../../pay/src/index.js";\nimport { bake } from "../../bread/src/index.js";\npay(bake());\n',
+      "packages/pay/src/index.js": 'import { bake } from "../../bread/src/index.js";\nexport function pay() {\n  return bake();\n}\n',
+      "packages/bread/src/index.js": "export function bake() {}\n",
+    });
+    await expectCity(page);
+    await page.getByRole("button", { name: "Take a first tour" }).click();
+    const files = page.locator(".stops .path");
+    await expect(files.first()).toHaveText("web/src/index.js");
+    expect((await files.allInnerTexts()).sort()).toEqual(["bread/src/index.js", "pay/src/index.js", "web/src/index.js"]);
+    await page.getByRole("button", { name: "Start the tour" }).click();
+    await expect(page.getByRole("region", { name: "Guided tour" })).toContainText("web/src/index.js");
+  });
+
   test("the list keeps its margin on the smallest phones", async ({ page }, info) => {
     await page.setViewportSize({ width: 320, height: 640 });
     await pickFolder(page, info.outputPath("shop"), SHOP);

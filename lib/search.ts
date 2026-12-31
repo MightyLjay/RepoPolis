@@ -1,7 +1,7 @@
 // Finds files, folders and functions by name while someone types.
 import { isTest } from "./files.ts";
 import type { RepoMap } from "./types.ts";
-import { nameOfFile } from "./words.ts";
+import { namesOfFiles } from "./words.ts";
 
 export interface SearchHit {
   kind: "file" | "folder" | "function";
@@ -46,24 +46,13 @@ export function searchMap(map: RepoMap, text: string, limit = 8): SearchHit[] {
     return !seen.has(key) && !!seen.add(key);
   };
   const best = hits.sort((a, b) => b.score - a.score || a.path.length - b.path.length).filter(isNew).slice(0, limit);
+  const names = namesOfFiles(best.map((hit) => hit.path), map.files);
   return best.map(({ kind, path, title, line }) => {
     if (kind !== "function") return { kind, path, title, where: path };
     const twins = best.filter((other) => other.kind === "function" && other.path === path && other.title === title);
     // The line comes first, because a long name is cut off at its end.
-    return { kind, path, title, line, where: `${twins.length > 1 ? `line ${line} in ` : ""}${shortestName(path, map)}` };
+    return { kind, path, title, line, where: `${twins.length > 1 ? `line ${line} in ` : ""}${names.get(path)}` };
   });
-}
-
-/** "cart.ts", with as many of its folders as it takes to tell it from the other files with that name: "shop/cart.ts". */
-function shortestName(path: string, map: RepoMap): string {
-  const parts = path.split("/");
-  let name = parts.pop()!;
-  let twins = map.files.filter((f) => f.path !== path && nameOfFile(f.path) === name);
-  while (twins.length && parts.length) {
-    name = `${parts.pop()}/${name}`;
-    twins = twins.filter((f) => f.path.endsWith(`/${name}`) || f.path === name);
-  }
-  return name;
 }
 
 /** People paste a name with what's around it in the code: "useCart()", "./src/cart.ts", "src\cart.ts" or "Cart::total". */

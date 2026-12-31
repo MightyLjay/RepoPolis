@@ -15,6 +15,7 @@ import { searchMap } from "../lib/search.ts";
 import { hideSecrets, isSecretFile } from "../lib/secrets.ts";
 import { onLines } from "../lib/long-names.ts";
 import { checkAnswer, diagramOf, stopOf, toMermaid, wordOfAll, type Answer } from "../lib/tour.ts";
+import { namesOfFiles } from "../lib/words.ts";
 import type { RepoMap } from "../lib/types.ts";
 import { mapOf, quickest } from "./helpers.ts";
 
@@ -200,6 +201,14 @@ test("files with the same name can be told apart", async () => {
   const answer = answerBySearch(map, "How does login work?");
   assert.deepEqual(answer.stops.map((s) => s.title).sort(), ["api/login.ts", "login-form.ts", "web/login.ts"]);
   assert.deepEqual(answer.diagram?.boxes.map((b) => b.label).sort(), ["api/login.ts", "web/login.ts"]);
+
+  // One folder isn't always enough, and a file at the top has none.
+  const packages = await mapOf({ "packages/web/src/index.ts": 'import "../../api/src/index";', "packages/api/src/index.ts": 'import "../../../index";', "index.ts": "export const a = 1;", "packages/api/src/pay.ts": "" });
+  const { stops, diagram } = answerBySearch(packages, "Where is index?");
+  assert.deepEqual(stops.map((s) => s.title), ["web/src/index.ts", "api/src/index.ts", "index.ts"]);
+  assert.deepEqual(diagram?.boxes.map((b) => b.label), stops.map((s) => s.title));
+  // A file that isn't in the answer counts too: "index.ts" alone doesn't say which one is meant.
+  assert.deepEqual([...namesOfFiles(["packages/api/src/index.ts", "packages/api/src/pay.ts"], packages.files).values()], ["api/src/index.ts", "pay.ts"]);
 });
 
 test("answers can only point to files on the map, and are cut to size", () => {
@@ -232,7 +241,7 @@ test("a label can't add anything to the diagram's code", () => {
   const code = toMermaid({ boxes: [{ id: "a", label: `x"]\nclick n0 "javascript:alert(1)"` }, { id: "b", label: "<img src=x onerror=alert(1)>" }], arrows: [{ from: "a", to: "b", label: `"| n1; style` }] });
   assert.equal(code.split("\n").length, 4);
   assert.ok(!/[<>]img|\]\s*click/.test(code), code);
-  assert.equal(diagramOf([], []), null);
+  assert.equal(diagramOf([], { files: [], edges: [] }), null);
 });
 
 // --- What the AI gets to see ---

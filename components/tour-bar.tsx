@@ -2,11 +2,12 @@
 
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { Stop } from "../lib/tour.ts";
-import { nameOfFile } from "../lib/words.ts";
 import { LongName } from "./long-name.tsx";
 
 interface Props {
   stops: Stop[];
+  /** What to call each file, by its path. */
+  names: Map<string, string>;
   current: number;
   onStop: (index: number) => void;
   onFinish: () => void;
@@ -16,7 +17,7 @@ interface Props {
 }
 
 /** The caption at each stop, with buttons to walk on. The arrow keys work too. */
-export function TourBar({ stops, current, onStop, onFinish, onOpenFile, onCover }: Props) {
+export function TourBar({ stops, names, current, onStop, onFinish, onOpenFile, onCover }: Props) {
   const stop = stops[current];
   const last = current === stops.length - 1;
   const next = useRef<HTMLButtonElement>(null);
@@ -57,7 +58,7 @@ export function TourBar({ stops, current, onStop, onFinish, onOpenFile, onCover 
           <span className="stop-number">{current + 1}</span>
           <strong><LongName text={stop.title} /></strong>
           <span className="visually-hidden"> Stop {current + 1} of {stops.length}.</span>
-          {!stop.title.endsWith(nameOfFile(stop.path)) && <span className="path">{nameOfFile(stop.path)}</span>}
+          {!stop.title.endsWith(names.get(stop.path)!) && <span className="path"><LongName text={names.get(stop.path)!} /></span>}
         </p>
         <p className="tour-caption">{stop.caption}</p>
       </div>

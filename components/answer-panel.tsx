@@ -2,13 +2,14 @@
 
 import type { ReactNode } from "react";
 import type { Answer } from "../lib/tour.ts";
-import { nameOfFile } from "../lib/words.ts";
 import { DiagramView } from "./diagram.tsx";
 import { LongName } from "./long-name.tsx";
 import { Panel } from "./place-panel.tsx";
 
 interface Props {
   answer: Answer;
+  /** What to call each file, by its path. */
+  names: Map<string, string>;
   note: string;
   night: boolean;
   /** The stop being visited, or null when looking at all of them. */
@@ -22,7 +23,7 @@ interface Props {
   onUseAi?: () => void;
 }
 
-export function AnswerPanel({ answer, note, night, stop, onStop, onGo, onClose, actions, onUseAi }: Props) {
+export function AnswerPanel({ answer, names, note, night, stop, onStop, onGo, onClose, actions, onUseAi }: Props) {
   return (
     <Panel key={answer.question} title={answer.question} isQuestion focus onClose={onClose}>
       {note && <p className="note">{note}</p>}
@@ -44,7 +45,7 @@ export function AnswerPanel({ answer, note, night, stop, onStop, onGo, onClose, 
                   <span className="stop-number">{i + 1}</span>
                   <span>
                     <strong><LongName text={s.title} /></strong>
-                    {!s.title.endsWith(nameOfFile(s.path)) && <span className="path">{nameOfFile(s.path)}</span>}
+                    {!s.title.endsWith(names.get(s.path)!) && <span className="path"><LongName text={names.get(s.path)!} /></span>}
                     <span className="stop-caption">{s.caption}</span>
                   </span>
                 </button>

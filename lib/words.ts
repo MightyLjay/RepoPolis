@@ -10,11 +10,20 @@ export function fileSize(bytes: number): string {
   return `${(bytes / 1_000_000).toFixed(1)} MB`;
 }
 
-/** Names for a few files together. Two called "app.py" become "flask/app.py" and "sansio/app.py". */
-export function namesOfFiles(paths: string[]): Map<string, string> {
-  const twins = new Map<string, number>();
-  for (const path of paths) twins.set(nameOfFile(path), (twins.get(nameOfFile(path)) ?? 0) + 1);
-  return new Map(paths.map((path) => [path, twins.get(nameOfFile(path))! > 1 ? path.split("/").slice(-2).join("/") : nameOfFile(path)]));
+/** "cart.ts", with as many of its folders as it takes to tell it from the project's other files with that name: "shop/cart.ts". */
+export function namesOfFiles(paths: string[], files: { path: string }[]): Map<string, string> {
+  const namesakes = new Map(paths.map((path) => [nameOfFile(path), [] as string[]]));
+  for (const { path } of files) namesakes.get(nameOfFile(path))?.push(path);
+  return new Map(paths.map((path) => {
+    const folders = path.split("/");
+    let name = folders.pop()!;
+    let twins = namesakes.get(name)!.filter((other) => other !== path);
+    while (twins.length && folders.length) {
+      name = `${folders.pop()}/${name}`;
+      twins = twins.filter((other) => `/${other}`.endsWith(`/${name}`));
+    }
+    return [path, name];
+  }));
 }
 
 /** What a visitor should know about a project that's too big for one map. */

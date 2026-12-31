@@ -16,7 +16,7 @@ import type { SearchHit } from "../lib/search.ts";
 import type { ProjectSource } from "../lib/source.ts";
 import type { SharedTour } from "../lib/share.ts";
 import type { RepoMap } from "../lib/types.ts";
-import { count, fileSize, nameOfFile } from "../lib/words.ts";
+import { count, fileSize, nameOfFile, namesOfFiles } from "../lib/words.ts";
 import type { CameraHandle } from "./city/camera.tsx";
 import { lazyScene } from "./city/load-scene.ts";
 import { SceneComing } from "./city/scene-coming.tsx";
@@ -95,6 +95,7 @@ export function Explorer({ map, source, shared = null }: Props) {
   const stop = stopOf(answer, stopAt);
   const setStop = useCallback((index: number | null) => setStopAt(index === null || !answer ? null : { answer, index }), [answer]);
   const lit = useMemo(() => answer?.stops.map((s) => s.path) ?? [], [answer]);
+  const names = useMemo(() => namesOfFiles(lit, map.files), [lit, map]);
   const labels = useMemo(() => Object.fromEntries(Object.entries(guide.names?.districts ?? {}).map(([path, d]) => [path, d.name])), [guide.names]);
   const camera = useRef<CameraHandle>(null);
   const has3D = useHas3D();
@@ -487,6 +488,7 @@ export function Explorer({ map, source, shared = null }: Props) {
         {answerPanel && answer && (
           <AnswerPanel
             answer={answer}
+            names={names}
             note={guide.note}
             night={night}
             stop={stop}
@@ -497,7 +499,7 @@ export function Explorer({ map, source, shared = null }: Props) {
             actions={source.kind === "github" && map.repo.commit ? <ShareTour map={map} answer={answer} /> : undefined}
           />
         )}
-        {touring && !place && <TourBar stops={answer.stops} current={stop} onStop={goToStop} onFinish={finishTour} onOpenFile={goToFile} onCover={setTourCovers} />}
+        {touring && !place && <TourBar stops={answer.stops} names={names} current={stop} onStop={goToStop} onFinish={finishTour} onOpenFile={goToFile} onCover={setTourCovers} />}
       </main>
       {sharing && <ShareWindow map={map} onClose={() => setSharing(false)} />}
       {guide.permission && <Permission folder={map.repo.name} onChoice={guide.permission} />}

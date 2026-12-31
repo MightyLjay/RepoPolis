@@ -16,7 +16,7 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
   const called = good.filter((m) => m.called);
   const ordered = [...called.map((m) => m.file), ...inOrderOfUse(map, good.filter((m) => !m.called).map((m) => m.file))];
   const wordsOf = new Map(good.map((m) => [m.file.path, m.words]));
-  const names = namesOfFiles(ordered.map((f) => f.path));
+  const names = namesOfFiles(ordered.map((f) => f.path), map.files);
   const stops = ordered.map((file): Stop => ({ path: file.path, title: names.get(file.path)!, caption: `${found(wordsOf.get(file.path)!)} ${facts(file)}` }));
   return {
     question,
@@ -28,7 +28,7 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
       ? `${count(stops.length, "file")} match your question by name. Each one comes before the files it uses.`
       : "No file or function name matches your question. Try the word a programmer would use, such as \"auth\" for logging in.",
     stops,
-    diagram: diagramOf(stops, map.edges),
+    diagram: diagramOf(stops, map),
     by: "search",
   };
 }
@@ -217,7 +217,7 @@ export function highlightsTour(map: RepoMap): Answer {
     question: "A first tour of this project",
     text: stops.length ? aboutTour(stops, !door?.isGuess) : "This project has no code, tests or readme to stop at, so there's no tour.",
     stops,
-    diagram: diagramOf(stops, map.edges),
+    diagram: diagramOf(stops, map),
     by: "search",
   };
 }
