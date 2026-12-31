@@ -50,10 +50,16 @@ export function libraryIn(path: string, content: string, { name: project, owner 
   if (!/\.([cm]?js|css|scss|sass|less|[ch]|cc|cpp|hpp)$/.test(path)) return undefined;
   const called = calledInNotes(content.slice(0, TOP), { name: project, owner });
   if (called) return called;
+  // An icon font tells who made it and where, and its version comes much later.
+  const credited = called === undefined && isForBrowsers(dirOf(path)) ? CREDITED.exec(content.slice(0, TOP)) : null;
+  if (credited && WHOSE.test(credited[0]) && ![project, owner].some((own) => mentions(credited[0], own))) return credited[1];
   // particles.js begins with "Author : Vincent Garreau", its licence and its version, and never says its own name.
   const base = nameOfFile(path).replace(/([.-](min|slim|debug))*\.\w+$/i, "");
   return copiedPlugin(path, project) ?? (called === "" && path.endsWith(".js") && isForBrowsers(dirOf(path)) && !/^(main|app|index|custom|scripts?|site|theme)\b/i.test(base) ? base : undefined);
 }
+
+/** "Material Design Iconic Font by Sergey Kupletsky - http://…", with the rest of that note, where the licence is. */
+const CREDITED = /^\/\*!?[\s*]{0,20}([^\n]{3,60}?) by [^\n]{3,80}? - \(?https?:\/\/[^]{0,600}?\*\//;
 
 /** The name in the notes at the top. It's "" when they say that the file is by other people, but not what it's called. */
 

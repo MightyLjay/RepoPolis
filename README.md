@@ -116,6 +116,7 @@ Questions, explanations and tours:
 | File | Job |
 |---|---|
 | `lib/purpose.ts` | Says in one sentence what each file is for, without AI: the author's words first, then a well-known name, then what's inside |
+| `lib/famous-files.ts` | The names that mean the same in every project, such as `package.json` or `App.config`, with a sentence for each |
 | `components/file-guide.tsx`, `components/explain-folder.tsx` | The list of all files with their purpose, and the button that lets the AI explain a folder |
 | `lib/relevant.ts`, `lib/local-answer.ts` | Find the files a question is about, and answer from the map alone when there's no AI |
 | `lib/own-questions.ts` | Makes example questions out of the names in a project: `add_patient` gives "How is a patient added?" |

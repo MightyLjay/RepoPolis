@@ -285,7 +285,9 @@ const ABOUT_LOOKS = new Set(["css", "style", "stylesheet", "scss", "sass", "look
 const LOGGING_OUT = /\b(log|sign)(g?ing|ged|ned|s)?[ -]?out\b/i;
 
 export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[] {
-  const { files, known, common } = wordIndex(map);
+  const { files, known: all, common } = wordIndex(map);
+  // Django wants an empty "__init__.py" in every folder. There's nothing to see in it, unless someone asks for it by its name.
+  const known = all.filter(({ file }) => file.bytes || isUnread(file));
   const asked = askedWords(question, (word) => common.has(stem(word)));
   const names = codeNames(question);
   if (!asked.length && !names.length) return [];

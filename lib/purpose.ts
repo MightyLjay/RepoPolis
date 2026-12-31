@@ -1,6 +1,7 @@
 // One plain sentence for every file: what is it for? Made from the map alone, so it's there at once, for every
 // project, without AI. Famous names come first, then the author's own words, then what the file's name, its
 // contents and its roads say.
+import { DOCUMENTS, FAMOUS, FROM_FRAMEWORKS, TOOLS } from "./famous-files.ts";
 import { besideTheCode, FILLED_IN, isDrawing, isInTests, isPageAboutTests, isStillWithoutTests, isSupporting, isTestsInOneFile, isUnread, mediaKind, pageRole, withoutPackage } from "./files.ts";
 import { filesByUse } from "./city/floors.ts";
 import { mainSymbol, outerSymbols, withOwners } from "./opening.ts";
@@ -13,85 +14,6 @@ export interface Purpose {
   /** Whose words they are: the author's, from the file itself, ours, worked out from the map, or the AI's. */
   by: "author" | "map" | "ai";
 }
-
-const PACKAGES = "Lists the outside packages this project needs";
-/** Names of documents. Code can start with the same word: "licenses.ts" is about something else. */
-const DOCUMENTS: [RegExp, string][] = [
-  [/^licen[sc]e|^copying|^unlicense/, "The licence: what others may do with this code."],
-  [/^contributing/, "How to help with this project."],
-  [/^code_of_conduct/, "How people should treat each other in this project."],
-  [/^(authors|contributors|maintainers|codeowners)(\.\w+)?$/, "The people who work on this project."],
-  [/^pull_request_template/, "The text people start from when they offer a change."],
-];
-/** Names that mean the same in every project. */
-const FAMOUS: [RegExp, string][] = [
-  [/^_viewstart\.\w+html$/, "Runs before every page, mostly to choose the layout around it."],
-  [/^_viewimports\.\w+html$|^_imports\.razor$/, "Lists what every page around it can use, so that they don't have to say so themselves."],
-  [/^web\.xml$/, "Settings for a website made with Java, such as its first page and which class answers which address."],
-  [/^package\.json$/, `${PACKAGES}, its name and its commands.`],
-  [/^(requirements.*\.txt|pipfile|go\.mod|gemfile|composer\.json|build\.gradle(\.kts)?|pom\.xml|package\.swift|podfile|pubspec\.yaml|mix\.exs|.+\.(csproj|vbproj|fsproj|gemspec)|deno\.jsonc?|environment\.ya?ml)$/, `${PACKAGES}, and how to build it.`],
-  [/^(pyproject\.toml|setup\.(py|cfg)|cargo\.toml)$/, `Says what this package is called, which outside packages it needs and how to build it.`],
-  [/^(package-lock\.json|.+\.lock|.*-lock\.ya?ml|go\.sum)$/, "The exact version of every outside package. A tool writes it."],
-  [/^(tsconfig|jsconfig).*\.json$/, "Settings for TypeScript, which checks the code for mistakes."],
-  [/^(changelog|changes|history|releases?|news)(\.(md|markdown|rst|txt))?$/, "What changed in each version."],
-  [/^security\.(md|markdown|txt|rst)$/, "How to report a security problem."],
-  [/^agents\.md$/, "Instructions for coding assistants that work on this project."],
-  [/^funding\.ya?ml$/, "Where people can give this project money."],
-  [/^dependabot\.ya?ml$|^renovate\.json5?$/, "Settings for a tool that keeps the outside packages up to date."],
-  [/^issue_template\.(md|ya?ml)$/, "The form for people who report something on GitHub."],
-  [/^info\.plist$|\.(pbxproj|xcscheme|xcconfig|xcworkspacedata|entitlements)$|^ideworkspacechecks\.plist$/, "Settings for Xcode, the program that Apple apps are made with."],
-  [/^\.gitignore$/, "Lists the files that git leaves out, such as downloads and secrets."],
-  [/^\.gitattributes$/, "Tells git how to treat certain files."],
-  [/^\.gitmodules$/, "Lists the other projects that git puts inside this one."],
-  [/^\.git-blame-ignore-revs$/, "Lists changes that only tidied the code, so git can skip them."],
-  [/^\.(docker|npm|vercel|eslint|prettier|gcloud)ignore$/, "Lists the files that a tool should leave out."],
-  [/^\.editorconfig$|^\.vscode$/, "Settings for code editors, such as how wide a tab is."],
-  [/^\.(nvmrc|node-version|python-version|ruby-version|tool-versions)$/, "Which version of the language to use."],
-  [/^\.env\.(example|sample|template|dist)$|^example\.env$/, "Shows which secret settings the project needs, without the real ones."],
-  [/^\.?dockerfile(\.(?![jt]sx?$|py$|go$|rb$)[\w.-]+)?$|^containerfile$|\.dockerfile$/, "Steps to pack the project into a Docker box, so it runs the same everywhere."],
-  [/^(docker-)?compose.*\.ya?ml$/, "Starts the project and what it needs together, with Docker."],
-  [/^(gnu)?makefile$|^justfile$|^rakefile$|^taskfile\.ya?ml$/, "Short names for long commands, such as building and testing."],
-  [/^cmakelists\.txt$|\.cmake$/, "Steps to build the project, for a tool called CMake."],
-  [/^build\.xml$/, "Steps to build the project, for a tool called Ant."],
-  [/^manifest\.mf$/, "Facts about the finished program, such as where it starts."],
-  [/^\.pre-commit-config\.ya?ml$/, "Checks that run by themselves before every commit."],
-  [/^robots\.txt$/, "Tells search engines which pages they may visit."],
-  [/^sitemap.*\.xml$/, "Lists the site's pages for search engines."],
-  [/^(manifest\.json|.+\.webmanifest)$/, "Says how the app is called and looks when it's installed."],
-  [/^vercel\.json$|^netlify\.toml$|^render\.ya?ml$|^fly\.toml$|^procfile$/, "Settings for the service that puts the project online."],
-  [/^conftest\.py$/, "Things that many tests share."],
-  [/^py\.typed$/, "Tells tools that this Python package says which kinds of values it uses."],
-  [/^manifest\.in$/, "Lists the extra files that belong in the Python package."],
-  [/^citation\.cff$/, "How to name this project as a source."],
-  [/^\.nojekyll$/, "Tells GitHub to put the pages online as they are."],
-  [/^\.?devcontainer\.json$/, "Settings for a ready-made place to work on the project, in a Docker box."],
-  [/^\.htaccess$/, "Settings for the web server Apache: who may open this folder, and which address leads where."],
-  [/^\.(git)?keep$/, "Keeps an empty folder in git, which only saves files."],
-  [/^androidmanifest\.xml$/, "Tells Android what the app is called, which screens it has and what it may use."],
-  [/^(gradlew|mvnw)(\.(bat|cmd))?$/, "Starts the tool that builds the project, and downloads that tool first when it's missing."],
-  [/^(gradle|maven)-wrapper\.properties$/, "Which version of the build tool to download."],
-  [/^gradle\.properties$/, "Settings for Gradle, which builds the project."],
-  [/^settings\.gradle(\.kts)?$/, "Lists the parts that the project is built from."],
-  [/^proguard-rules\.pro$/, "Rules for making the finished app smaller."],
-  [/^directory\.(build|packages)\.(props|targets)$/, "Settings that all parts of a .NET project share."],
-  [/^assemblyinfo\.(cs|vb)$/, "Facts about the finished program, such as its name and version."],
-  [/^(vite|next|react-app)-env\.d\.ts$/, "Tells TypeScript what the build tool adds. A tool made this file."],
-  [/^_redirects$/, "Sends visitors from one address to another."],
-  [/^(wsgi|asgi)\.py$/, "Where a web server starts this Python project."],
-  [/^artisan$/, "Runs Laravel's commands, such as starting the site."],
-  [/^phpunit(\.dist)?\.xml(\.dist)?$/, "Settings for PHPUnit, which runs the tests."],
-  [/^manage\.py$/, "Runs Django's commands, such as starting the site."],
-  [/^reportwebvitals\.[jt]sx?$/, "Can measure how fast the pages load. Create React App puts this file in every project."],
-];
-
-/** Tools whose settings live in "<name>.config.js" or ".<name>rc". */
-const TOOLS: Record<string, string> = {
-  next: "Next.js, which builds and runs the site", vite: "Vite, which builds the site", vitest: "Vitest, which runs the tests", jest: "Jest, which runs the tests", playwright: "Playwright, which tests the site in a real browser",
-  cypress: "Cypress, which tests the site in a real browser", eslint: "ESLint, which finds mistakes in the code", oxlint: "Oxlint, which finds mistakes in the code", prettier: "Prettier, which keeps the code tidy", tailwind: "Tailwind, which styles the pages", postcss: "PostCSS, which prepares the styles",
-  webpack: "webpack, which bundles the code", rollup: "Rollup, which bundles the code", tsup: "tsup, which bundles the code", babel: "Babel, which translates the code for older browsers", svelte: "Svelte", astro: "Astro, which builds the site", nuxt: "Nuxt, which builds the site",
-  drizzle: "Drizzle, which talks to the database", stylelint: "Stylelint, which finds mistakes in the styles", rubocop: "RuboCop, which keeps the code tidy", metro: "Metro, which bundles the app", capacitor: "Capacitor, which turns the site into a phone app",
-  mkdocs: "MkDocs, which builds the documentation", readthedocs: "Read the Docs, which puts the documentation online", codecov: "Codecov, which shows how much of the code the tests run", golangci: "golangci-lint, which finds mistakes in the code",
-};
 
 // The first word of a function that does something. "addToCart" says more as "add to cart" than as a name.
 const DOING = new Set(("abort accept add allow animate append apply ask assert assign attach authenticate authorize begin bind block build calculate call cancel change check choose clean clear clip clone close collect combine compare compile compose compute configure confirm connect " +
@@ -248,7 +170,7 @@ function byName({ path, language }: RepoFile): string | undefined {
   const isDocument = ["markdown", "text", "html", "other"].includes(language);
   if (isDocument && /^readme/.test(name)) return path.includes("/") ? "Introduces this folder: what's in it and how to use it." : "Introduces the project: what it is and how to run it. Start here.";
   if (WORKFLOW.test(path)) return undefined; // "playwright.yml" there runs the tests, it doesn't hold their settings
-  const tool = /^\.?([a-z]+)(?:\.\w+)?(?:\.config\.\w+|rc(?:\.\w+)?|\.ya?ml)$/.exec(name)?.[1] ?? "";
+  const tool = /^\.?([a-z]+)(?:\.\w+)?(?:\.(?:config|preset)(?:\.(?!test|spec)\w+){1,2}|rc(?:\.\w+)?|\.ya?ml)$/.exec(name)?.[1] ?? "";
   if (Object.hasOwn(TOOLS, tool)) return `Settings for ${TOOLS[tool]}.`;
   return [...(isDocument ? DOCUMENTS : []), ...FAMOUS].find(([pattern]) => pattern.test(name))?.[1];
 }
@@ -323,7 +245,7 @@ const KINDS: [RegExp, string][] = [
   [/\.feature$/, "Says in plain sentences what must work"],
   [/\.rake$/, "Commands to run by hand"],
   [/\.(ps1|bat|cmd)$/, "A script to run by hand"],
-  [/^resources\.resx$/, "Pictures and texts that the program uses."],
+  [/\.resx$/i, "Pictures and texts that the program uses"],
   [/\.myapp$/, "Settings of the program for Visual Studio, such as which window opens first."],
   [/\.slnx?$/, "Lists the parts of the project, for Visual Studio."],
   [/\.(vcxproj(\.filters)?|dsp|dsw)$/, "Lists the files of the project, for Visual Studio."],
@@ -334,8 +256,8 @@ const KINDS: [RegExp, string][] = [
   [/\.(csv|tsv)$/, "A table with facts"],
   [/\.(properties|props|targets|conf|ini|cfg)$/, "Settings"],
 ];
-/** The texts of an app: Apple's ("nl.lproj/Shop.strings"), Android's ("res/values-nl/strings.xml") and Java's ("messages_nl.properties"). */
-const TEXTS = /\.(strings|stringsdict|xcstrings)$|(^|\/)res\/values(-[\w-]+)?\/strings\.xml$|(^|\/)messages(_\w+)?\.properties$/;
+/** The texts of an app: Apple's ("nl.lproj/Shop.strings"), .NET's ("Shop.nl.resx"), Android's ("res/values-nl/strings.xml") and Java's ("messages_nl.properties"). */
+const TEXTS = /\.(strings|stringsdict|xcstrings)$|\.[a-z]{2}(-[A-Za-z]{2,4})?\.resx$|(^|\/)res\/values(-[\w-]+)?\/strings\.xml$|(^|\/)messages(_\w+)?\.properties$/;
 
 /** Programs for making games, by the files that only they make, with the kinds of files a game has in them. */
 const GAMES: { sign: RegExp; kinds: [RegExp, string][] }[] = [
@@ -423,6 +345,9 @@ function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames, s
   // Code in "languages" is about programming languages more often: go.js, c.js.
   const texts = (isData ? /(^|\/)(locales?|i18n|translations?|langs?|languages)\//i : /(^|\/)(locales?|i18n|translations?|langs?)\//i).exec(path);
   if (texts && (isData || isLanguage(base))) return textsIn(path.slice(texts.index + texts[0].length));
+  // Laravel has "lang/nl/auth.php", and CodeIgniter "language/dutch/auth_lang.php".
+  const inPhp = language === "php" && !file.symbols?.length ? /(?:^|\/)lang\/([a-z]{2}(?:[-_]\w{2,4})?\/.+)$|(?:^|\/)language\/([a-z-]+)\/(\w+)_lang\.php$/i.exec(path) : null;
+  if (inPhp) return inPhp[1] ? textsIn(inPhp[1]) : textsIn(`${inPhp[3]}.php`, inPhp[2]);
   if (TEXTS.test(path)) return textsIn(nameOfFile(path).replace(/^messages_/, "messages."), /(?:^|\/)(?!Base\.)([\w-]+)\.lproj\//.exec(path)?.[1] ?? /\/values-([\w-]+)\//.exec(path)?.[1]);
   if (language === "markdown") return file.about ? `A document: "${file.about}".` : `A document, judging by its name about: ${wordsOf(base)}.`;
   if (language === "notebook") return file.about ? `A notebook, with text and code: "${file.about}".` : `A notebook, with text and code, judging by its name about: ${wordsOf(base)}.`;
@@ -447,6 +372,8 @@ function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames, s
   const behind = /([^/]+)\.(cshtml|vbhtml|razor|aspx|ascx|master)\.(cs|vb)$/i.exec(path)?.[1];
   if (behind) return `The code behind ${/\.(ascx|master)\./i.test(path) ? "a part of the pages" : "a page"}: ${withFolder(path, behind)}.`;
   if (isServlet(file)) return withName("Answers when a page asks for it or sends it a form", path.replace(/(Servlet|Srv|Controller)(?=\.\w+$)/, ""));
+  const framework = file.symbols?.length ? undefined : FROM_FRAMEWORKS.find(([pattern]) => pattern.test(path))?.[1];
+  if (framework) return framework;
   return withName(KINDS.find(([pattern]) => pattern.test(path))?.[1], path) ?? pageOfTheSite(path);
 }
 
@@ -485,7 +412,7 @@ const isLanguage = (word: string) => /^[a-z]{2}([-_]\w{2,4})?$/i.test(word);
 function textsIn(path: string, known?: string): string {
   const name = nameOfFile(path).split(".").slice(0, -1);
   const language = known ?? [...path.split("/").slice(0, -1), ...name].find(isLanguage);
-  const about = wordsOf(name.filter((part) => part !== language).join(" ").replace(/^(localizable|messages|strings)\b/i, ""));
+  const about = wordsOf(name.filter((part) => part !== language).join(" ").replace(/^(localizable|messages|strings|resources)\b/i, ""));
   return `The app's texts${language ? ` in one language: ${language}` : ""}${about ? `, for ${about}` : ""}.`;
 }
 
