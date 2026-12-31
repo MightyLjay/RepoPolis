@@ -1,7 +1,7 @@
 // One plain sentence for every file: what is it for? Made from the map alone, so it's there at once, for every
 // project, without AI. Famous names come first, then the author's own words, then what the file's name, its
 // contents and its roads say.
-import { besideTheCode, isInTests, isSupporting, isUnread, mediaKind } from "./files.ts";
+import { besideTheCode, isInTests, isSupporting, isUnread, mediaKind, withoutPackage } from "./files.ts";
 import { filesByUse } from "./city/floors.ts";
 import { mainSymbol, outerSymbols } from "./opening.ts";
 import { isSecretFile } from "./secrets.ts";
@@ -60,6 +60,7 @@ const FAMOUS: [RegExp, string][] = [
   [/^\.nojekyll$/, "Tells GitHub to put the pages online as they are."],
   [/^\.?devcontainer\.json$/, "Settings for a ready-made place to work on the project, in a Docker box."],
   [/^manage\.py$/, "Runs Django's commands, such as starting the site."],
+  [/^reportwebvitals\.[jt]sx?$/, "Can measure how fast the pages load. Create React App puts this file in every project."],
 ];
 
 /** Tools whose settings live in "<name>.config.js" or ".<name>rc". */
@@ -110,8 +111,11 @@ function listedLoosely(names: string[], good: number): string {
 /** The name without its ending. The dot in "05.02-Linear-Regression.ipynb" is part of a chapter's number, which says nothing. */
 const baseOf = (path: string) => nameOfFile(path).replace(/^\d+(\.\d+)+[-_ ]+(?=\p{L})/u, "").replace(/(?<=.)\.[^]*$/, "");
 /** What a test is about. In "req.baseUrl.js" the part after the dot says it. */
-const testedBy = (path: string) => wordsOf(nameOfFile(path).replace(/(\.d)?\.\w+$/, "").replace(/^test_|[._-]?(tests?|spec)$/gi, ""));
+const testedBy = (path: string) => wordsOf(nameOfFile(path).replace(/(\.d)?\.\w+$/, "").replace(/^test_|[._-]?(tests?|specs?)(-d)?$/gi, ""));
 const folderOf = (path: string) => path.split("/").slice(-2, -1)[0] ?? "";
+
+/** "tests/cart/test.ts" is about the cart. */
+const aroundTests = (path: string) => wordsOf(path.split("/").slice(0, -1).reverse().find((folder) => !/^(tests?|specs?|__tests__|src)$/i.test(folder)) ?? "");
 
 /** "cart.js", and "shop/__init__.py" for a name that every folder has. */
 const shortName = ({ path }: RepoFile) => (/^(__init__|index|mod)\./.test(nameOfFile(path)) ? path.split("/").slice(-2).join("/") : nameOfFile(path));
@@ -126,6 +130,8 @@ interface Around {
   twin?: RepoFile;
   /** True in a folder "spec" that has tests in it. */
   amongSpecs: boolean;
+  /** True when this project's tests have names that say so. Then another file in a folder with tests is no test itself. */
+  testsHaveNames: boolean;
 }
 
 export function purposesOf(map: RepoMap): Map<string, Purpose> {
@@ -134,7 +140,8 @@ export function purposesOf(map: RepoMap): Map<string, Purpose> {
   const twins = new Map(map.files.filter((f) => f.parsedBy !== "none" && !isStyle(f)).map((f) => [withoutEnding(f.path), f]));
   const specs = new Set(map.files.filter((f) => isTestFile(f.path)).map((f) => specsFolder(f.path)));
   specs.delete("");
-  const roads = new Map<string, Around>(map.files.map((f) => [f.path, { to: [], from: [], twin: twins.get(withoutEnding(f.path)), amongSpecs: specs.has(specsFolder(f.path)) }]));
+  const testsHaveNames = namedTests(map.files);
+  const roads = new Map<string, Around>(map.files.map((f) => [f.path, { to: [], from: [], twin: twins.get(withoutEnding(f.path)), amongSpecs: specs.has(specsFolder(f.path)), testsHaveNames: testsHaveNames(f.path) }]));
   for (const e of map.edges) {
     const [from, to] = [byPath.get(e.from), byPath.get(e.to)];
     if (!from || !to) continue;
@@ -200,8 +207,23 @@ function byName({ path, language }: RepoFile): string | undefined {
 const WORKFLOW = /(^|\/)\.github\/workflows\/[^/]+\.ya?ml$/;
 
 // Go only runs files that end in "_test.go". Its "test_helpers.go" is no test.
-const isTestFile = (path: string) => /[._-](test|spec)s?\.\w+$|(^|\/)test_[^/]+(?<!\.go)$|(Test|Tests|Spec)\.\w+$/.test(path);
-const HELPS_TESTS = /(^|\/)(test-(helpers?|utils?)\.\w+|test_?(helpers?|utils?)\.go)$/i;
+const isTestFile = (path: string) =>
+  !PREPARES_TESTS.test(path) && !HELPS_TESTS.test(path) && (/[._-](test|spec)s?(-d)?\.\w+$|(^|\/)test_[^/]+(?<!\.go)$|(Tests?|Specs?)\.\w+$/.test(path) || (/(^|\/)tests?\.\w+$/.test(path) && isInTests(path)));
+// In Python, "test_utils.py" is a test of the utils.
+const HELPS_TESTS = /(^|\/)(test-(helpers?|utils?)\.\w+|test_?(helpers?|utils?)\.(go|rs|[jt]sx?))$/i;
+/** "setupTests.js" is in every project that Create React App made, and "test_helper.rb" in every one of Rails. */
+const PREPARES_TESTS = /(^|\/)(setup[-_]?(tests?|jest|vitest)|(jest|vitest|tests?|e2e|cypress)[-_.]?setup|global[-_.]?setup)\.[cm]?[jt]sx?$|(^|\/)(test|spec|rails)_helper\.(rb|exs)$/i;
+/** The same in a folder with tests, where a shorter name is enough: "setup.ts", "auth.setup.ts" and "bootstrap.php". */
+const PREPARES_NEARBY = /(^|\/)(([\w-]+\.)?setup\.[cm]?[jt]sx?|bootstrap\.php)$/i;
+/** What tests are tried on. "Samples" with a capital is where Json.NET keeps the tests of its documentation. */
+const TEST_SAMPLES = /(^|\/)(testdata|fixtures?[-_\d]*|__fixtures__|snapshots?|__snapshots__|expectdata|examples?)\/|(^|\/)fixtures?\.\w+$/i;
+const TEST_CASES = /(^|\/)(samples|pass|fail)\//;
+/** These can hold the tests themselves too, unless those have names of their own. */
+const MAYBE_SAMPLES = /(^|\/)(data|cases|inputs?|outputs?|expected)\//;
+function isSample(path: string, testsHaveNames: boolean): boolean {
+  const kind = withoutPackage(path);
+  return TEST_SAMPLES.test(kind) || TEST_CASES.test(kind) || (testsHaveNames && MAYBE_SAMPLES.test(kind));
+}
 const FOR_TESTS = /(^|\/)(e2e|testdata|fixtures?|__fixtures__|__mocks__|__snapshots__)\//i;
 /** A folder "spec" holds tests in some projects, and in others documents that say how something should work. */
 const IN_SPECS = /(^|\/)specs?\//i;
@@ -210,8 +232,27 @@ const specsFolder = (path: string) => {
   return found ? path.slice(0, found.index + found[0].length) : "";
 };
 
+/**
+ * Says for each file whether the tests in its language have names, such as "cart.test.ts". Express calls none of its tests
+ * that. In "__tests__" Jest takes every file for a test, so there it has to be the habit of the project.
+ */
+function namedTests(files: RepoFile[]): (path: string) => boolean {
+  const kindOf = (path: string) => path.replace(/^.*\./s, "").replace(/^([cm]?[jt]sx?|svelte|vue)$/, "js").replace(/^kts?$/, "java");
+  const counts = new Map<string, { all: number; named: number }>();
+  for (const { path, parsedBy } of files) {
+    const isNamed = isTestFile(path);
+    if (parsedBy === "none" || !(isNamed || isInTests(path)) || isSample(path, true)) continue;
+    const kind = kindOf(path), count = counts.get(kind) ?? { all: 0, named: 0 };
+    counts.set(kind, { all: count.all + 1, named: count.named + Number(isNamed) });
+  }
+  return (path) => {
+    const { all, named } = counts.get(kindOf(path)) ?? { all: 1, named: 0 };
+    return named >= 3 && named / all >= (path.includes("__tests__/") ? 0.5 : 0.1);
+  };
+}
+
 /** What the folder and the kind of file say. */
-function byPlace(file: RepoFile, { to, from, twin, amongSpecs }: Around): string | undefined {
+function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames }: Around): string | undefined {
   const { path, language } = file;
   const base = baseOf(path);
   const kind = mediaKind(path);
@@ -228,15 +269,25 @@ function byPlace(file: RepoFile, { to, from, twin, amongSpecs }: Around): string
   const isPage = isStyle(file) || ["html", "markdown"].includes(language);
   if (isTestFile(path) && file.parsedBy !== "none" && !isPage) {
     const tested = whatItTests(base, to);
-    return tested ? `Checks that ${shortName(tested)} works.` : `Checks that this works: ${testedBy(path) || folderOf(path)}.`;
+    const about = testedBy(path) || aroundTests(path);
+    return tested ? `Checks that ${shortName(tested)} works.` : about ? `Checks that this works: ${about}.` : "Checks that the project works.";
   }
   const helping = inside(file);
   const helpsTests = `Helps the tests${helping ? `: ${helping}` : ""}.`;
   if (HELPS_TESTS.test(path)) return helpsTests;
+  if (PREPARES_TESTS.test(path)) return "Gets everything ready before the tests run.";
   if (isInTests(path) || FOR_TESTS.test(path) || amongSpecs) {
-    if (isData || isPage || file.parsedBy === "none" || /(^|\/)(testdata|fixtures?|__fixtures__|snapshots?|__snapshots__|expectdata|examples?)\//i.test(path)) return "Sample data for the tests.";
+    if (isData || isPage || file.parsedBy === "none" || isSample(path, testsHaveNames)) return "Sample data for the tests.";
+    if (PREPARES_NEARBY.test(path)) return "Gets everything ready before the tests run.";
+    if (/(^|\/)(global[-_.]?)?teardown\.\w+$/i.test(path)) return "Cleans up after the tests.";
+    if (path.includes("__mocks__/")) return `Stands in for the real ${base === "index" ? folderOf(path) : base} while the tests run.`;
+    if (testsHaveNames && /(^|\/)factor(y|ies)\//i.test(path)) {
+      const about = base === "index" ? "" : wordsOf(base).replace(/ factory$/, "");
+      return `Makes sample data for the tests${about ? `: ${about}` : ""}.`;
+    }
     const helps = from.length > 0 || base === "__init__" || /(^|[/.])Test[A-Z]\w*\//.test(path) || /(^|\/)(support|setup|mocks?|common|shared|config)|helper|util/i.test(path.replace(/^.*?(tests?|specs?|e2e)\//i, ""));
-    return helps ? helpsTests : `Checks that this works: ${testedBy(path) || wordsOf(base)}.`;
+    if (helps) return helpsTests;
+    return `${testsHaveNames ? "Part of the tests" : "Checks that this works"}: ${testedBy(path) || wordsOf(base)}.`;
   }
 
   if (/(^|\/)(migrations?|migrate)\//i.test(path) && !/^(__init__|env)$/.test(base)) {

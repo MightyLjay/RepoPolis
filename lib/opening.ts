@@ -37,8 +37,8 @@ const OPENS = /^(import|from|use|using|package|namespace|module|require|require_
 const SMALL_PRINT = /copyright|\(c\) *\d{4}|©|licen[sc]ed? |@licen[sc]e|licen[sc]e\)|spdx-|all rights reserved|permission is hereby|created by .+ on /i;
 /** Notes for tools, and to the author. */
 const FOR_TOOLS = /^(\W*(es|js|ts|style|pretti|swift|bio|ox)(lint|hint|er|me)\b|prettier|istanbul|c8 |v8 |@?ts-|globals? |flake8|pylint|mypy|type:|noqa|vim?:|-\*-|(file)?encoding|coding[:=]|frozen_string|typed:|warn_indent|rubocop|shellcheck|nosec|webpack|@?jsx|<reference|#?(end)?region|(todo|fixme|hack|xxx|note)\b|syntax ?=|yaml-language|go:|\+build|source(mapping)?url|nolint|flow-typed|warning\b|(this (file|code) (is|was|has been) )?(auto(matically)?[- ]?generated\b|generated (by|from|with|on|using)\b)|(revision id|revises|create date|author|date|version|file(name)?)\s*:)/i;
-/** What GitHub puts in the workflow files it makes for you. It's the same in every project. */
-const SAME_EVERYWHERE = /^(for most projects, this workflow file will not need|this workflow uses actions that are not certified)/i;
+/** What GitHub puts in the workflow files it makes for you, and Create React App in "setupTests.js". It's the same in every project. */
+const SAME_EVERYWHERE = /^(for most projects, this workflow file will not need|this workflow uses actions that are not certified|jest-dom adds custom jest matchers)/i;
 /** What to do before you run an example. */
 const TO_DO_FIRST = /^(first,? )?install .{1,60} first\b/i;
 /** "Exit when a command fails", right above "set -e", explains that line and not the script. */

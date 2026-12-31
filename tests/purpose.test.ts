@@ -433,3 +433,47 @@ test("tests in a folder with a longer name are described as tests", async () => 
   assert.equal(says("src/Shop.UnitTests/data.json"), "Sample data for the tests.");
   assert.doesNotMatch(says("src/Shop/Cart.cs"), /test|works/i);
 });
+
+test("a file next to the tests isn't called a test when it only prepares them, helps them or is tried out", async () => {
+  const saysIn = async (files: Record<string, string>) => { const map = await mapOf(files); return (path: string) => purposesOf(map).get(path)?.text; };
+  const READY = "Gets everything ready before the tests run.";
+  const code = "export const a = 1;\n";
+  const tests = { "tests/cart.test.ts": code, "tests/shop/pay.test.ts": code, "src/list.spec.ts": code };
+
+  // Tests with names of their own, so every other file there is something else.
+  const web = await saysIn({
+    ...tests, "src/setup.ts": code, "tests/setup.test.ts": "import { a } from '../src/setup';\n", "tests/setup.ts": code, "tests/auth.setup.ts": code, "tests/global-teardown.ts": code,
+    "tests/shop/index.test.ts": code, "tests/shop/test.ts": code, "tests/data/orders.ts": code, "tests/factories/orderFactory.ts": code, "tests/types/order.test-d.ts": code, "tests/strange-order.ts": code,
+    "src/__mocks__/react-native.js": "module.exports = {};\n", "src/__mocks__/fs/index.js": "module.exports = {};\n", "config/environments/test.ts": code,
+  });
+  assert.equal(web("tests/cart.test.ts"), "Checks that this works: cart.");
+  assert.equal(web("tests/setup.test.ts"), "Checks that setup.ts works.", "a test of setup.ts");
+  assert.equal(web("tests/setup.ts"), READY);
+  assert.equal(web("tests/auth.setup.ts"), READY);
+  assert.equal(web("tests/global-teardown.ts"), "Cleans up after the tests.");
+  assert.equal(web("tests/shop/test.ts"), "Checks that this works: shop.");
+  assert.equal(web("tests/types/order.test-d.ts"), "Checks that this works: order.");
+  assert.equal(web("tests/data/orders.ts"), "Sample data for the tests.");
+  assert.equal(web("tests/factories/orderFactory.ts"), "Makes sample data for the tests: order.");
+  assert.equal(web("tests/strange-order.ts"), "Part of the tests: strange order.");
+  assert.equal(web("src/__mocks__/react-native.js"), "Stands in for the real react-native while the tests run.");
+  assert.equal(web("src/__mocks__/fs/index.js"), "Stands in for the real fs while the tests run.");
+  assert.doesNotMatch(web("config/environments/test.ts")!, /^Checks/, "settings for when the tests run");
+
+  // Express gives its tests no such names, so there it's the folder that says it.
+  const express = await saysIn({ "test/app.router.js": code, "test/res.send.js": code, "test/data/orders.js": code });
+  assert.equal(express("test/app.router.js"), "Checks that this works: app router.");
+  assert.equal(express("test/data/orders.js"), "Checks that this works: orders.");
+
+  // What Create React App and Rails put in every project. The comment isn't about this one.
+  const react = await saysIn({ "src/setupTests.js": "// jest-dom adds custom jest matchers for asserting on DOM nodes.\n// allows you to do things like:\nimport '@testing-library/jest-dom';\n", "src/reportWebVitals.js": code, "src/App.test.js": code });
+  assert.equal(react("src/setupTests.js"), READY);
+  assert.match(react("src/reportWebVitals.js")!, /^Can measure how fast the pages load\./);
+  const rails = await saysIn({ "test/test_helper.rb": "require 'rails'\n", "test/models/order_test.rb": "class OrderTest; end\n", "spec/rails_helper.rb": "require 'rspec'\n" });
+  assert.equal(rails("test/test_helper.rb"), READY);
+  assert.equal(rails("spec/rails_helper.rb"), READY);
+  assert.equal(rails("test/models/order_test.rb"), "Checks that this works: order.");
+  // In Android's packages, "samples" is a part of Google's address.
+  const android = await saysIn({ "app/src/test/kotlin/com/google/samples/shop/Orders.kt": "class Orders\n" });
+  assert.equal(android("app/src/test/kotlin/com/google/samples/shop/Orders.kt"), "Checks that this works: orders.");
+});

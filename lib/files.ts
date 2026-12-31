@@ -109,7 +109,7 @@ const AROUND_THE_CODE = /(^|\/)([^/]*[-_. ])?(e2e|fixtures?|testdata|examples?|s
  * "src/main/java/org/springframework/samples/petclinic/Owner.java" → "src/main/java/Owner.java". In Java and its
  * relatives the rest is the name of a package. Without this, all code of Spring's best-known app passed for examples.
  */
-const withoutPackage = (path: string) => path.replace(/((^|\/)src\/(\w+\/)?(java|kotlin|scala|groovy)\/).*\//, "$1");
+export const withoutPackage = (path: string) => path.replace(/((^|\/)src\/(\w+\/)?(java|kotlin|scala|groovy)\/).*\//, "$1");
 
 /** True for everything in a folder with tests, also for what only helps them. */
 export function isInTests(path: string): boolean {
