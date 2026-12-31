@@ -11,8 +11,8 @@ export interface UrlRef {
   estimated: boolean;
   /** True when it's only a file name in quotes, so we don't know which folder it starts from. */
   guess?: boolean;
-  /** True for the name of a page that a server fills in, without its folder and its ending: "users/login". */
-  view?: boolean;
+  /** For the name of a page that is filled in, without its folder and its ending, like "users/login": the folders it can be in. */
+  view?: readonly string[];
 }
 
 /** Tags that send people to another page, or show one inside this page. */
@@ -82,18 +82,23 @@ const FILE_NAME = `[^\\n]{1,300}?\\.(?:${PAGE}|${MEDIA})(?:[?#][^\\n]{0,300}?)?`
 const QUOTED_FILES = [["\"", "\""], ["'", "'"], ["`", "`"], ["\\(", "\\)"]].map(
   ([open, close]) => new RegExp(`${open}(${FILE_NAME.replaceAll("[^\\n]", `[^\\n${close}${open}]`)})${close}`, "gi"),
 );
+/** The same for styles and scripts. Only pages with gaps name those in the middle of code, like `{% static "main.css" %}`. */
+const QUOTED_CODE = /(["'])([^"'\n]{1,200}\.(?:css|js))\1/g;
+/** What's filled in before an address: `{{ site.baseurl }}/style.css`, `<%= root %>/style.css`. */
+const FILLED_IN = /^(?:\{\{[^{}]*\}\}|<%[^%]*%>|<\?[^?]*\?>)(?=[\w/])/;
 const IS_PAGE = new RegExp(`\\.(?:${PAGE})(?:[?#]|$)`, "i");
 
 /**
  * Page and media names inside any code, like location.href = "about.html" or "images/logo.png".
  * We can't be sure what they mean, so they only become roads when such a file really exists.
  */
-export function quotedUrls(content: string): UrlRef[] {
+export function quotedUrls(content: string, language = ""): UrlRef[] {
   const text = withoutComments(content);
-  return QUOTED_FILES.flatMap((pattern) =>
+  const patterns = language === "html" || language === "php" ? [...QUOTED_FILES, QUOTED_CODE] : QUOTED_FILES;
+  return patterns.flatMap((pattern) =>
     // "icons/#{$name}.svg" in SCSS or Ruby: the name is only known when the code runs.
-    [...text.matchAll(pattern)].filter(([, name]) => !/[#@$]\{/.test(name)).map(([, name]) => {
-      const url = name.trim().replace(/^location:\s*/i, ""); // PHP: header("Location: login.php")
+    Array.from(text.matchAll(pattern), (found) => found.at(-1)!).filter((name) => !/[#@$]\{/.test(name)).map((name) => {
+      const url = name.trim().replace(/^location:\s*/i, "").replace(FILLED_IN, ""); // PHP: header("Location: login.php")
       return { url, link: IS_PAGE.test(url), estimated: true, guess: true };
     }),
   );
@@ -110,15 +115,30 @@ const SHOWS: Record<string, RegExp[]> = {
   ],
 };
 SHOWS.typescript = SHOWS.javascript;
+/**
+ * Where such pages are: for the servers Express, Laravel, CodeIgniter and Symfony, for Laravel with Vue or React, and for
+ * the site makers Hexo, Eleventy and Shopify.
+ */
+const PAGES = ["views/", "templates/", "src/views/", "app/views/", "app/Views/", "application/views/", "resources/views/", "resources/js/Pages/", "resources/js/pages/", "layout/", "_includes/", "snippets/"];
+/** For Jekyll and Hugo, which look in one place only. */
+const JEKYLL_PARTS = ["_includes/"], HUGO_PARTS = ["layouts/_partials/", "layouts/partials/"], HUGO_BASE = ["layouts/_default/", "layouts/"];
+/** The lines between "---" at the top of a page can name its layout. Eleventy keeps layouts between the parts. */
+const LAYOUT = /^\uFEFF?---[ \t]*\r?\n(?:(?!---|layout[ \t]*:)[^\n]*\n){0,60}layout[ \t]*:[ \t]*(["']?)([\w./-]{1,200})/g;
+const LAYOUTS = ["_layouts/", "_includes/", "_includes/layouts/"];
 /** Where one page takes in another: a layout around it, or a part such as the menu. */
-const TAKES_IN: Record<string, RegExp[]> = {
+const TAKES_IN: Record<string, (RegExp | [RegExp, readonly string[]])[]> = {
   html: [
-    new RegExp(String.raw`<%[-=_]?\s*(?:include|layout)\(\s*${NAME}`, "g"),
+    [LAYOUT, LAYOUTS],
+    [/\{%-?\s*include(?:_cached)?\s+()(\w[\w./-]{0,200})/g, JEKYLL_PARTS],
+    [/\bpartial(?:Cached)?\s+(")([\w./-]{1,200})"/g, HUGO_PARTS],
+    [new RegExp(String.raw`\{%-?\s*section\s+${NAME}`, "g"), ["sections/"]],
+    new RegExp(String.raw`<%[-=_]?\s*(?:include|layout|partial)\(\s*${NAME}`, "g"),
     /<%[-=_]?\s*include\s+()([\w./-]{1,200})/g,
     /\{\{~?#?>\s*(["']?)([\w./-]{1,200})/g,
-    new RegExp(String.raw`\{%-?\s*(?:extends|include|import|from|embed|use|render|section)\s+${NAME}`, "g"),
+    new RegExp(String.raw`\{%-?\s*(?:extends|include|import|from|embed|use|render)\s+${NAME}`, "g"),
     new RegExp(String.raw`\binclude\(\s*${NAME}`, "g"),
   ],
+  markdown: [[LAYOUT, LAYOUTS]],
   pug: [/^[ \t]*(?:extends|include)(?::[\w-]+)?[ \t]+()([\w./-]{1,200})/gm],
   php: [new RegExp(String.raw`@(?:extends|component|each|include(?:If|When|Unless|First)?) ?\([^"'\n]{0,100}${NAME}`, "g")],
 };
@@ -129,9 +149,15 @@ const COMPONENT = /<x-([a-z][\w.-]{0,100})/g;
 export function viewNames(language: string, content: string): UrlRef[] {
   const shown = SHOWS[language] ?? [], taken = TAKES_IN[language] ?? [];
   if (!shown.length && !taken.length) return [];
-  const names = (patterns: RegExp[], link: boolean): UrlRef[] =>
-    patterns.flatMap((pattern) => [...content.matchAll(pattern)].map(([, , url]) => ({ url, link, estimated: true, guess: true, view: true })));
-  const parts = language === "php" ? [...content.matchAll(COMPONENT)].map(([, name]) => ({ url: `components.${name}`, link: false, estimated: true, guess: true, view: true })) : [];
+  const found = (url: string, link: boolean, view: readonly string[]): UrlRef => ({ url, link, estimated: true, guess: true, view });
+  const names = (patterns: (typeof taken), link: boolean): UrlRef[] =>
+    patterns.flatMap((one) => {
+      const [pattern, folders] = one instanceof RegExp ? [one, PAGES] : one;
+      return Array.from(content.matchAll(pattern), ([, , url]) => found(url, link, folders));
+    });
+  const parts = language === "php" ? Array.from(content.matchAll(COMPONENT), ([, name]) => found(`components.${name}`, false, PAGES)) : [];
+  // Hugo puts every page that says what its "main" is into the page called "baseof".
+  if (language === "html" && /\{\{-?\s*define\s+"main"/.test(content)) parts.push(found("baseof", false, HUGO_BASE));
   return [...names(shown, true), ...names(taken, false), ...parts];
 }
 

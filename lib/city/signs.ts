@@ -153,12 +153,12 @@ export function districtSigns(plan: CityPlan, labels: Record<string, string>): S
 // Plain names for folders, used until the AI has named them (or when there's no AI).
 const PLAIN: Record<string, string> = {
   src: "Main code", source: "Main code", lib: "Shared code", libs: "Shared code", pkg: "Packages", packages: "Packages", internal: "Internal code", cmd: "Commands", bin: "Commands",
-  app: "App pages", apps: "Apps", pages: "Pages", components: "Interface parts", ui: "Interface parts", views: "Screens", screens: "Screens", layouts: "Page layouts", templates: "Page templates",
+  app: "App pages", apps: "Apps", pages: "Pages", components: "Interface parts", ui: "Interface parts", views: "Screens", screens: "Screens", layouts: "Page layouts", _layouts: "Page layouts", _includes: "Parts of pages", _partials: "Parts of pages", partials: "Parts of pages", templates: "Page templates",
   api: "API", ai: "AI", sdk: "SDK", cli: "Command line", routes: "Routes", controllers: "Request handlers", handlers: "Request handlers", middleware: "Middleware", server: "Server", client: "Client", services: "Services", models: "Data models", schemas: "Data shapes", types: "Data shapes",
   utils: "Helpers", util: "Helpers", helpers: "Helpers", hooks: "Hooks", common: "Shared code", shared: "Shared code", core: "Core", config: "Settings", configs: "Settings", db: "Database", database: "Database", prisma: "Database", migrations: "Database changes", supabase: "Database",
   test: "Tests", tests: "Tests", __tests__: "Tests", spec: "Tests", e2e: "Full app tests", "test-d": "Type tests", testdata: "Test data", fixtures: "Test data", benchmarks: "Speed tests", benchmark: "Speed tests", fuzzing: "Random input tests",
   docs: "Documentation", doc: "Documentation", examples: "Examples", example: "Examples", samples: "Examples", demo: "Demo", content: "Written content", blog: "Blog",
-  public: "Public files", static: "Public files", assets: "Images and media", images: "Images", img: "Images", media: "Media", fonts: "Fonts", styles: "Styles", css: "Styles", scss: "Styles", js: "Page scripts",
+  public: "Public files", static: "Public files", assets: "Images and media", images: "Images", img: "Images", media: "Media", fonts: "Fonts", styles: "Styles", css: "Styles", scss: "Styles", _sass: "Styles", sass: "Styles", js: "Page scripts",
   scripts: "Helper scripts", tools: "Tools", vendor: "Outside libraries", bower_components: "Outside libraries", dist: "Built files", build: "Built files", out: "Built files", ci: "Automation", ".github": "GitHub automation", ".husky": "Commit checks", i18n: "Translations", locales: "Translations", translations: "Translations", plugins: "Plugins", extensions: "Extensions",
 };
 

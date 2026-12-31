@@ -69,6 +69,14 @@ export const BINARY_EXTENSIONS: readonly string[] = [
 ];
 const BINARY_EXT = new Set(BINARY_EXTENSIONS);
 
+/** Pages with gaps in them, which a server or a site maker like Jekyll fills in. */
+export const FILLED_IN = /\.(blade\.php|erb|haml|slim|hbs|handlebars|ejs|pug|jade|njk|jinja2?|j2|tmpl|liquid|mustache|twig|gohtml|cshtml|razor)$/;
+/** A layout that goes around many pages, and a part such as the menu that many pages take in. */
+export const pageRole = (path: string): "layout" | "part" | undefined =>
+  !FILLED_IN.test(path) && !/\.html?$/.test(path) ? undefined
+    : /(^|\/)(_includes\/(?!layouts\/)|(includes|_?partials?|_widgets?|snippets|sections|_?shortcodes|_markup)\/)|(^|\/)(views|templates)\/(.+\/)?components\/|(^|\/)_(?!base|layout|View(Start|Imports)|Imports)[^/]+$/.test(path) ? "part"
+    : /(^|\/)_?layouts?\/|(^|\/)(views|templates)\/(.+\/)?_?(base|layout)\.[\w.]+$/.test(path) ? "layout" : undefined;
+
 /** True for files we don't read: images and other media, and the ones that are only here because a page links to them. */
 export const isUnread = (file: { path: string; unread?: boolean }) => !!file.unread || mediaKind(file.path) !== undefined;
 

@@ -101,7 +101,7 @@ export function pagePartName(tag: string, html: string): string {
   const attribute = (name: string) => new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i").exec(start)?.slice(1).find((v) => v !== undefined)?.trim();
   const words = (text: string) => text.replace(/<[^>]*>/g, " ").replace(/&\w+;/g, " ").replace(/\s+/g, " ").trim().slice(0, 40);
   const id = attribute("id");
-  if (id && !id.includes("{")) return `${tag}#${id}`; // "{id}" is filled in later by a framework
+  if (id && !/[{<]/.test(id)) return `${tag}#${id}`; // "{id}" and "<%= id %>" are filled in later
   // Its own heading, not one of a section inside it: <main><section><h2>Prices</h2> isn't a main called "Prices".
   // Nor the title of the first item in a list: a list of projects isn't called after the first project.
   const inner = html.slice(start.length, 4000);
@@ -109,7 +109,7 @@ export function pagePartName(tag: string, html: string): string {
   const nested = /<(header|nav|main|section|article|aside|footer|form|dialog|ul|ol|table)\b/i.exec(inner);
   const heading = found && (!nested || nested.index > found.index) ? found[1] : undefined;
   const label = (heading && words(heading)) || attribute("aria-label");
-  if (label && !label.includes("{")) return `${tag} "${label}"`;
+  if (label && !/[{<]/.test(label)) return `${tag} "${label}"`;
   const action = tag === "form" && attribute("action"); // where a form sends what you type
   if (action && /^[\w./~-]/.test(action) && action.length <= 40 && !action.includes("{")) return `form ${action}`;
   const first = attribute("class")?.split(/\s+/)[0];

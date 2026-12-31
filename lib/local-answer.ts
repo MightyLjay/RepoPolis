@@ -1,5 +1,5 @@
 // Answers without AI: which files a question is about, with facts from the map as captions.
-import { besideTheCode, isStillWithoutTests, isSupporting, isTest, isUnread } from "./files.ts";
+import { besideTheCode, isStillWithoutTests, isSupporting, isTest, isUnread, pageRole } from "./files.ts";
 import { authorsWords, isSketch, OPENS_AN_APP, roleOf } from "./purpose.ts";
 import { askedPieces, goodMatches, isGeneral, relevantFiles, type Match, wordIndex, wordsIn } from "./relevant.ts";
 import { isSecretFile } from "./secrets.ts";
@@ -106,7 +106,16 @@ const IN_README = "It's the first file that the examples in the readme use, so t
 const isStyle = (f: RepoFile) => /^(css|scss|sass|less)$/.test(f.language);
 
 /** A page in "templates" is one that code fills in. So the code is where a site starts, and not its "templates/index.html". */
-const isTemplate = (f: RepoFile) => (["html", "pug"].includes(f.language) || f.path.endsWith(".blade.php")) && /(^|\/)(templates|views)\//.test(f.path);
+const isTemplate = (f: RepoFile) => (["html", "pug"].includes(f.language) || f.path.endsWith(".blade.php")) && (/(^|\/)(templates|views)\//.test(f.path) || !!pageRole(f.path));
+
+/** The layout that goes around every page of a site made with Jekyll, Hugo, Eleventy, Hexo or Shopify. */
+const AROUND_ALL = /^(_layouts\/(default|base)|layouts\/(_default\/)?baseof|_includes\/(layouts\/)?(base|default|layout)|layout\/(layout|theme))\.\w+$/;
+/** Where the site itself starts, when it has no first page of its own: a blog often writes that one as a document. */
+function layoutOfAll(code: RepoFile[]): RepoFile | undefined {
+  const pages = code.filter((f) => f.language === "html" || f.language === "pug");
+  if (pages.length * 3 < code.length || pages.some((f) => !pageRole(f.path) && /^((content|src)\/)?index\.\w+$/.test(f.path))) return undefined;
+  return pages.filter((f) => AROUND_ALL.test(f.path)).sort((a, b) => a.path.localeCompare(b.path))[0];
+}
 
 /**
  * The "urls.py" of a Django site. Each of its apps can have one too, but the first one is named in the settings, or lies next
@@ -173,6 +182,8 @@ function doorForOthers(map: RepoMap, door: RepoFile, doors: RepoFile[], isBeside
 function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, number>, isBeside: (path: string) => boolean): { file: RepoFile; why: string; isGuess?: boolean } | null {
   const site = allCode.find((f) => FIRST_OF_A_SITE.has(f.path));
   if (site) return { file: site, why: FIRST_OF_A_SITE.get(site.path)! };
+  const around = layoutOfAll(allCode);
+  if (around) return { file: around, why: "This layout goes around the pages of the site, so you see it wherever you are." };
   const addresses = addressesOfDjango(map, allCode);
   if (addresses) return { file: addresses, why: ADDRESSES };
   const stem = (f: RepoFile) => nameOfFile(f.path).replace(/\.[^.]+$/, "");

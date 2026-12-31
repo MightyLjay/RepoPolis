@@ -18,8 +18,6 @@ export type Resolution =
 /** Folders that often hold a website's files without being part of the address. */
 const SITE_FOLDERS = ["", "public/", "static/", "assets/", "src/", "templates/", "views/"];
 
-/** Where servers keep the pages that they fill in: Express, Laravel, CodeIgniter, Symfony, and Laravel with Vue or React. */
-const VIEW_FOLDERS = ["views/", "templates/", "src/views/", "app/views/", "app/Views/", "application/views/", "resources/views/", "resources/js/Pages/", "resources/js/pages/"];
 const VIEW_ENDINGS = ["", ".ejs", ".pug", ".jade", ".hbs", ".handlebars", ".njk", ".html", ".blade.php", ".html.twig", ".twig", ".liquid", ".php", ".vue", ".jsx", ".tsx", ".svelte"];
 
 /** `view("cart")` can't mean "app/cart.js", only a page. */
@@ -488,6 +486,11 @@ export class Resolver {
       const hit = this.firstFile([base]) ?? (guess ? undefined : this.firstFile(pageCandidates(base)));
       if (hit) return { kind: "file", to: hit };
     }
+    // The site is made with the style sheet "style.css", and people write that one as "style.scss".
+    if (guess && path.endsWith(".css")) {
+      const hit = this.firstFile(bases.flatMap((base) => [".scss", ".sass", ".less"].map((end) => base.replace(/\.css$/, end))));
+      if (hit) return { kind: "file", to: hit };
+    }
     // "Images/Logo.PNG" works on Windows even when the file is images/logo.png, so people write it.
     for (const base of bases) {
       const hit = this.lowerSuffix.get(base.toLowerCase())?.find((p) => p.length === base.length);
@@ -496,8 +499,8 @@ export class Resolver {
     return null;
   }
 
-  /** The page that a server shows by its name: "users/login" is "views/users/login.ejs", and "posts.index" is "posts/index.blade.php". */
-  view(name: string, from: string): Resolution {
+  /** A page by its name, in one of these folders: "users/login" is "views/users/login.ejs", and "posts.index" is "posts/index.blade.php". */
+  view(name: string, from: string, within: readonly string[]): Resolution {
     const plain = name.replace(/^[/@]+/, "");
     // Laravel writes a dot for each folder. In any other name it's the dot of an ending.
     const names = /\.php$/.test(from) && !/[/:]|\.(php|html|twig)$/.test(plain) && plain.includes(".") ? [plain.replaceAll(".", "/"), plain] : [plain];
@@ -505,8 +508,8 @@ export class Resolver {
     const folders = [dirOf(from)];
     while (folders[folders.length - 1]) folders.push(dirOf(folders[folders.length - 1]));
     // Inside a page, a name can also start from the page's own folder. Handlebars keeps the parts of pages in "partials".
-    const isPage = /(^|\/)(views|templates)\//i.test(from);
-    const places = name.startsWith(".") ? [dirOf(from)] : folders.flatMap((dir) => [...(isPage ? ["", "partials/"] : []), ...VIEW_FOLDERS].map((folder) => joinPath(dir, `${folder}x`).slice(0, -1)));
+    const isPage = within.includes("views/") && /(^|\/)(views|templates|layout|_includes)\//i.test(from);
+    const places = name.startsWith(".") ? [dirOf(from)] : folders.flatMap((dir) => [...(isPage ? ["", "partials/"] : []), ...within].map((folder) => joinPath(dir, `${folder}x`).slice(0, -1)));
     for (const place of places) {
       const hit = this.firstFile(files.map((file) => joinPath(place.replace(/\/$/, ""), file)));
       if (hit && hit !== from && IS_VIEW.test(hit)) return { kind: "file", to: hit };

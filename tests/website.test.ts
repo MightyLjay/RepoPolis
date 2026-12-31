@@ -177,11 +177,11 @@ test("a page with gaps in it is read as a page, and a template that makes code i
   assert.equal(says.get("views/login.ejs")?.text, "A template for a page: login.");
   assert.equal(says.get("views/shop.ejs")?.text, 'The page "Our shop".');
   assert.equal(says.get("views/menu.pug")?.text, "A template for a page: menu.");
-  const { viewNames } = await import("../lib/urls.ts");
+  const { quotedUrls, viewNames } = await import("../lib/urls.ts");
   // A file that's made to cause trouble is read as fast as any other.
-  for (const part of ["<%", "<% include ", "{{>", "{% include ", "@include(", "res.render(", "res.status(", "include ", "<x-a", "view( ", "->render(  "]) {
+  for (const part of ["<%", "<% include ", "{{>", "{% include ", "@include(", "res.render(", "res.status(", "include ", "<x-a", "view( ", "->render(  ", "---\nlayout:", "---\n" + "a\n".repeat(9), "partial \"", "{{ define ", "\"a.css"]) {
     const text = part.repeat(20_000);
-    const ms = quickest(150, () => () => { for (const language of ["html", "pug", "php", "javascript"]) viewNames(language, text); });
+    const ms = quickest(150, () => () => { for (const language of ["html", "pug", "php", "javascript", "markdown"]) { viewNames(language, text); quotedUrls(text, language); } });
     assert.ok(ms < 150, `${ms} ms for ${part}`);
   }
 });
@@ -203,4 +203,53 @@ test("a link to a page isn't use, and a page does use its layout", async () => {
   // Django, Flask and Jinja: `extends` takes a page in, although its name ends with ".html" like that of a link.
   const site = { "app/views.py": 'from flask import render_template\ndef home():\n    return render_template("home.html")\n', "app/templates/home.html": '{% extends "base.html" %}\n{% include "menu.html" %}\n<a href="about.html">About</a>\n', "app/templates/base.html": "<html></html>\n", "app/templates/menu.html": "<nav></nav>\n", "app/templates/about.html": "<p></p>\n" };
   assert.deepEqual(await roadsOf(site), ["app/templates/home.html -> app/templates/about.html (link)", "~app/templates/home.html -> app/templates/base.html (import)", "~app/templates/home.html -> app/templates/menu.html (import)", "~app/views.py -> app/templates/home.html (link)"]);
+});
+
+test("the pages of a blog lead to their layout, and layouts to their parts and styles", async () => {
+  const jekyll = {
+    "_posts/2026-01-02-hello.md": "---\ntitle: Hello\nlayout: post\n---\n\nlayout: page\n",
+    "_layouts/post.html": "---\nlayout: default\n---\n{{ content }}\n",
+    "_layouts/default.html": '<link rel="stylesheet" href="{{ site.baseurl }}/style.css">\n<script src="{{ \'/js/menu.js\' | relative_url }}"></script>\n{% include menu.html %}{%- include foot.html year="2026" -%}\n<a href="{{ site.baseurl }}/about.html">About</a>\n',
+    "_layouts/page.html": "---\nlayout: default\n---\n",
+    "_layouts/menu.html": "<p>A layout with the same name as a part</p>\n",
+    "_includes/menu.html": "<nav></nav>\n",
+    "_includes/foot.html": "<!-- Who made the site. -->\n<footer></footer>\n",
+    "about.html": "---\nlayout: page\n---\n<p></p>\n",
+    "notes.md": "No layout here.\n\n---\nlayout: page\n---\n",
+    "style.scss": "---\n---\np { color: red; }\n",
+    "js/menu.js": "let open = false;\n",
+  };
+  assert.deepEqual(await roadsOf(jekyll), [
+    "~_layouts/default.html -> _includes/foot.html (import)", "~_layouts/default.html -> _includes/menu.html (import)", "~_layouts/default.html -> about.html (link)",
+    "~_layouts/default.html -> js/menu.js (import)", "~_layouts/default.html -> style.scss (import)", "~_layouts/page.html -> _layouts/default.html (import)",
+    "~_layouts/post.html -> _layouts/default.html (import)", "~_posts/2026-01-02-hello.md -> _layouts/post.html (import)", "~about.html -> _layouts/page.html (import)",
+  ]);
+  const says = purposesOf(await mapOf(jekyll));
+  assert.deepEqual(["_layouts/default.html", "_layouts/post.html", "_includes/menu.html", "_includes/foot.html"].map((path) => says.get(path)?.text), ["The layout around the pages: what they all have in common.", "The layout for one kind of page: post.", "A part of a page: menu.", "Who made the site."]);
+
+  assert.deepEqual(await roadsOf({ // Hugo
+    "layouts/_default/single.html": '{{- define "main" }}\n{{ partial "toc.html" . }}{{- partialCached "social" . -}}\n{{ end }}\n',
+    "layouts/_default/baseof.html": '<body>{{ block "main" . }}{{ end }}</body>\n',
+    "layouts/partials/toc.html": "<ul></ul>\n",
+    "layouts/partials/social.html": "<p></p>\n",
+  }), ["~layouts/_default/single.html -> layouts/_default/baseof.html (import)", "~layouts/_default/single.html -> layouts/partials/social.html (import)", "~layouts/_default/single.html -> layouts/partials/toc.html (import)"]);
+
+  assert.deepEqual(await roadsOf({ // Shopify, Eleventy and Hexo
+    "layout/theme.liquid": "{{ 'base.css' | asset_url | stylesheet_tag }}\n{% section 'header' %}\n{%- render 'icon', name: 'cart' -%}\n",
+    "sections/header.liquid": "<header></header>\n",
+    "snippets/icon.liquid": "<svg></svg>\n",
+    "snippets/header.liquid": "<p>A snippet with the same name as a section</p>\n",
+    "assets/base.css": "p { color: red; }\n",
+    "content/index.njk": '---\nlayout: layouts/home.njk\n---\n{% include "list.njk" %}\n',
+    "_includes/layouts/home.njk": "<body></body>\n",
+    "_includes/list.njk": "<ul></ul>\n",
+    "layout/post.ejs": "<%- partial('_partial/article', { item: page }) %>\n",
+    "layout/_partial/article.ejs": '<article id="<%= item.id %>" class="entry"></article>\n<%- partial("date") %>\n',
+    "layout/_partial/date.ejs": "<time></time>\n",
+  }), [
+    "~content/index.njk -> _includes/layouts/home.njk (import)", "~content/index.njk -> _includes/list.njk (import)", "~layout/_partial/article.ejs -> layout/_partial/date.ejs (import)",
+    "~layout/post.ejs -> layout/_partial/article.ejs (import)", "~layout/theme.liquid -> assets/base.css (import)", "~layout/theme.liquid -> sections/header.liquid (import)", "~layout/theme.liquid -> snippets/icon.liquid (import)",
+  ]);
+  const article = await mapOf({ "article.ejs": '<article id="<%= item.id %>" class="entry"></article>\n' });
+  assert.deepEqual(article.files[0].symbols?.map((s) => s.name), ["article"]);
 });

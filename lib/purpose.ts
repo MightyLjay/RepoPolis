@@ -1,7 +1,7 @@
 // One plain sentence for every file: what is it for? Made from the map alone, so it's there at once, for every
 // project, without AI. Famous names come first, then the author's own words, then what the file's name, its
 // contents and its roads say.
-import { besideTheCode, isInTests, isStillWithoutTests, isSupporting, isTestsInOneFile, isUnread, mediaKind, withoutPackage } from "./files.ts";
+import { besideTheCode, FILLED_IN, isInTests, isStillWithoutTests, isSupporting, isTestsInOneFile, isUnread, mediaKind, pageRole, withoutPackage } from "./files.ts";
 import { filesByUse } from "./city/floors.ts";
 import { mainSymbol, outerSymbols } from "./opening.ts";
 import { isSecretFile } from "./secrets.ts";
@@ -214,7 +214,7 @@ function purposeOf(file: RepoFile, roads: Around): Purpose {
 }
 
 /** What the author wrote about a file. The title of a page or a document isn't a sentence, so that one gets a sentence around it. */
-export const authorsWords = (file: RepoFile) => (["markdown", "html", "notebook"].includes(file.language) || file.library || byName(file) ? undefined : file.about);
+export const authorsWords = (file: RepoFile) => ((["markdown", "html", "notebook"].includes(file.language) && pageRole(file.path) !== "part") || file.library || byName(file) ? undefined : file.about);
 
 function byName({ path, language }: RepoFile): string | undefined {
   const name = nameOfFile(path).toLowerCase();
@@ -334,9 +334,6 @@ const inAGame = (path: string, kinds: [RegExp, string][] = []) => withName(kinds
 /** Puts the words of the file's name behind it, unless it's a whole sentence already. */
 const withName = (what: string | undefined, path: string) => (!what || what.endsWith(".") ? what : `${what}: ${wordsOf(baseOf(path))}.`);
 
-/** Pages with gaps in them, which a server fills in. */
-const IS_TEMPLATE = /\.(blade\.php|erb|haml|slim|hbs|handlebars|ejs|pug|jade|njk|jinja2?|j2|tmpl|liquid|mustache|twig|gohtml|cshtml|razor)$/;
-
 /** What the folder and the kind of file say. */
 function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames }: Around): string | undefined {
   const { path, language } = file;
@@ -392,9 +389,12 @@ function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames }:
   if (TEXTS.test(path)) return textsIn(nameOfFile(path).replace(/^messages_/, "messages."), /(?:^|\/)(?!Base\.)([\w-]+)\.lproj\//.exec(path)?.[1] ?? /\/values-([\w-]+)\//.exec(path)?.[1]);
   if (language === "markdown") return file.about ? `A document: "${file.about}".` : `A document, judging by its name about: ${wordsOf(base)}.`;
   if (language === "notebook") return file.about ? `A notebook, with text and code: "${file.about}".` : `A notebook, with text and code, judging by its name about: ${wordsOf(base)}.`;
-  if (language === "html" && (file.about || !IS_TEMPLATE.test(path))) return file.about ? `The page "${file.about}".` : base === "index" ? "The first page visitors see." : `A page: ${wordsOf(base)}.`;
+  const role = !file.symbols?.length || language === "html" ? pageRole(path) : undefined;
+  if (role === "layout" && /^_?(base|baseof|boilerplate|layout|default|main|theme|app|application|index)$/.test(base)) return "The layout around the pages: what they all have in common.";
+  if (role) return `${role === "part" ? "A part of a page" : "The layout for one kind of page"}: ${wordsOf(EVERY_FOLDER_HAS.test(base) ? `${folderOf(path)} ${base.replace("index", "")}` : base)}.`;
+  if (language === "html" && (file.about || !FILLED_IN.test(path))) return file.about ? `The page "${file.about}".` : base === "index" ? "The first page visitors see." : `A page: ${wordsOf(base)}.`;
   if (/(^|\/)(routes\/(web|api|auth)\.php|config\/routes\.rb|urls\.py)$/.test(path)) return "Says which address leads to which code.";
-  if (IS_TEMPLATE.test(path) && (language === "html" || !file.symbols?.length)) return `A template for a page: ${wordsOf(EVERY_FOLDER_HAS.test(base) ? `${folderOf(path)} ${base.replace("index", "")}` : base)}.`;
+  if (FILLED_IN.test(path) && (language === "html" || !file.symbols?.length)) return `A template for a page: ${wordsOf(EVERY_FOLDER_HAS.test(base) ? `${folderOf(path)} ${base.replace("index", "")}` : base)}.`;
   if (isStyle(file)) {
     return twin ? `How ${shortName(twin)} looks: its colours, sizes and layout.` : `How things look: colours, sizes and layout${/^(index|main|styles?|globals?|app)$/i.test(base) ? "" : `, for ${wordsOf(base)}`}.`;
   }

@@ -196,7 +196,7 @@ function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, spare: 
 
   // Exact addresses come before guesses, so a road found both ways isn't marked as an estimate.
   for (const ref of refs.urls) {
-    const r = (ref.view ? resolver.view(ref.url, source.path) : resolver.url(ref.url, source.path, ref.guess)) ?? (ref.guess ? null : spare?.url(ref.url, source.path));
+    const r = (ref.view ? resolver.view(ref.url, source.path, ref.view) : resolver.url(ref.url, source.path, ref.guess)) ?? (ref.guess ? null : spare?.url(ref.url, source.path));
     if (r?.kind === "external") {
       // A link to another website isn't something this project uses, but a script or font from one is.
       if (!ref.link && !ref.guess) external.add(r.name);
