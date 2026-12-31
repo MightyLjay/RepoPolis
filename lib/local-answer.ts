@@ -203,14 +203,17 @@ export function highlightsTour(map: RepoMap): Answer {
   const door = frontDoor(map, code, leaving, beside), start = door?.file;
   if (door) add(door.file, "The front door", `${door.why}${leaving.get(door.file.path) ? ` It leads to ${count(leaving.get(door.file.path)!, "other place")}.` : ""}`);
 
-  const busiest = [...code].sort((a, b) => b.importedBy - a.importedBy).filter((f) => f.importedBy > 1 && f !== start).slice(0, 3);
+  // Protocol code that a tool made can be used by everything, but nobody reads or changes it. Some projects have nothing else.
+  const byHand = code.some((f) => !f.made) ? code.filter((f) => !f.made) : code;
+  const busiest = [...byHand].sort((a, b) => b.importedBy - a.importedBy).filter((f) => f.importedBy > 1 && f !== start).slice(0, 3);
   const titles = ["The power station", "The crossroads", "The shared workshop"];
   busiest.forEach((f, i) => add(f, titles[i], `${facts(f)} A change here can be felt in all of them.`));
 
-  const biggest = [...code].sort((a, b) => b.lines - a.lines)[0];
-  if (biggest) add(biggest, "The tallest tower", `The longest piece of code, with ${count(biggest.lines, "line")}.${facts(biggest).replace(/^It has [\d,]+ lines?\./, "").replace(/^(?=It)/, " ")}`);
+  const biggest = [...byHand].sort((a, b) => b.lines - a.lines)[0];
+  const isLongest = !code.some((f) => f.made && f.lines > biggest.lines);
+  if (biggest) add(biggest, "The tallest tower", `The longest piece of code${isLongest ? "" : " that people wrote themselves"}, with ${count(biggest.lines, "line")}.${facts(biggest).replace(/^It has [\d,]+ lines?\./, "").replace(/^(?=It)/, " ")}`);
 
-  const tests = map.files.filter(isTestCode).sort((a, b) => b.lines - a.lines)[0];
+  const tests = map.files.filter((f) => isTestCode(f) && !f.made).sort((a, b) => b.lines - a.lines)[0];
   add(tests, "The inspector", "The biggest test file. Tests show how each piece is meant to be used, which makes them good reading.");
 
   return {

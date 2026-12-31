@@ -103,7 +103,7 @@ const SAMPLES = /(^|\/)(__)?(fixtures?|snapshots?|testdata|test-data|test_data|b
 const TEST_FOLDER = /(^|\/)([^/]*[-_. ])?tests?_*\/|^tests?[-_][^/]*\//i;
 const TEST_FOLDER_IN_ONE_WORD = /([a-z0-9.]|UI|OS)Tests\/|(^|[/.])Test[A-Z]\w*\/|(^|\/)src\/(test|[a-z]\w*Test)([A-Z]\w*)?\//;
 const TEST_FILE = /(^|\/)(tests?|specs?)(\/|$)|[._-](test|spec)\.\w+$|(^|\/)test_[^/]+$/i;
-const AROUND_THE_CODE = /(^|\/)([^/]*[-_. ])?(e2e|fixtures?|testdata|examples?|samples?|playgrounds?|bench(es|suite|marks?|marking)?|docs?|documentation)_*\/|(^|\/)docs[-_][^/]*\/|^(examples?|samples?|demos?|e2e)[-_][^/]*\/|^(demos?|perf)\/|(^|\/)[^/]*[-_. ]demos?\/|(^|\/)(examples?|docs?)$/i;
+const AROUND_THE_CODE = /(^|\/)([^/]*[-_. ])?(e2e|fixtures?|testdata|examples?|samples?|playgrounds?|bench(es|suite|marks?|marking)?|docs?|documentation)_*\/|(^|\/)docs[-_][^/]*\/|^(examples?|samples?|demos?|e2e)[-_][^/]*\/|^(demos?|perf|profiling)\/|(^|\/)[^/]*[-_. ]demos?\/|(^|\/)(examples?|docs?)$/i;
 
 /**
  * "src/main/java/org/springframework/samples/petclinic/Owner.java" → "src/main/java/Owner.java". In Java and its

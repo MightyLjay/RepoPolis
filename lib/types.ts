@@ -42,6 +42,8 @@ export interface RepoFile {
   begins?: string;
   /** Only for JavaScript, where the name of the file doesn't always say it: it draws a part of the screen, with React or something like it. */
   draws?: true;
+  /** Nobody writes this file by hand: a tool made it, or it's a copy of a library. */
+  made?: true;
   /** Functions, classes and types in this file. Missing when we can't read them in this language yet. */
   symbols?: CodeSymbol[];
   /** True for a file we normally leave out, such as a PDF or a library in "vendor". It's here because a page links to it, and it's never opened. */
