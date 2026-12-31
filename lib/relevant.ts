@@ -10,7 +10,7 @@ const SMALL_WORDS = new Set(("a against all an and any are as at be between by c
 
 /** People and code often use different words for the same thing. */
 const SAME_THING = [
-  "login signin signup sign auth authentication authenticate session password credential account jwt oauth",
+  "login logout signin signup sign auth authentication authenticate session password credential account jwt oauth",
   "pay payment payments checkout billing invoice stripe purchase cart order price",
   "save store storage persist database db sql query model models schema migration repository record",
   "request http fetch api endpoint route routes router routing handler controller url",
@@ -83,6 +83,12 @@ export interface Match {
   called?: string;
 }
 
+/**
+ * "How does a user pay?" is about paying. But "How is a user created?" and "Who can delete a user?" are about the user as well,
+ * and without that word they led to everything that's created or deleted.
+ */
+const ABOUT_USERS = /\buser (gets )?(added|banned|blocked|created|deleted|edited|found|invited|made|registered|removed|saved|stored|updated)\b|\b(add|ban|block|creat|delet|edit|find|invit|mak|register|remov|sav|stor|updat)(e|s|es|n?ing)? ((a|an|the|new|other) )*user\b/i;
+
 /** The words in a question that could be in a name. "staffLogin" gives "staff" and "login" too, unless that word is `known` as it is. */
 function askedWords(question: string, known: (word: string) => boolean = () => false): string[] {
   const plain = question.replace(/\b(log|sign)(s|ged|ging|ed|ing)?[ -](in|on|out|up)\b/gi, "login"); // "logged in" isn't about logs
@@ -91,7 +97,7 @@ function askedWords(question: string, known: (word: string) => boolean = () => f
     return known(word) ? [word] : [word, ...spaced(written).split(" ").filter((part) => part !== "id")];
   });
   // "How is a cookie set?" is about cookies. "set" stands in front of too many names to say anything.
-  return [...new Set(words.filter((w) => w.length > 1 && w !== "set" && w !== "sets" && !SMALL_WORDS.has(w)))];
+  return [...new Set(words.filter((w) => w.length > 1 && w !== "set" && w !== "sets" && (!SMALL_WORDS.has(w) || (w === "user" && ABOUT_USERS.test(question)))))];
 }
 
 /** What a question calls by its name in the code: "useCart", "total()", "cart/total.ts", ".gitignore", "Cart.total" or "App\Cart". */
@@ -186,6 +192,8 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
     if (!score) continue;
     score *= 1 + Math.log2(1 + k.file.importedBy) * 0.08;
     if (k.file.parsedBy === "none" && !aboutTests) score *= 0.6;
+    // A tool wrote "user_service.pb.go" from what people wrote in "user_service.proto", and the work is done in "user_service.go".
+    if (k.file.made) score *= 0.4;
     // "add_submitter_to_stories.rb" once changed the database. How a story is submitted is in the code that does it.
     if (!aboutDatabase && /(^|[/_-])(migrations?|migrate)\//i.test(k.file.path)) score *= 0.4;
     scores.set(k.file.path, { file: k.file, score, words, exact });
