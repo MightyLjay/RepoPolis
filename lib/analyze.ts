@@ -8,6 +8,7 @@ import type { CodeParser } from "./parser.ts";
 import { openingWords } from "./opening.ts";
 import { firstInExamples } from "./readme.ts";
 import { Resolver } from "./resolve.ts";
+import { drawsWithReact } from "./symbols.ts";
 import type { District, Edge, RepoFile, RepoMap, SourceFile } from "./types.ts";
 import { isReadme } from "./words.ts";
 
@@ -103,6 +104,7 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
       external: [...found.external].sort(),
       importedBy: 0,
       ...(about ? { about } : {}),
+      ...(language === "javascript" && drawsWithReact(source.path, source.content) ? { draws: true } : {}),
       ...(refs.symbols ? { symbols: refs.symbols } : {}),
       ...(found.broken.size ? { broken: [...found.broken] } : {}),
     });

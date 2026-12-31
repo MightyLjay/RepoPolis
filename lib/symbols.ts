@@ -195,6 +195,7 @@ const STRING = String.raw`"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?`;
 const COMMENT = String.raw`/\*[\s\S]*?(?:\*/|$)|//[^\n]*`;
 const NOT_CODE: Record<string, RegExp> = {
   go: new RegExp("`[^`]*`?|" + `${STRING}|${COMMENT}`, "g"),
+  javascript: new RegExp("`[^`]*`?|" + `${STRING}|${COMMENT}`, "g"),
   ruby: new RegExp(`${STRING}|#(?!\\{)[^\\n]*`, "g"),
   php: new RegExp(`${STRING}|${COMMENT}|#[^\\n]*`, "g"),
   // C# has strings like @"C:\" where the backslash means nothing.
@@ -218,6 +219,12 @@ export function codeOnly(language: string, content: string): string {
   });
   return language === "php" ? withoutPhpImports(code) : code.replace(IMPORT_LINES[language] ?? IMPORT_LINES_ELSEWHERE, "");
 }
+
+/** Only in React's way of writing can a tag follow right after "return" or "=>". */
+const HANDS_BACK_A_TAG = /(?:\breturn|=>)\s*(?:\(\s*)?<(?:[A-Za-z][\w.:-]*[\s/>]|>)/;
+/** True for a JavaScript file that draws a part of the screen. "App.jsx" says so by its name, and "App.js" only inside. */
+export const drawsWithReact = (path: string, content: string): boolean =>
+  /\.jsx$/i.test(path) || (HANDS_BACK_A_TAG.test(content) && HANDS_BACK_A_TAG.test(codeOnly("javascript", content)));
 
 /**
  * Takes out "use App\Models\User;", which can span lines ("use App\{ Cart, Price };"), in one pass. A pattern

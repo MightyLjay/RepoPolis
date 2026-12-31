@@ -477,3 +477,25 @@ test("a file next to the tests isn't called a test when it only prepares them, h
   const android = await saysIn({ "app/src/test/kotlin/com/google/samples/shop/Orders.kt": "class Orders\n" });
   assert.equal(android("app/src/test/kotlin/com/google/samples/shop/Orders.kt"), "Checks that this works: orders.");
 });
+
+test("a part of the screen is one in JavaScript too, whether its file ends in .jsx or .js", async () => {
+  const is = await purposes({
+    "src/main.jsx": "import App from './App.jsx';\ncreateRoot(document.body).render(<App />);\n",
+    "src/App.jsx": "import Header from './Header.js';\nexport default function App() {\n  return (\n    <Header />\n  );\n}\n",
+    "src/Header.js": "export default function Header() {\n  // Not a string: don't\n  return <h1>Shop</h1>;\n}\n",
+    "src/CartList.js": "class CartList extends Component {\n  addOne() {}\n  render() { return (\n    <ul></ul>\n  ); }\n}\nexport default CartList;\n",
+    "src/Prices.js": "export const Prices = ({ all }) => <><b>{all}</b></>;\n",
+    // Only a helper for parts of the screen, code that writes a page as text, and code that compares two numbers.
+    "src/withRouter.js": "export const withRouter = (Part) => {\n  function WithRouter(props) { return <Part {...props} />; }\n  return WithRouter;\n};\n",
+    "src/Letter.js": "export function Letter() {\n  // return <b>\n  return `return <b>Hi</b>`;\n}\n",
+    "src/Smallest.js": "export function Smallest(a, b) {\n  return a <b ? a : b;\n}\n",
+  });
+  assert.equal(is["src/main.jsx"], "Where the program starts. It leads to App.jsx.");
+  assert.equal(is["src/App.jsx"], "Draws a part of the screen: app.");
+  assert.equal(is["src/Header.js"], "Draws a part of the screen: header.");
+  assert.equal(is["src/CartList.js"], "Draws a part of the screen: cart list.");
+  assert.equal(is["src/Prices.js"], "Draws a part of the screen: prices.");
+  assert.equal(is["src/withRouter.js"], "The code for with router.");
+  assert.equal(is["src/Letter.js"], "The code for letter.");
+  assert.equal(is["src/Smallest.js"], "The code for smallest.");
+});

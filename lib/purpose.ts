@@ -408,8 +408,9 @@ function byContents(file: RepoFile, { to, from }: Around): string {
 
 const isHook = (s: CodeSymbol) => /^use[A-Z]/.test(s.name);
 const doesSomething = ({ name }: CodeSymbol) => DOING.has(wordsOf(name).split(" ")[0]) && !/^(init|setup|run|main)$/i.test(name.replace(/^init.*/, "init")) || /^run$/i.test(name);
-const isComponent = ({ language }: RepoFile) => ["vue", "svelte", "astro", "tsx"].includes(language);
-const drawsOnScreen = (file: RepoFile, outer: CodeSymbol[]) => isComponent(file) && (file.language !== "tsx" || outer.some((s) => s.kind !== "type" && /^[A-Z]/.test(s.name)));
+const isComponent = ({ language, draws }: RepoFile) => ["vue", "svelte", "astro", "tsx"].includes(language) || !!draws;
+/** In React, a part of the screen has a name with a capital. A file can also hold only a helper for one. */
+const drawsOnScreen = (file: RepoFile, outer: CodeSymbol[]) => isComponent(file) && (!["tsx", "javascript"].includes(file.language) || outer.some((s) => s.kind !== "type" && /^[A-Z]/.test(s.name)));
 
 /** The most telling names in a file, as words. Types say less than the code that uses them. Empty when none says anything. */
 function inside(file: RepoFile): string {
