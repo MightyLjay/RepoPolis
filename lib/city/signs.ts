@@ -1,4 +1,5 @@
 // The signs above the city, and plain names for folders to put on them.
+import { isSupporting } from "../relevant.ts";
 import type { CityPlan } from "./layout.ts";
 
 /** A sign floating over a place in the city. Drawn as normal HTML, so text stays sharp at any zoom. */
@@ -98,9 +99,21 @@ export function placeStops(stops: StopOnScreen[], from: number, to: number, take
 /** The point above a folder's buildings that its sign stands on. */
 export const signPoint = ({ rect, mass }: CityPlan["districts"][number]) => ({ x: rect.x + rect.w / 2, y: mass + 2.2, z: rect.z + rect.d / 2 });
 
+/**
+ * The project's own code gets its signs first, and then the rest, each from big to small. A library can have more tests
+ * and documents than code, and then its first view named everything except the code.
+ */
+function priorityOf({ district, rect, buildings }: CityPlan["districts"][number], plan: CityPlan): number {
+  const size = buildings.length + rect.w * rect.d * 0.05;
+  const code = isSupporting(district.path) || district.path.startsWith(".") ? 0 : buildings.filter((i) => plan.buildings[i].file.parsedBy !== "none").length / buildings.length;
+  // Only as big as its share of code: the top folder often has one small "index.js" between twenty settings.
+  const counts = code ? size * code : size;
+  return (code ? 1000 : 0) + (1000 * counts) / (counts + 500);
+}
+
 export function districtSigns(plan: CityPlan, labels: Record<string, string>): Sign[] {
   return plan.districts.map((plot) => {
-    const { district, rect, buildings } = plot;
+    const { district } = plot;
     const text = labels[district.path] || district.label || plainFolderName(district.path);
     return {
       key: `d:${district.path}`,
@@ -108,7 +121,7 @@ export function districtSigns(plan: CityPlan, labels: Record<string, string>): S
       text,
       detail: district.path === "(root)" ? "top folder" : shortPath(district.path),
       kind: "district",
-      priority: buildings.length + rect.w * rect.d * 0.05,
+      priority: priorityOf(plot, plan),
     };
   });
 }

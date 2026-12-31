@@ -254,3 +254,12 @@ test("a name that's too long for its sign is cut between two words", () => {
   // One endless word has no such place.
   assert.equal(shortPath(`${"a".repeat(40)}.ts`, 30), `…${"a".repeat(26)}.ts`);
 });
+
+test("a project's own code gets its signs before its tests, examples and documents", async () => {
+  const many = (folder: string, count: number) => Object.fromEntries(Array.from({ length: count }, (_, i) => [`${folder}/part${i}.js`, "export const one = 1;\n".repeat(40)]));
+  const plan = planCity(await mapOf({ ...many("tests", 60), ...many("examples/shop", 30), ...many("docs/pages", 40), ...many(".github/scripts", 20), ...many("lib", 4), ...many("src/api", 12), "assets/notes.txt": "one", "index.js": "export const all = 1;\n",
+    ...Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`setting${i}.json`, "{\n}\n".repeat(40)])) }));
+  const folders = districtSigns(plan, {}).sort((a, b) => b.priority - a.priority).map((s) => s.key.slice(2).split("/")[0]);
+  assert.deepEqual(folders.slice(0, 3), ["src", "lib", "(root)"], "its code, the folder with the most of it first");
+  assert.equal(folders[3], "tests", "and then the rest, the biggest first");
+});
