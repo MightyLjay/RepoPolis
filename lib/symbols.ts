@@ -1,24 +1,74 @@
 // Finds the functions, classes and other named parts inside a file. In the city these are the
 // floors of a building. They also show which files use each other without an import.
+import type { Node } from "web-tree-sitter";
 import type { CodeSymbol, SymbolKind } from "./types.ts";
 
 /**
  * Tree-sitter patterns per kind of symbol. @name is its name, @def the whole piece of code,
- * and @end the part it ends with, when that isn't inside @def.
+ * and @end the part it ends with, when that isn't inside @def. With a @helper, `isWrappedFunction` has the last word.
  * "container" holds other symbols without being one itself, like Rust's `impl`.
  */
 type SymbolQueries = Partial<Record<SymbolKind | "container", string[]>>;
 
 const def = (node: string, name = "name: (_) @name") => `(${node} ${name}) @def`;
 
+const FUNCTION = "[(arrow_function) (function_expression)]";
+const NAMED = [
+  (value: string) => `(variable_declarator name: (identifier) @name value: ${value}) @def`,
+  (value: string) => `(assignment_expression left: (member_expression property: (property_identifier) @name) right: ${value}) @def`,
+];
+// A function that's handed to a helper first: "exports.login = asyncHandler(async (req, res) => {})" in a server,
+// and "const Button = memo(forwardRef((props, ref) => {}))" in React.
+const WRAPPED = [FUNCTION, `(call_expression arguments: (arguments ${FUNCTION}))`].map((inner) => `(call_expression arguments: (arguments ${inner})) @helper`);
+
+/** Helpers that a server puts around the code for each request: asyncHandler, expressAsyncHandler, catchAsync, tryCatch. */
+const AROUND_REQUESTS = /^async|Async|^(try|catch|wrap)[A-Z]/;
+/** What these make is a value, a timer, or a page that's fetched later: not a function of this file. */
+const MAKES_VALUE = /^(computed|signal|atom|effect|ref|shallowRef|reactive|createContext|set(Timeout|Interval|Immediate)|lazy\w*|defineAsyncComponent)$/;
+const MEMBER_HELPERS = /^(React\.(memo|forwardRef|cache)|(_|lodash)\.(debounce|throttle|memoize|once|curry))$/;
+
+/**
+ * Whether the thing with this name is the function inside `call`. "const names = list.map((x) => x.name)" is a value.
+ * So is "const calls = countCalls(() => {})" somewhere in a test, so a plain name only counts when other files get it too.
+ */
+export function isWrappedFunction(name: string, call: Node, isShared: () => boolean): boolean {
+  let around = false;
+  for (let next: Node | null = call; next; ) {
+    const helper = next.childForFieldName("function");
+    if (!helper || !(helper.type === "identifier" ? !MAKES_VALUE.test(helper.text) : MEMBER_HELPERS.test(helper.text))) return false;
+    around ||= AROUND_REQUESTS.test(helper.text);
+    const [first, second]: (Node | null)[] = (next.childForFieldName("arguments")?.namedChildren ?? []).filter((n) => n?.type !== "comment");
+    const inside: Node | null = first?.type === "string" ? second : first; // createAsyncThunk("cart/add", async () => {})
+    if (inside?.type === "call_expression") {
+      next = inside;
+      continue;
+    }
+    if (inside?.type !== "arrow_function" && inside?.type !== "function_expression") return false;
+    // "const Home = lazy(() => import('./Home'))" is only the way to another file.
+    if (/^import\b/.test(inside.childForFieldName("body")?.text.slice(0, 7) ?? "")) return false;
+    return around || /^[A-Z]\w*[a-z]/.test(name) || isShared();
+  }
+  return false;
+}
+
+/** The names in a list like "export { login, logout }" or "module.exports = { login }", for a whole file. */
+export const listedExports = (content: string): Set<string> =>
+  new Set([...content.matchAll(/\bexport\s{0,9}\{([^}]{0,5000})\}|\bmodule\.exports\s{0,9}=\s{0,9}(?:\{([^}]{0,5000})\}|(\w+))|\bexport\s{1,9}default\s{1,9}(\w+)/g)]
+    .flatMap((found) => found.slice(1).flatMap((names) => names?.split(/\W+/) ?? [])));
+
+/** True when a JavaScript file hands this name to other files, right there or in such a list. */
+export function sharesName(name: string, def: Node, listed: () => Set<string>): boolean {
+  if (def.type === "assignment_expression") return /\bexports$/.test(def.childForFieldName("left")?.childForFieldName("object")?.text ?? "");
+  if (def.parent?.parent?.type === "export_statement") return true;
+  return listed().has(name);
+}
+
 const JS_SYMBOLS: SymbolQueries = {
   function: [
     def("function_declaration"),
     def("generator_function_declaration"),
-    // const save = () => {}
-    "(variable_declarator name: (identifier) @name value: [(arrow_function) (function_expression)]) @def",
-    // exports.save = function () {}
-    "(assignment_expression left: (member_expression property: (property_identifier) @name) right: [(arrow_function) (function_expression)]) @def",
+    // const save = () => {} and exports.save = function () {}
+    ...NAMED.flatMap((named) => [FUNCTION, ...WRAPPED].map(named)),
   ],
   class: [def("class_declaration")],
   method: [def("method_definition")],

@@ -15,6 +15,40 @@ test("TypeScript functions, arrow functions, classes and types are listed", asyn
   );
 });
 
+test("a function that's handed to a helper is a floor too", async () => {
+  // Express controllers, which are often nothing but these.
+  assert.deepEqual(await floors("auth.js", `exports.login = asyncHandler(async (req, res) => {
+  const check = () => {};
+});
+module.exports.logout = wrap(function (req, res) {});
+userController.save = catchAsync(async (req) => {});
+const getAll = expressAsyncHandler(async (req) => {});`), ["function login:1+3", "function logout:4+1", "function save:5+1", "function getAll:6+1"]);
+  // React, one helper inside another.
+  assert.deepEqual(await floors("Button.tsx", `export const Button = memo(forwardRef<A, B>(({ a }, ref) => {
+  const click = () => {};
+  return <a />;
+}));
+const Page = React.memo(React.forwardRef((p, ref) => <a />));
+export const getUser = cache(async (id: string) => {});
+export const addToCart = createAsyncThunk("cart/add", async () => {});`), ["function Button:1+4", "function Page:5+1", "function getUser:6+1", "function addToCart:7+1"]);
+  // Shared in a list at the end.
+  assert.deepEqual(await floors("a.js", "const one = make(() => 1);\nconst two = make(() => 2);\nconst three = make(() => 3);\nexport { one, x as two };"), ["function one:1+1", "function two:2+1"]);
+  assert.deepEqual(await floors("a.js", "const one = make(() => 1);\nconst two = make(() => 2);\nmodule.exports = { one };"), ["function one:1+1"]);
+});
+
+test("a value that's made with a function isn't a floor", async () => {
+  assert.deepEqual(await floors("a.js", `export const names = list.map((x) => x.name);
+export const timer = setTimeout(() => {}, 5);
+export const total = computed(() => 1);
+export const table = pgTable("t", {}, () => []);
+const calls = countCalls(() => {});
+const Home = lazy(() => import("./Home"));
+const Shop = onScreen(() => import("./Shop"));
+const server = app.listen(3000, () => {});
+const answer = await asyncTry(() => {});
+const done = asyncHandler();`), []);
+});
+
 test("Python functions inside a class are methods", async () => {
   assert.deepEqual(await floors("a.py", "class K:\n    def m(self):\n        pass\n\n@app.route('/')\ndef home():\n    pass"), [
     "class K:1+3", "method K.m:2+2", "function home:6+2",

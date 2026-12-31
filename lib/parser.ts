@@ -2,7 +2,7 @@
 // This runs on the server and in the browser, so it never looks for files itself:
 // each place passes in a WasmSource that says where tree-sitter's files are.
 import { LANGUAGES, cleanSpec, expandUse } from "./languages.ts";
-import { SYMBOL_QUERIES, arrangeSymbols, pagePartName, type FoundSymbol } from "./symbols.ts";
+import { SYMBOL_QUERIES, arrangeSymbols, isWrappedFunction, listedExports, pagePartName, sharesName, type FoundSymbol } from "./symbols.ts";
 import { repairGrammar } from "./grammar-fixes.ts";
 import type { CodeSymbol, ParsedBy } from "./types.ts";
 import type { Language, Node, Parser, Query } from "web-tree-sitter";
@@ -298,6 +298,7 @@ function withTreeSitter(language: string, loaded: LoadedLanguage, content: strin
   const urls: UrlRef[] = [];
   const inside: TreeResult["inside"] = [];
   const found: FoundSymbol[] = [];
+  let listed: Set<string> | undefined; // only looked up when it's needed, and once for the whole file
   try {
     const matches = loaded.query.matches(tree.rootNode, { progressCallback: late });
     if (late()) throw new TooSlow();
@@ -310,6 +311,8 @@ function withTreeSitter(language: string, loaded: LoadedLanguage, content: strin
         const name = symbol === "part" && whole ? pagePartName(get("name")!.text, whole.text) : get("name")?.text;
         // In Dart the body of a function sits next to its first line, not inside it.
         const last = get("end") ?? whole;
+        const helper = get("helper");
+        if (helper && name && whole && !isWrappedFunction(name, helper, () => sharesName(name, whole, () => (listed ??= listedExports(content))))) continue;
         if (name && whole && last) found.push({ kind: symbol, name, start: whole.startPosition.row, end: last.endPosition.row });
         continue;
       }

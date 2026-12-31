@@ -294,7 +294,8 @@ function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames }:
   }
 
   if (/(^|\/)(migrations?|migrate)\//i.test(path) && !/^(__init__|env)$/.test(base)) {
-    const step = wordsOf((/^(migration|up|down|index)$/.test(base) ? folderOf(path) : base).replace(/^[\dT_-]+/, "")).replace(/^auto \d.*$/, "");
+    // "20240105_add_users", and Alembic's "834b1a697901_user_tokens".
+    const step = wordsOf((/^(migration|up|down|index)$/.test(base) ? folderOf(path) : base).replace(/^((?=[a-f]*\d)[\da-f]{8,16}_|[\dT_-]+)/, "")).replace(/^auto \d.*$/, "");
     return `One step in building the database${step ? `: ${step}` : ""}.`;
   }
   if (/(^|\/)meta\/\d+_snapshot\.json$/.test(path)) return "What the database looked like after one step in building it. A tool writes it.";

@@ -202,6 +202,9 @@ test("other files are explained by where they are, what's inside and what they l
     "app/(shop)/orders/[id]/page.tsx": "export default function Page() { return <p />; }\n",
     "app/api/ask/route.ts": "export async function POST() {}\n",
     "db/migrations/001_add_users.sql": "CREATE TABLE users (id int);\n",
+    "db/migrations/834b1a697901_user_tokens.py": "x = 1\n",
+    "db/migrations/feedback_forms.py": "x = 1\n",
+    "controllers/orders.js": "exports.getOrders = asyncHandler(async (req, res) => {});\nexports.cancelOrder = asyncHandler(async (req, res) => {});\n",
     "images/logo.png": "",
     "guide.html": '<title>How to bake</title><img src="images/logo.png">',
     "docs/start.md": "# Getting started\n",
@@ -222,6 +225,9 @@ test("other files are explained by where they are, what's inside and what they l
   assert.equal(is["app/(shop)/orders/[id]/page.tsx"], "The page at /orders/[id].");
   assert.equal(is["app/api/ask/route.ts"], "Answers requests to /api/ask.");
   assert.equal(is["db/migrations/001_add_users.sql"], "One step in building the database: add users.");
+  assert.equal(is["db/migrations/834b1a697901_user_tokens.py"], "One step in building the database: user tokens.");
+  assert.equal(is["db/migrations/feedback_forms.py"], "One step in building the database: feedback forms.");
+  assert.equal(is["controllers/orders.js"], "What it does: get orders and cancel order.");
   assert.equal(is["images/logo.png"], "A picture, shown by guide.html.");
   assert.equal(is["guide.html"], 'The page "How to bake".');
   assert.equal(is["docs/start.md"], 'A document: "Getting started".');
