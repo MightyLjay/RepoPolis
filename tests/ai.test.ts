@@ -10,12 +10,13 @@ import { answerBySearch, highlightsTour, suggestQuestions } from "../lib/local-a
 import { relevantFiles, wordIndex } from "../lib/relevant.ts";
 import { plainFolderName } from "../lib/city/signs.ts";
 import { foldersToRead } from "../lib/purpose.ts";
+import { firstInExamples } from "../lib/readme.ts";
 import { searchMap } from "../lib/search.ts";
 import { hideSecrets, isSecretFile } from "../lib/secrets.ts";
 import { onLines } from "../lib/long-names.ts";
 import { checkAnswer, diagramOf, stopOf, toMermaid, wordOfAll, type Answer } from "../lib/tour.ts";
 import type { RepoMap } from "../lib/types.ts";
-import { mapOf } from "./helpers.ts";
+import { mapOf, quickest } from "./helpers.ts";
 
 const SHOP: Record<string, string> = {
   "README.md": "# Corner shop\nSells bread.",
@@ -600,4 +601,40 @@ test("a diagram that doesn't fit gets its long names on several lines, split bet
   assert.equal(toMermaid(diagram, { direction: "LR", narrow: true, bare: true }), 'flowchart LR\n  n0["Session<br/>Delegate.swift"]\n  n1["a br/ b"]\n  n0 --> n1');
   assert.equal(wordOfAll(diagram), "uses");
   assert.equal(wordOfAll({ ...diagram, arrows: [...diagram.arrows, { from: "b", to: "a", label: "shows" }] }), "", "then every arrow keeps its own word");
+});
+
+test("the first tour of a library starts with what the examples in its readme use first", async () => {
+  const example = (code: string, tag = "php") => `\`\`\`${tag}\n${code}\n\`\`\`\n`;
+  const library = {
+    "composer.json": '{ "autoload": { "psr-4": { "Post\\\\": "src/" } } }',
+    "src/Client.php": "<?php\nnamespace Post;\nclass Client { function send() {} }\n",
+    "src/Letter.php": "<?php\nnamespace Post;\nclass Letter {}\n",
+    "src/Handler/Stream.php": "<?php\nnamespace Post\\Handler;\nuse Post\\Client;\nuse Post\\Letter;\nclass Stream { function run(Client $c, Letter $l) {} }\n",
+    "tests/ClientTest.php": "<?php\nclass FirstTest {}\n",
+  };
+  const door = async (readme: string, more: Record<string, string> = {}) => {
+    const { path, caption } = highlightsTour(await mapOf({ "README.md": readme, ...library, ...more })).stops.find((s) => s.title === "The front door")!;
+    return `${path} ${/examples in the readme/.test(caption) ? "from the readme" : /No file has a name/.test(caption) ? "a guess" : "by its name"}`;
+  };
+  assert.equal(await door("# Post"), "src/Handler/Stream.php a guess");
+  const start = `# Post\n${example("composer require post/Stream", "bash")}${example("use Post\\Letter;\n\n// A Letter needs a Stream\n$client = new \\Post\\Client('Stream');\n$client->send(new Letter());")}`;
+  assert.equal(await door(start), "src/Client.php from the readme");
+  // Text around the examples, a test's name, and a name that's nowhere or everywhere, don't count.
+  assert.equal(await door("Use a `Letter` with the Stream."), "src/Handler/Stream.php a guess");
+  assert.equal(await door(example("FirstTest::run(); Nothing::here(); Letter::write();")), "src/Letter.php from the readme");
+  const everywhere = Object.fromEntries([1, 2, 3, 4, 5].map((n) => [`src/part${n}/Part.php`, `<?php\nclass Part { }\n`]));
+  assert.equal(await door(example("new Part(); new Letter();"), everywhere), "src/Letter.php from the readme");
+  // A file that says by its name that it's the start comes first, unless there's nothing in it.
+  assert.equal(await door(start, { "src/main.php": "<?php\nuse Post\\Client;\nnew Client();\n" }), "src/main.php by its name");
+  assert.equal(await door(start, { "src/test.php": "<?php\nclass Post {}\n" }), "src/test.php by its name", "this project is called test");
+  assert.equal(await door(start, { "src/test.h": "#define TEST 1\n" }), "src/Client.php from the readme");
+});
+
+test("a readme that's made to cause trouble doesn't keep the server busy", async () => {
+  const { files } = await mapOf({ "src/Client.php": "<?php\nclass Client {}\n" });
+  const tricks = ['"' + "\\".repeat(40), '"' + '\\"'.repeat(19_000), "\"'`".repeat(13_000), `using ${"a.".repeat(19_000)}`, "```\n".repeat(9000)];
+  for (const trick of tricks) {
+    const readme = `\`\`\`php\n${trick}\nnew Client();\n\`\`\`\n`;
+    assert.ok(quickest(100, () => () => firstInExamples(readme, files, "x")) < 100, trick.slice(0, 20));
+  }
 });

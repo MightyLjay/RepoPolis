@@ -38,6 +38,8 @@ export interface RepoFile {
   importedBy: number;
   /** What its author wrote about it: the first sentence at the top of the file, or the title of a document. Missing when there's none. */
   about?: string;
+  /** Only for a readme: the file with the first name of this project that its examples use. People who use a library start there. */
+  begins?: string;
   /** Functions, classes and types in this file. Missing when we can't read them in this language yet. */
   symbols?: CodeSymbol[];
   /** True for a file we normally leave out, such as a PDF or a library in "vendor". It's here because a page links to it, and it's never opened. */

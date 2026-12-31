@@ -5,7 +5,7 @@ import { isGeneral, relevantFiles, wordsIn, type Match } from "./relevant.ts";
 import { isSecretFile } from "./secrets.ts";
 import { diagramOf, type Answer, type Stop } from "./tour.ts";
 import type { RepoFile, RepoMap } from "./types.ts";
-import { count, nameOfFile, namesOfFiles } from "./words.ts";
+import { count, isInFolder, isReadme, nameOfFile, namesOfFiles } from "./words.ts";
 
 export function answerBySearch(map: RepoMap, question: string): Answer {
   const matches = relevantFiles(map, question, 6);
@@ -83,8 +83,7 @@ const FIRST_OF_A_SITE = new Map([
 const isStyle = (f: RepoFile) => /^(css|scss|sass|less)$/.test(f.language);
 
 const depth = (f: RepoFile) => f.path.split("/").length;
-/** True in a folder with the name of the project itself, such as "packages/zod" in Zod. */
-const isInOwn = (f: RepoFile, map: RepoMap) => f.path.toLowerCase().split("/").slice(0, -1).includes(map.repo.name.toLowerCase());
+const isInOwn = (f: RepoFile, map: RepoMap) => isInFolder(map.repo.name, f.path);
 
 /**
  * The file a project most likely starts with, and why we think so. From a real front door you can walk to much of the
@@ -92,6 +91,7 @@ const isInOwn = (f: RepoFile, map: RepoMap) => f.path.toLowerCase().split("/").s
  * wins: "src/index.ts" is the door of the project, "src/jsx/index.ts" only that of one of its folders. When two are as
  * close and one opens the other, the walk starts at the one that opens: "public/index.php" before "bootstrap/app.php".
  * A project with many packages starts in the one with its own name: "packages/formik", and not "packages/formik-native".
+ * A library often has no such file. Then it's the first one that the examples in its readme use.
  */
 function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, number>): { file: RepoFile; why: string; isGuess?: boolean } | null {
   const site = allCode.find((f) => FIRST_OF_A_SITE.has(f.path));
@@ -122,18 +122,23 @@ function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, numbe
     const opens = (a: RepoFile, b: RepoFile) => next.get(a.path)?.includes(b.path) ?? false;
     return doors.find((f) => depth(f) === depth(door) && isInOwn(f, map) === isInOwn(door, map) && isFirst(f) === isFirst(door) && opens(f, door) && !opens(door, f)) ?? door;
   };
-  const withName = code.filter((f) => isFirst(f) || isNamesake(f) || stem(f).toLowerCase() === project);
+  const plain = project.replace(/[-.](js|ts|py|go|rs|rb|php|net|swift)$/, ""); // "Immutable.js" in the project immutable-js
+  const withName = code.filter((f) => isFirst(f) || isNamesake(f) || [project, plain].includes(stem(f).toLowerCase()));
   const written = withName.filter((f) => !/(^|\/)dist\//.test(f.path)); // a tool made what's in "dist"
   const named = first(written.length ? written : withName);
-  if (named) return { file: named, why: isFirst(named) ? "Judging by its name, the project starts here." : "It has the name of the project itself, so that's most likely where it starts." };
+  const inExample = map.files.filter((f) => f.begins && (depth(f) === 1 || isInOwn(f, map))).sort((a, b) => depth(a) - depth(b))[0]?.begins;
+  const shown = code.find((f) => f.path === inExample);
+  // "Moya.h" has nothing in it and leads nowhere, and "okcurl" is only a tool that comes with OkHttp.
+  const isBetter = shown && named && ((!isFirst(named) && !roads(named) && !named.symbols?.length) || (isInOwn(shown, map) && !isInOwn(named, map)));
+  if (named && !isBetter) return { file: named, why: isFirst(named) ? "Judging by its name, the project starts here." : "It has the name of the project itself, so that's most likely where it starts." };
   const pack = first(code.filter((f) => stem(f) === "__init__" && f.path.includes("/")));
   if (pack) return { file: pack, why: `Python opens this file first when other code asks for "${pack.path.split("/").at(-2)}".` };
+  if (shown) return { file: shown, why: "It's the first file that the examples in the readme use, so that's where people start with this project." };
   const most = [...code].sort((a, b) => roads(b) - roads(a))[0];
   return most ? { file: most, isGuess: true, why: `No file has a name that says where the project starts, so ${roads(most) ? "begin with the one that uses the most others" : "this is just a place to begin"}.` } : null;
 }
 
 // What a first tour can stop at.
-const isReadme = (f: RepoFile) => /^readme/i.test(nameOfFile(f.path));
 const isCode = (f: RepoFile) => !isUnread(f) && f.parsedBy !== "none" && !isSupporting(f.path);
 const isTestCode = (f: RepoFile) => f.parsedBy !== "none" && isTest(f.path);
 

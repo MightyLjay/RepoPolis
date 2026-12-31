@@ -22,3 +22,6 @@ export const partOnly = ({ notMapped }: { notMapped?: number }) =>
   `This project is very big, so ${notMapped ? count(notMapped, "file") : "a part of it"} ${notMapped && notMapped > 1 ? "aren't" : "isn't"} on the map. Sample files and tests were left out first.`;
 
 export const nameOfFile = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+export const isReadme = ({ path }: { path: string }) => /^readme/i.test(nameOfFile(path));
+/** True in a folder with the name of the project itself, such as "packages/zod" in Zod. */
+export const isInFolder = (name: string, path: string) => path.toLowerCase().split("/").slice(0, -1).includes(name.toLowerCase());

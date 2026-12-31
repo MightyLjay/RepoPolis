@@ -6,7 +6,7 @@ import { filesByUse } from "./city/floors.ts";
 import { mainSymbol, outerSymbols } from "./opening.ts";
 import { isSecretFile } from "./secrets.ts";
 import type { CodeSymbol, RepoFile, RepoMap } from "./types.ts";
-import { nameOfFile } from "./words.ts";
+import { isReadme, nameOfFile } from "./words.ts";
 
 export interface Purpose {
   text: string;
@@ -147,7 +147,6 @@ export function purposesOf(map: RepoMap): Map<string, Purpose> {
 /** Every folder with its files, in the order that's best to read: the top folder, then the project's own code, then tests, examples and documents. */
 export function foldersToRead(map: RepoMap): { path: string; files: RepoFile[] }[] {
   const inside = new Map<string, RepoFile[]>(map.districts.map((d) => [d.path, []]));
-  const isReadme = (f: RepoFile) => /^readme/i.test(nameOfFile(f.path));
   for (const f of filesByUse(map.files).sort((a, b) => Number(isReadme(b)) - Number(isReadme(a)))) inside.get(f.district)?.push(f);
   const beside = besideTheCode(map);
   const place = (path: string) => (path === "(root)" ? 0 : path.startsWith(".") ? 3 : beside(`${path}/`) ? 2 : 1);

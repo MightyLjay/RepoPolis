@@ -6,8 +6,10 @@ import { languageOf } from "./languages.ts";
 import { NameIndex, goAliases, type ReadFile, type ImportedFolder } from "./names.ts";
 import type { CodeParser } from "./parser.ts";
 import { openingWords } from "./opening.ts";
+import { firstInExamples } from "./readme.ts";
 import { Resolver } from "./resolve.ts";
 import type { District, Edge, RepoFile, RepoMap, SourceFile } from "./types.ts";
+import { isReadme } from "./words.ts";
 
 export interface AnalyzeInput {
   repo: RepoMap["repo"];
@@ -118,6 +120,11 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
 
   // Busy roads: how many files lead to each file.
   for (const e of edges) if (e.kind === "file") byPath.get(e.to)!.importedBy++;
+
+  for (const { source } of read) {
+    const begins = isReadme(source) && firstInExamples(source.content, files, input.repo.name);
+    if (begins) byPath.get(source.path)!.begins = begins;
+  }
 
   const districts = assignDistricts(files);
 

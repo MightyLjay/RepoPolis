@@ -8,7 +8,7 @@ import { mapOf } from "./helpers.ts";
 
 /** A bit of everything a map can say: the author's words in several languages, pieces, roads, links and settings. */
 const SAMPLE = {
-  "README.md": "# Corner shop\n\nSee [the rules](docs/rules.md).\n",
+  "README.md": "# Corner shop\n\nSee [the rules](docs/rules.md).\n\n```js\nopenShop();\n```\n",
   "docs/rules.md": "---\ntitle: House rules\n---\n\nBe kind.\n",
   "index.html": '<!doctype html><title>Corner shop</title><link rel="stylesheet" href="style.css"><script src="src/index.js"></script>\n',
   "style.css": "/* Colours of the shop. */\nbody { color: green }\n",
@@ -32,5 +32,5 @@ test("saved maps from before an improvement aren't used any more", async () => {
   const version = mapKey({ owner: "corner", name: "shop", ref: "" }, "c".repeat(40)).split(":")[1];
   // When this fails, the same files give another map than before. If it's better, or has another shape, raise VERSION in
   // lib/server/maps.ts by one. Then put the new version and the new print here.
-  assert.deepEqual({ version, print }, { version: "13", print: "e912afe79bb8" });
+  assert.deepEqual({ version, print }, { version: "14", print: "1fa67c8a941b" });
 });
