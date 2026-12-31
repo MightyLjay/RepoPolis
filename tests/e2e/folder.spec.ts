@@ -1,5 +1,6 @@
 // A folder from the visitor's own computer: read by a worker, with WebAssembly, and never sent anywhere.
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import type { Page } from "@playwright/test";
 import type { RepoMap } from "../../lib/types.ts";
 import { ask, expect, expectCity, panel, pickFolder, searchBox, test } from "./browser.ts";
 import { SHOP } from "./project.ts";
@@ -131,4 +132,37 @@ test("a small project suggests a question about itself, and a click answers it",
   await searchBox(page).click();
   await page.getByRole("option", { name: "How is a patient added?" }).click();
   await expect(panel(page, "How is a patient added?")).toContainText("Look at add_patient on line 5.");
+});
+
+/** The scripts that the start page asks for in its HTML. What it asks for later isn't one of them. */
+const firstScripts = async (page: Page) => [...new Set((await (await page.request.get("/")).text()).match(/\/_next\/static\/[^"]+\.js/g))];
+
+test("the form of the start page doesn't wait for the code of the city and the folders", async ({ page }) => {
+  const code = (await Promise.all((await firstScripts(page)).map(async (path) => (await page.request.get(path)).text()))).join("\n");
+  expect(code).toContain("See any codebase as a city");
+  for (const later of ["Your browser couldn't open that folder", "This city is RepoPolis"]) expect(code).not.toContain(later);
+});
+
+test.describe("when only the first part of the start page arrives", () => {
+  test.use({ expected: /Failed to load resource|Failed to load chunk|ChunkLoadError/ });
+  test("the form works, and a folder says what to do", async ({ page }, info) => {
+    const first = await firstScripts(page);
+    await page.route("**/_next/static/**/*.js", (route) => (first.includes(new URL(route.request().url()).pathname) ? route.fallback() : route.abort("internetdisconnected")));
+    await page.goto("/");
+    await page.getByRole("textbox", { name: "GitHub link" }).fill("https://example.com/nothing");
+    await page.getByRole("button", { name: "Build the city" }).click();
+    await expect(page.getByText("Use a link like github.com/owner/repo")).toBeVisible();
+
+    const folder = info.outputPath("hospital");
+    await mkdir(folder, { recursive: true });
+    await writeFile(`${folder}/hospital.py`, "def add_patient():\n    return 1\n");
+    await page.locator("input[type=file]").setInputFiles(folder);
+    await expect(page.getByText("The folder reader couldn't start. Check your connection and try again.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Pick a folder" })).toBeEnabled();
+
+    // And that's all you have to do.
+    await page.unroute("**/_next/static/**/*.js");
+    await page.locator("input[type=file]").setInputFiles(folder);
+    await expect(page).toHaveURL("/folder", { timeout: 30_000 });
+  });
 });

@@ -1,27 +1,23 @@
 "use client";
 
-import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { districtSigns } from "../lib/city/signs.ts";
-import type { CameraHandle } from "../components/city/camera.tsx";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import { Mark } from "../components/mark.tsx";
-import { useMedia } from "../components/use-media.ts";
-import { planCity } from "../lib/city/layout.ts";
-import { highways } from "../lib/city/roads.ts";
-import { canShow3D } from "../lib/city/webgl.ts";
-import { lazyScene } from "../components/city/load-scene.ts";
-import { SceneGuard } from "../components/city/scene-guard.tsx";
-import type { Pick } from "../lib/city/picking.ts";
-import { mapFolder, prepareReader, readDropped, readFileList, readHandle, type PickedFolder } from "../lib/folder.ts";
-import { OWN_REPO, cityPath, rememberFolder } from "../lib/source.ts";
-import { savedNight } from "../lib/time-of-day.ts";
-import type { RepoMap } from "../lib/types.ts";
+import type { PickedFolder } from "../lib/folder.ts";
+import { cityPath, rememberFolder } from "../lib/source.ts";
 import { count } from "../lib/words.ts";
 
-const Scene = lazyScene();
+/** Comes after the form, which is what the page is for. Without it, for example on a bad connection, the page works the same. */
+const DemoCity = dynamic(() => import("../components/demo-city.tsx").then((city) => city.DemoCity, () => () => null), { ssr: false });
 
 const EXAMPLES = ["sindresorhus/ky", "pallets/flask", "gin-gonic/gin"];
+
+/** Most visitors paste a link, so the code that reads a folder comes after the page itself. */
+const folderCode = () => import("../lib/folder.ts").catch(() => { throw new Error("The folder reader couldn't start. Check your connection and try again."); });
+type FolderCode = Awaited<ReturnType<typeof folderCode>>;
+/** Gets everything ready while someone is still choosing a folder. When it fails, opening the folder says so. */
+const prepareReader = () => void folderCode().then((code) => code.prepareReader(), () => {});
 
 // Only Chrome and Edge have this, and TypeScript doesn't know about it yet.
 type FolderPicker = () => Promise<FileSystemDirectoryHandle>;
@@ -40,6 +36,8 @@ export default function Home() {
 
   // React has no prop for this one: it turns a file input into a folder input.
   useEffect(() => folderInput.current?.setAttribute("webkitdirectory", ""), []);
+  // Now already, so a folder also opens when the connection is gone by then.
+  useEffect(() => void folderCode().catch(() => {}), []);
 
   function openRepo(link: string) {
     setFolderError("");
@@ -54,15 +52,16 @@ export default function Home() {
     }
   }
 
-  async function openFolder(read: () => Promise<PickedFolder>) {
+  async function openFolder(read: (code: FolderCode) => Promise<PickedFolder>) {
     setBusy("Looking through the folder…");
     setLinkError("");
     setFolderError("");
     router.prefetch("/folder");
     try {
-      const folder = await read();
+      const code = await folderCode();
+      const folder = await read(code);
       setBusy(`Reading ${count(folder.files.length, "file")}…`);
-      const map = await mapFolder(folder, (done, of) => setBusy(`Read ${done.toLocaleString("en")} of ${count(of, "file")}…`));
+      const map = await code.mapFolder(folder, (done, of) => setBusy(`Read ${done.toLocaleString("en")} of ${count(of, "file")}…`));
       setBusy("Opening the city…");
       rememberFolder(map, folder.files);
       router.push("/folder");
@@ -83,7 +82,7 @@ export default function Home() {
       if ((err as Error).name !== "AbortError") setFolderError("Your browser wouldn't open that folder. Try dragging it onto the page.");
       return; // AbortError just means they closed the window
     }
-    openFolder(() => readHandle(handle));
+    openFolder((code) => code.readHandle(handle));
   }
 
   function onDrop(e: DragEvent) {
@@ -92,7 +91,7 @@ export default function Home() {
     if (busy) return;
     const entry = e.dataTransfer.items[0]?.webkitGetAsEntry();
     if (!entry?.isDirectory) return setFolderError("Drop a whole folder, not a single file. If it's a zip, unzip it first.");
-    openFolder(() => readDropped(entry as FileSystemDirectoryEntry));
+    openFolder((code) => code.readDropped(entry as FileSystemDirectoryEntry));
   }
 
   return (
@@ -155,7 +154,7 @@ export default function Home() {
             onChange={(e) => {
               const picked = [...(e.target.files ?? [])];
               e.target.value = ""; // so picking the same folder again still counts as a change
-              if (picked.length) openFolder(async () => readFileList(picked));
+              if (picked.length) openFolder((code) => code.readFileList(picked));
             }}
           />
         </div>
@@ -164,57 +163,5 @@ export default function Home() {
       {/* After the form, so the Tab key and screen readers get to the form first. It's drawn behind it. */}
       <DemoCity />
     </main>
-  );
-}
-
-const NOTHING = new Set<number>();
-
-/** The app's own code as a slowly turning city. Click a building or a sign to go in. The page works the same without it. */
-function DemoCity() {
-  const router = useRouter();
-  const [hovered, setHovered] = useState<number | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [map, setMap] = useState<RepoMap | null>(null);
-  const small = useMedia("(max-width: 820px)");
-  const reducedMotion = useMedia("(prefers-reduced-motion: reduce)");
-  const prefersDark = useMedia("(prefers-color-scheme: dark)");
-  const [chosen] = useState(savedNight);
-  const camera = useRef<CameraHandle>(null);
-  useEffect(() => {
-    if (!canShow3D()) return;
-    fetch("/demo-map.json").then((res) => res.json()).then(setMap, () => {});
-  }, []);
-  const plan = useMemo(() => map && planCity(map), [map]);
-  const roads = useMemo(() => (map && plan ? highways(plan, map.edges, 12) : []), [map, plan]);
-  const signs = useMemo(() => (plan ? districtSigns(plan, {}) : []), [plan]);
-  if (!plan || failed) return null;
-  const enter = (kind: "file" | "folder", path: string) => router.push(`/${OWN_REPO}?${kind}=${encodeURIComponent(path).replaceAll("%2F", "/")}`);
-  const onPick = (pick: Pick) => {
-    if (pick?.kind === "building") enter("file", plan.buildings[pick.index].file.path);
-    if (pick?.kind === "district") enter("folder", plan.districts[pick.index].district.path);
-  };
-  return (
-    <SceneGuard onFail={() => setFailed(true)}>
-      <Scene
-        plan={plan}
-        night={chosen ?? prefersDark}
-        lit={NOTHING}
-        selected={null}
-        hovered={hovered}
-        roads={roads}
-        roadsKey="demo"
-        signs={signs}
-        covered={small ? 0 : -520}
-        coveredBelow={small ? window.innerHeight * 0.5 : 0}
-        reducedMotion={reducedMotion}
-        showcase
-        camera={camera}
-        onHover={(pick) => setHovered(pick?.kind === "building" ? pick.index : null)}
-        onPick={onPick}
-        onSign={(sign) => enter("folder", sign.key.slice(2))}
-        onLost={setFailed}
-      />
-      <p className="start-caption">This city is RepoPolis&apos;s own code. <Link href={`/${OWN_REPO}`}>Walk in</Link></p>
-    </SceneGuard>
   );
 }

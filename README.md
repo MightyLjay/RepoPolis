@@ -101,6 +101,7 @@ The 3D city is split in two. The maths knows nothing about 3D libraries, so it c
 | `components/city/open-building.ts` | Draws the opened building with its furniture, people and roof garden, in one draw call |
 | `components/city/street-life.ts`, `glow.ts` | Street lamps, sailboats, soft shadows, and the light on the ground around an answer |
 | `components/city/scene.tsx`, `camera.tsx`, `signs.tsx` | Put it together: light, time of day, camera and the signs above the districts |
+| `app/page.tsx`, `components/demo-city.tsx` | The start page with its form, and the small city beside it, which comes after the form |
 | `components/city/load-scene.ts`, `scene-coming.tsx`, `scene-guard.tsx` | Load the 3D code while the map is being made, show a sign until it's there, try again on a bad connection, and show the list if it fails |
 | `components/explorer.tsx` | The page around the city: search, panels, map key and list view |
 
