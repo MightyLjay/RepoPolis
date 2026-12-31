@@ -561,7 +561,7 @@ test("every file gets a sentence, and says where it comes from", async () => {
 test("a name that is one word isn't cut in two in a sentence", async () => {
   const about = await purposes({
     "Assets/CharacterController2D.cs": "public class CharacterController2D {\n  int speed;\n}\n",
-    "Assets/2D Movement.sln": "solution\n",
+    "Assets/2D Movement.layout": "layout\n",
     "Core/IEmailSender.cs": "public interface IEmailSender {\n  void Send();\n}\n",
     "Core/IPrinter.cs": "public interface IPrinter {\n  void Send();\n}\n",
     "app/ITunesService.php": "<?php\nclass ITunesService {\n  public $token;\n}\n",
@@ -573,7 +573,7 @@ test("a name that is one word isn't cut in two in a sentence", async () => {
   });
   const says = (path: string, words: RegExp) => assert.match(about[path], words, path);
   says("Assets/CharacterController2D.cs", /character controller 2D\b/);
-  says("Assets/2D Movement.sln", /about: 2D movement\./);
+  says("Assets/2D Movement.layout", /about: 2D movement\./);
   says("Core/IEmailSender.cs", /every email sender must be able to do/);
   says("Core/IPrinter.cs", /every printer must be able to do/);
   says("app/ITunesService.php", /iTunes service/);
@@ -582,6 +582,45 @@ test("a name that is one word isn't cut in two in a sentence", async () => {
   says("app/pay.ts", /get PayPal token/);
   says("app/github.ts", /GitHub|fetch stars/);
   says("app/IPv4Address.ts", /IPv4 address/);
+});
+
+test("the files of a game say what they do in the game", async () => {
+  const unity = await purposes({
+    "Assets/Scenes/Main.unity": "%YAML 1.1\n",
+    "Assets/Bullet.prefab": "%YAML 1.1\n",
+    "Assets/Run.anim": "%YAML 1.1\n",
+    "Assets/Player.controller": "%YAML 1.1\n",
+    "Assets/Ice.physicsMaterial2D": "%YAML 1.1\n",
+    "Assets/Tiles/tile_0.asset": "%YAML 1.1\n",
+    "Assets/Portal.shader": 'Shader "Custom/Portal" {}\n',
+    "Assets/Player.cs": "public class Player {\n  void Jump() {}\n}\n",
+    "ProjectSettings/AudioManager.asset": "%YAML 1.1\n",
+    "ProjectSettings/ProjectVersion.txt": "m_EditorVersion: 2022.3\n",
+    "Packages/manifest.json": '{ "dependencies": {} }\n',
+    "Game.sln": "Microsoft Visual Studio Solution File\n",
+  });
+  assert.equal(unity["Assets/Scenes/Main.unity"], "A scene of the game, such as a level or a menu: main.");
+  assert.equal(unity["Assets/Bullet.prefab"], "An object that the game can use many times (a prefab): bullet.");
+  assert.equal(unity["Assets/Ice.physicsMaterial2D"], "How slippery and bouncy something in the game is: ice.");
+  assert.equal(unity["Assets/Portal.shader"], "Tells the graphics card how to draw something: portal.");
+  assert.equal(unity["ProjectSettings/AudioManager.asset"], "Settings of the game in Unity: audio manager.");
+  assert.equal(unity["Packages/manifest.json"], "Lists the outside packages that the game needs.");
+  for (const [path, text] of Object.entries(unity)) assert.doesNotMatch(text, /[Jj]udging/, path);
+
+  const godot = await purposes({
+    "project.godot": "config_version=5\n",
+    "player.tscn": "[gd_scene format=3]\n",
+    "player.gd": "extends Node2D\n",
+    "env.tres": "[gd_resource]\n",
+  });
+  assert.equal(godot["player.tscn"], "A scene of the game, such as a level, a menu or one object: player.");
+  assert.equal(godot["player.gd"], "Code of the game, in Godot's own language: player.");
+  for (const [path, text] of Object.entries(godot)) assert.doesNotMatch(text, /[Jj]udging/, path);
+
+  // On a website, the same names are about something else.
+  const site = await purposes({ "Packages/manifest.json": "{}\n", "public/manifest.json": "{}\n", "data/shop.asset": "a\n", "index.html": "<p>Hi</p>\n" });
+  assert.match(site["Packages/manifest.json"], /when it's installed/);
+  assert.doesNotMatch(site["data/shop.asset"], /game/);
 });
 
 test("tests in a folder with a longer name are described as tests", async () => {

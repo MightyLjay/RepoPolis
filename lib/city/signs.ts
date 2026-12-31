@@ -165,8 +165,11 @@ const PLAIN: Record<string, string> = {
 /** "src/flask/json" → "Json", "tests" → "Tests", ".github/workflows" → "Workflows" */
 export function plainFolderName(path: string): string {
   if (path === "(root)") return "Town hall"; // the readme, the licence and the settings live here
+  // In a game made with Unity, "Assets" holds the whole game and its "Scripts" are the code.
+  if (/(^|\/)Assets\/(.+\/)?_?Scripts$/.test(path)) return "Game code";
   const parts = path.split("/");
   const last = parts[parts.length - 1];
+  if (last === "Assets") return last;
   const known = Object.hasOwn(PLAIN, last.toLowerCase()) && PLAIN[last.toLowerCase()]; // a folder can be called "constructor"
   if (known) {
     // "packages/ui/src" would be one of many "Main code" signs, so say which one it is.

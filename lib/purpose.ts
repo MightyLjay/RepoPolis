@@ -146,6 +146,8 @@ interface Around {
   amongSpecs: boolean;
   /** True when this project's tests have names that say so. Then another file in a folder with tests is no test itself. */
   testsHaveNames: boolean;
+  /** In a game made with Unity or Godot, what its kinds of files are for. */
+  game?: [RegExp, string][];
 }
 
 export function purposesOf(map: RepoMap): Map<string, Purpose> {
@@ -155,7 +157,8 @@ export function purposesOf(map: RepoMap): Map<string, Purpose> {
   const specs = new Set(map.files.filter((f) => isTestFile(f.path)).map((f) => specsFolder(f.path)));
   specs.delete("");
   const testsHaveNames = namedTests(map.files);
-  const roads = new Map<string, Around>(map.files.map((f) => [f.path, { to: [], from: [], twin: twins.get(withoutEnding(f.path)), amongSpecs: specs.has(specsFolder(f.path)), testsHaveNames: testsHaveNames(f.path) }]));
+  const game = GAMES.find(({ sign }) => map.files.some((f) => sign.test(f.path)))?.kinds;
+  const roads = new Map<string, Around>(map.files.map((f) => [f.path, { to: [], from: [], twin: twins.get(withoutEnding(f.path)), amongSpecs: specs.has(specsFolder(f.path)), testsHaveNames: testsHaveNames(f.path), game }]));
   for (const e of map.edges) {
     const [from, to] = [byPath.get(e.from), byPath.get(e.to)];
     if (!from || !to) continue;
@@ -201,11 +204,13 @@ const isStyle = ({ language }: RepoFile) => ["css", "scss", "less"].includes(lan
 
 function purposeOf(file: RepoFile, roads: Around): Purpose {
   if (file.library) return { text: `A library by other people, copied into this project: ${file.library}.`, by: "map" };
-  const famous = byName(file);
+  const inGame = inAGame(file.path, roads.game);
+  // "manifest.json" is about something else in a game than on a website.
+  const famous = (inGame && !inGame.includes(": ") && inGame) || byName(file);
   if (famous) return { text: famous, by: "map" };
   const own = authorsWords(file);
   if (own) return { text: own, by: "author" };
-  return { text: byPlace(file, roads) ?? byContents(file, roads), by: "map" };
+  return { text: inGame ?? byPlace(file, roads) ?? byContents(file, roads), by: "map" };
 }
 
 /** What the author wrote about a file. The title of a page or a document isn't a sentence, so that one gets a sentence around it. */
@@ -282,6 +287,10 @@ const KINDS: [RegExp, string][] = [
   [/\.tf$/, "Describes the servers that the project runs on"],
   [/\.feature$/, "Says in plain sentences what must work"],
   [/\.rake$/, "Commands to run by hand"],
+  [/\.(ps1|bat|cmd)$/, "A script to run by hand"],
+  [/\.slnx?$/, "Lists the parts of the project, for Visual Studio."],
+  [/\.(gd)?shader$|\.(glsl|hlsl|cginc|wgsl|frag|vert|shadergraph)$/, "Tells the graphics card how to draw something"],
+  [/\.(fbx|obj|gltf|glb|dae|blend|stl)$/i, "A 3D model"],
   [/(^|\/)\.husky\/[^/.]+$/, "Runs by itself at this moment in git"],
   [/(^|\/)(bin|scripts?)\/[^/.]+$/, "A command to run by hand"],
   [/\.(csv|tsv)$/, "A table with facts"],
@@ -290,13 +299,48 @@ const KINDS: [RegExp, string][] = [
 /** The texts of an app: Apple's ("nl.lproj/Shop.strings"), Android's ("res/values-nl/strings.xml") and Java's ("messages_nl.properties"). */
 const TEXTS = /\.(strings|stringsdict|xcstrings)$|(^|\/)res\/values(-[\w-]+)?\/strings\.xml$|(^|\/)messages(_\w+)?\.properties$/;
 
+/** Programs for making games, by the files that only they make, with the kinds of files a game has in them. */
+const GAMES: { sign: RegExp; kinds: [RegExp, string][] }[] = [
+  {
+    sign: /\.(unity|prefab|asmdef)$|(^|\/)ProjectSettings\/ProjectVersion\.txt$/,
+    kinds: [
+      [/(^|\/)Packages\/manifest\.json$/, "Lists the outside packages that the game needs."],
+      [/(^|\/)Packages\/packages-lock\.json$/, "The exact version of every outside package. A tool writes it."],
+      [/(^|\/)ProjectSettings\/ProjectVersion\.txt$/, "Says which version of Unity the game is made with."],
+      [/(^|\/)ProjectSettings\/[^/]+$/, "Settings of the game in Unity"],
+      [/\.unity$/, "A scene of the game, such as a level or a menu"],
+      [/\.prefab$/, "An object that the game can use many times (a prefab)"],
+      [/\.anim$/, "Makes something in the game move (an animation)"],
+      [/\.(override)?controller$/i, "Says which animation plays when"],
+      [/\.mat$/, "What a surface in the game looks like (a material)"],
+      [/\.physicsMaterial2D$|\.physicMaterial$/, "How slippery and bouncy something in the game is"],
+      [/\.inputactions$/, "Which keys and buttons the game listens to"],
+      [/\.asmdef$/, "Groups code that Unity builds together"],
+      [/\.asset$/, "Data for the game, made in Unity"],
+    ],
+  },
+  {
+    sign: /\.tscn$|(^|\/)project\.godot$/,
+    kinds: [
+      [/(^|\/)project\.godot$/, "The settings of the game. Open this file in Godot to see the game."],
+      [/\.t?scn$/, "A scene of the game, such as a level, a menu or one object"],
+      [/\.t?res$/, "Data for the game, made in Godot"],
+      [/\.gd$/, "Code of the game, in Godot's own language"],
+    ],
+  },
+];
+/** What a file is for in a game, or undefined when it says nothing special. */
+const inAGame = (path: string, kinds: [RegExp, string][] = []) => withName(kinds.find(([pattern]) => pattern.test(path))?.[1], path);
+/** Puts the words of the file's name behind it, unless it's a whole sentence already. */
+const withName = (what: string | undefined, path: string) => (!what || what.endsWith(".") ? what : `${what}: ${wordsOf(baseOf(path))}.`);
+
 /** What the folder and the kind of file say. */
 function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames }: Around): string | undefined {
   const { path, language } = file;
   const base = baseOf(path);
   const kind = mediaKind(path);
   if (kind) {
-    const what = kind === "font" ? "Letters (a font) for the pages" : kind === "image" ? (/icon|logo/i.test(base) && !from.length ? `A picture: ${wordsOf(base)}` : "A picture") : kind === "audio" ? "A sound" : "A video";
+    const what = kind === "font" ? `Letters (a font)${from.length ? " for the pages" : ""}` : kind === "image" ? (/icon|logo/i.test(base) && !from.length ? `A picture: ${wordsOf(base)}` : "A picture") : kind === "audio" ? "A sound" : "A video";
     const uses = kind === "font" ? "used by" : "shown by";
     return from.length ? `${what}, ${uses} ${listed(from.map((f) => nameOfFile(f.path)), 2)}.` : `${what}.`;
   }
@@ -351,9 +395,7 @@ function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames }:
     return twin ? `How ${shortName(twin)} looks: its colours, sizes and layout.` : `How things look: colours, sizes and layout${/^(index|main|styles?|globals?|app)$/i.test(base) ? "" : `, for ${wordsOf(base)}`}.`;
   }
   if (language === "text") return `A text, judging by its name about: ${wordsOf(base)}.`;
-  const known = KINDS.find(([pattern]) => pattern.test(path))?.[1];
-  if (known) return `${known}: ${wordsOf(base)}.`;
-  return pageOfTheSite(path);
+  return withName(KINDS.find(([pattern]) => pattern.test(path))?.[1], path) ?? pageOfTheSite(path);
 }
 
 const isLanguage = (word: string) => /^[a-z]{2}([-_]\w{2,4})?$/i.test(word);

@@ -11,6 +11,7 @@ export type FolderRule = "read" | "names" | "never";
 const TOOLS = new Set([
   "node_modules", ".git", ".next", ".nuxt", ".svelte-kit", "__pycache__", ".venv", "venv", ".gradle", ".idea", ".vscode",
   "Pods", ".dart_tool", ".turbo", ".cache", "storybook-static", ".tox", ".mypy_cache", ".pytest_cache", ".terraform", ".parcel-cache",
+  ".vs", ".godot", ".import",
 ]);
 /** A folder with one of these files is where a project starts. Its tools put their results next to it. */
 const MANIFEST = /^(package\.json|Cargo\.toml|pom\.xml|build\.gradle(\.kts)?|build\.sbt|composer\.json|pyproject\.toml|setup\.py|pubspec\.yaml|Podfile|.+\.(csproj|fsproj|sln|xcodeproj))$/;
@@ -49,6 +50,11 @@ export function folderRule(name: string, { parent, beside, inside }: Surrounding
     case "bin":
     case "obj":
       return besideA(/\.(cs|fs)proj$/) ? "never" : "read";
+    case "Library":
+    case "Temp":
+    case "Logs":
+    case "UserSettings": // what Unity keeps for itself, next to a game
+      return beside.has("ProjectSettings") ? "never" : "read";
     case "dist":
       return !built && (!parent || besideA(MANIFEST)) ? "names" : "read";
     case "build":

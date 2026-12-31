@@ -72,6 +72,9 @@ const BINARY_EXT = new Set(BINARY_EXTENSIONS);
 /** True for files we don't read: images and other media, and the ones that are only here because a page links to them. */
 export const isUnread = (file: { path: string; unread?: boolean }) => !!file.unread || mediaKind(file.path) !== undefined;
 
+/** What Unity and Godot write next to every file of a game: "Player.cs.meta", "Sprites.meta", "coin.png.import" and "player.gd.uid". */
+const NOTES_OF_A_GAME = /\.meta$|\.\w+\.(import|uid|flags)$/;
+
 /** True when a file should not be read. It can still get on the map by name, when a page links to it. */
 export function skipsFile(path: string, size: number): boolean {
   const fileName = path.slice(path.lastIndexOf("/") + 1);
@@ -79,7 +82,7 @@ export function skipsFile(path: string, size: number): boolean {
   if (mediaKind(path)) return false; // any size is fine, because media is never opened
   if (size > LIMITS.maxFileBytes) return true;
   const lower = fileName.toLowerCase();
-  if (lower.endsWith(".min.js") || lower.endsWith(".min.css") || lower.endsWith(".map")) return true;
+  if (lower.endsWith(".min.js") || lower.endsWith(".min.css") || lower.endsWith(".map") || NOTES_OF_A_GAME.test(lower)) return true;
   const dot = lower.lastIndexOf(".");
   if (dot !== -1 && BINARY_EXT.has(lower.slice(dot + 1))) return true;
   return false;

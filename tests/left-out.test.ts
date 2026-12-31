@@ -237,6 +237,16 @@ test("minified files, source maps and binaries are left out, and files that only
   }
 });
 
+test("what Unity and Godot write next to every file of a game is left out", async () => {
+  for (const path of ["Assets/Player.cs.meta", "Assets/Sprites.meta", "coin.png.import", "player.gd.uid", "icon.png.flags"]) assert.ok(skipsFile(path, 10), `${path} should be left out`);
+  for (const path of ["src/meta.ts", "meta/README.md", "scripts/db.import", "src/uid.ts", "Assets/Player.cs"]) assert.ok(!skipsFile(path, 10), `${path} should be read`);
+
+  const game = { "Game/Assets/Player.cs": "class Player {}", "Game/ProjectSettings/ProjectVersion.txt": "m_EditorVersion: 2022.3", "Game/Library/Shop/Copy.cs": "class Copy {}", "Game/Temp/a.txt": "a", "Game/Logs/b.txt": "b" };
+  assert.deepEqual((await mapPicked(game)).files.map((f) => f.path).sort(), ["Game/Assets/Player.cs", "Game/ProjectSettings/ProjectVersion.txt"]);
+  // Without a game next to it, a folder with the same name is the project's own.
+  assert.deepEqual((await mapPicked({ "src/Library/Book.cs": "class Book {}", "src/Logs/a.ts": "export const a = 1;" })).files.map((f) => f.path).sort(), ["src/Library/Book.cs", "src/Logs/a.ts"]);
+});
+
 test("every ending in the list of binary files can match", () => {
   for (const ending of BINARY_EXTENSIONS) {
     // Only the part after the last dot is looked up, so "min.js" could never match.
