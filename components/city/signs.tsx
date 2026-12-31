@@ -108,7 +108,7 @@ export function SignMover({ signs, layer, covered, coveredBelow, cameraButtons }
         // A roof behind the card of the tour gets no sign: that would only point at the card.
         const hidden = ({ x, y }: { x: number; y: number }) => covers.some((o) => x > o.l && x < o.r && y > o.t && y < o.b);
         const seen = stops.filter((s) => s.seen && s.x > from - 40 && s.x < to + 40 && !hidden(s));
-        const places = placeStops(seen.map(({ k, x, y }) => ({ x, y, text: signs[k].text, short: signs[k].short! })), from, to, [...taken, front, ...covers]);
+        const places = placeStops(seen.map(({ k, x, y }) => ({ x, y, text: signs[k].text, short: signs[k].short! })), from, to, [...taken, front, ...covers], size.height);
         for (const { k } of stops) if (!seen.some((s) => s.k === k)) elements[k].classList.add("gone");
         seen.forEach(({ k, x, y }, n) => {
           const stop = elements[k] as HTMLElement, place = places[n];

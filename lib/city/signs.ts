@@ -54,43 +54,67 @@ export interface StopOnScreen {
 /** `up` is how much higher than usual the sign stands, on a longer post, because another sign is in its place. Below 0 it hangs lower. */
 type PlacedStop = { box: Box; whole: boolean; up: number } | null;
 
+/** How far from its usual place a sign may look for a gap between the others, in pixels: two rows. */
+const FARTHEST = 2 * SIGN_HEIGHT;
+
+/** How much of a roof stays in sight under the signs of other stops, in pixels. */
+const ROOF = 16;
+
 /** How far the post of a sign stays from the sign's corners, in pixels. */
 export const POST_FROM_CORNER = 8;
 
 /**
  * Gives every stop of a tour a place for its number first, and then its whole name where that still fits. A sign near
  * the side of the screen moves inwards, and one at the top hangs lower, in front of its own roof, so none is cut off.
- * When another sign is in the way, the number moves aside as
- * far as its post allows, or else it stands above the other one. Without any room it gets no sign (null).
+ * When another sign is in the way, the number moves aside as far as its post allows, or else it stands above the other
+ * one. With no room above, it hangs lower, in front of its own building. Without any room it gets no sign (null).
  */
-export function placeStops(stops: StopOnScreen[], from: number, to: number, taken: Box[] = []): PlacedStop[] {
+export function placeStops(stops: StopOnScreen[], from: number, to: number, taken: Box[] = [], bottom = Infinity): PlacedStop[] {
   const boxOf = ({ x, y }: StopOnScreen, text: string, up = 0, aside = 0): Box => {
     const half = Math.min(halfWidthOf(text) + 3, (to - from) * 0.35); // a longer name ends in dots
     const middle = Math.max(from + half, Math.min(to - half, x + aside));
     return { l: middle - half, r: middle + half, t: y - up - SIGN_HEIGHT, b: y - up };
   };
   const placed: PlacedStop[] = [];
-  const inTheWay = (box: Box, self: number) => [...taken, ...placed.flatMap((o, i) => (o && i !== self ? o.box : []))].filter((o) => touches(box, o));
+  const roofs = stops.map(({ x, y }): Box => ({ l: x - ROOF / 2, r: x + ROOF / 2, t: y, b: y + ROOF }));
+  const usual = ({ y }: StopOnScreen) => Math.min(0, y - SIGN_HEIGHT);
+  /** What a sign at this height would cover. One that hangs lower keeps off the roofs of the other stops, or it would seem to be theirs. */
+  const inTheWay = (box: Box, self: number, up: number) => {
+    const covered = up < usual(stops[self]) ? roofs.filter((_, i) => i !== self) : [];
+    return [...taken, ...placed.flatMap((o, i) => (o && i !== self ? o.box : [])), ...covered].filter((o) => touches(box, o));
+  };
+  /** A place for the number at this height: right above its roof, or aside. A lower one has no post, so it can stand right beside its roof. */
+  const atHeight = (stop: StopOnScreen, i: number, up: number): PlacedStop => {
+    const box = boxOf(stop, stop.short, up), others = inTheWay(box, i, up);
+    if (!others.length) return { box, whole: false, up };
+    const half = (box.r - box.l) / 2, most = up < usual(stop) ? half + 1 : half - POST_FROM_CORNER;
+    const asides = others.flatMap((o) => [o.l - half - stop.x - 0.5, o.r + half - stop.x + 0.5]).filter((aside) => Math.abs(aside) <= most).sort((a, b) => Math.abs(a) - Math.abs(b));
+    for (const aside of asides) {
+      const moved = boxOf(stop, stop.short, up, aside);
+      if (!inTheWay(moved, i, up).length) return { box: moved, whole: false, up };
+    }
+    return null;
+  };
   const numberOf = (stop: StopOnScreen, i: number): PlacedStop => {
     // Every row higher is just above what was in the way in the row below.
-    for (let up = Math.min(0, stop.y - SIGN_HEIGHT), row = 0; row < 4; row++) {
-      const box = boxOf(stop, stop.short, up), others = inTheWay(box, i);
-      if (row && box.t < 0) return null; // above the top of the screen
-      if (!others.length) return { box, whole: false, up };
-      const half = (box.r - box.l) / 2;
-      const asides = others.flatMap((o) => [o.l - half - stop.x - 0.5, o.r + half - stop.x + 0.5]).filter((aside) => Math.abs(aside) <= half - POST_FROM_CORNER).sort((a, b) => Math.abs(a) - Math.abs(b));
-      for (const aside of asides) {
-        const moved = boxOf(stop, stop.short, up, aside);
-        if (!inTheWay(moved, i).length) return { box: moved, whole: false, up };
-      }
-      up = stop.y - Math.min(...others.map((o) => o.t));
+    for (let up = usual(stop), row = 0; row < 4 && (!row || stop.y - up - SIGN_HEIGHT >= 0); row++) {
+      const place = atHeight(stop, i, up);
+      if (place) return place;
+      up = stop.y - Math.min(...inTheWay(boxOf(stop, stop.short, up), i, up).map((o) => o.t));
+    }
+    // Then right above or below any of the other signs and roofs, as near to its own roof as it can.
+    const heights = [...taken, ...placed.flatMap((o) => o?.box ?? []), ...roofs.filter((_, k) => k !== i)].flatMap((o) => [stop.y - o.t, stop.y - SIGN_HEIGHT - o.b]);
+    const onScreen = heights.filter((up) => Math.abs(up) <= FARTHEST && stop.y - up - SIGN_HEIGHT >= 0 && stop.y - up <= bottom);
+    for (const up of onScreen.sort((a, b) => Math.abs(a) - Math.abs(b))) {
+      const place = atHeight(stop, i, up);
+      if (place) return place;
     }
     return null;
   };
   stops.forEach((stop, i) => placed.push(numberOf(stop, i)));
   stops.forEach((stop, i) => {
     const up = placed[i]?.up ?? 0, box = boxOf(stop, stop.text, up);
-    if (placed[i] && !inTheWay(box, i).length) placed[i] = { box, whole: true, up };
+    if (placed[i] && !inTheWay(box, i, up).length) placed[i] = { box, whole: true, up };
   });
   return placed;
 }

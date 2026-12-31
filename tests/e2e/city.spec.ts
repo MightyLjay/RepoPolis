@@ -64,6 +64,19 @@ for (const [size, width, height] of [["a phone", 390, 844], ["a laptop", 1366, 7
   });
 }
 
+test("on a phone, every stop of a tour has a sign with its number", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openCity(page);
+  await page.getByRole("button", { name: "Take a first tour" }).click();
+  const stops = await page.locator(".stops > li").count();
+  expect(stops).toBeGreaterThan(3);
+  // Two of them stand close together at the top, with no room above for another sign.
+  const numbers = () => page.locator(".sign-stop:not(.gone) button").evaluateAll((signs) => signs.map((sign) => parseInt(sign.textContent!, 10)).sort((a, b) => a - b));
+  await expect.poll(numbers).toEqual(Array.from({ length: stops }, (_, i) => i + 1));
+  const boxes = await page.locator(".sign-stop:not(.gone) button").evaluateAll((signs) => signs.map((sign) => sign.getBoundingClientRect().toJSON() as DOMRect));
+  boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => expect(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top, "no two signs overlap").toBe(true)));
+});
+
 test("without AI, a question is answered from the map, with a diagram", async ({ page }) => {
   await openCity(page);
   await ask(page, "Where is the cart?");

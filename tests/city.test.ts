@@ -225,7 +225,7 @@ test("on a phone an answer keeps the city big, and every sign on the screen is w
       whole += signs.filter((s) => s.whole).length;
     }
   }
-  assert.ok(numbers / all > 0.98, `only ${numbers} of ${all} stops have a sign`);
+  assert.ok(numbers / all > 0.995, `only ${numbers} of ${all} stops have a sign`);
   assert.ok(whole / all > 0.4, `only ${whole} of ${all} stops have their name on it`);
 });
 
@@ -238,12 +238,37 @@ test("a stop's sign gives its number before another stop gets its whole name", (
   const [low, high] = placeStops([stop(200, 100, 1), stop(205, 104, 2)], 0, 400); // one behind the other
   assert.ok(low!.up === 0 && high!.up > 0 && high!.box.b <= low!.box.t, "the second one stands above the first");
   for (const placed of [low!, high!]) assert.ok(placed.box.l < 200 && placed.box.r > 205, "over its own roof");
-  assert.deepEqual(placeStops([stop(200, 40, 1), stop(200, 40, 2)], 0, 400).map((s) => !!s), [true, false], "no higher than the top of the screen");
+  for (const s of placeStops([stop(200, 40, 1), stop(200, 40, 2)], 0, 400)) assert.ok(s && s.box.t >= 0, "no higher than the top of the screen");
+  assert.deepEqual(placeStops([stop(200, 40, 1), stop(200, 40, 2)], 0, 400, [], 60).map((s) => !!s), [true, false], "nor lower than the bottom of the picture");
+  // With no room above, the second one hangs below the first, in front of its own building and beside the roof of the first.
+  const [upper, under] = placeStops([stop(200, 40, 1), stop(212, 45, 2)], 0, 400);
+  assert.ok(under!.box.t >= upper!.box.b && under!.up < 0 && under!.box.l >= 208 && under!.box.l < 213, "hangs lower");
   const [top] = placeStops([stop(200, 12, 1)], 0, 400);
   assert.ok(top!.whole && top!.box.t === 0 && top!.up < 0, "hangs lower at the top of the screen");
   const [edge] = placeStops([stop(3, 100, 1)], 0, 400);
   assert.ok(edge!.whole && edge!.box.l === 0, "moves inwards at the side of the screen");
   assert.deepEqual(placeStops([stop(200, 100, 1)], 0, 400, [{ l: 0, r: 400, t: 0, b: 400 }]), [null], "keeps off what's already there");
+});
+
+test("signs of stops that stand close together never overlap, and one that hangs lower covers no other stop's roof", () => {
+  const w = 360, h = 250;
+  let seed = 7, all = 0, without = 0;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647; // the same crowds every time
+  const near = (middle: number, least: number, most: number) => Math.max(least, Math.min(most, middle + (random() - 0.5) * 110));
+  for (let crowd = 0; crowd < 1000; crowd++) {
+    const x = 60 + random() * 240, y = 50 + random() * 120;
+    const stops = [1, 2, 3, 4, 5, 6].map((n) => ({ x: near(x, 5, w - 5), y: near(y, 20, h - 5), text: `${n}. DashboardMap.tsx`, short: String(n) }));
+    const placed = placeStops(stops, 0, w, [], h), boxes = placed.flatMap((s) => s?.box ?? []);
+    placed.forEach((sign, i) => {
+      if (!sign || sign.up >= Math.min(0, stops[i].y - 38)) return;
+      stops.forEach(({ x, y }, k) => k === i || assert.ok(!touches(sign.box, { l: x - 5, r: x + 5, t: y, b: y + 10 }), `crowd ${crowd}: stop ${i + 1} hangs in front of stop ${k + 1}`));
+    });
+    all += stops.length;
+    without += stops.length - boxes.length;
+    for (const box of boxes) assert.ok(box.l >= 0 && box.r <= w && box.t >= 0 && box.b <= h, `crowd ${crowd}: a sign is cut off`);
+    boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => assert.ok(!touches(a, b), `crowd ${crowd}: two signs overlap`)));
+  }
+  assert.ok(without / all < 0.08, `${without} of ${all} stops have no sign`);
 });
 
 test("a name that's too long for its sign is cut between two words", () => {
