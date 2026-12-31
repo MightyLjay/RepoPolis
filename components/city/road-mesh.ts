@@ -6,6 +6,11 @@ import { ROAD_COLORS, mix } from "./theme.ts";
 
 const SIDES = 5;
 const TYPES = ["import", "link", "media", "tour"] as const;
+/**
+ * A road that passes right in front of the camera would hide the buildings behind a wide band. So it fades from this many
+ * times its thickness away, and halfway there it's gone. The camera of a tour stays further than that from the stop's roof.
+ */
+const FADES_AT = 110;
 
 export interface RoadMesh {
   mesh: Mesh;
@@ -69,6 +74,7 @@ export function createRoads(roads: Road[], uniforms: SharedUniforms): RoadMesh {
       uTime: uniforms.uTime,
       uReveal: { value: 0 },
       uClear: { value: 0 },
+      uNear: { value: thickness * FADES_AT },
       uNight: uniforms.uNight,
       uColors: { value: TYPES.map(() => new Color()) },
       uOpacity: { value: roads.length > 600 ? 0.5 : 0.92 },
@@ -86,7 +92,7 @@ export function createRoads(roads: Road[], uniforms: SharedUniforms): RoadMesh {
     fragmentShader: /* glsl */ `
       #include <common>
       #include <fog_pars_fragment>
-      uniform float uTime; uniform float uReveal; uniform float uNight; uniform float uOpacity; uniform float uClear; uniform vec3 uColors[4];
+      uniform float uTime; uniform float uReveal; uniform float uNight; uniform float uOpacity; uniform float uClear; uniform float uNear; uniform vec3 uColors[4];
       varying float vAway;
       varying vec4 vInfo; // how far along (0 to 1), distance, type, estimated
       void main() {
@@ -98,6 +104,7 @@ export function createRoads(roads: Road[], uniforms: SharedUniforms): RoadMesh {
         float pulse = pow(1.0 - abs(fract(vInfo.y * 0.07 - uTime * 0.32) * 2.0 - 1.0), 14.0);
         color = mix(color, vec3(1.0, 0.82, 0.42), pulse * 0.9) * (1.0 + uNight * pulse);
         float clear = uClear > 0.0 ? mix(0.07, 1.0, smoothstep(uClear * 0.8, uClear, vAway)) : 1.0;
+        clear *= smoothstep(uNear * 0.5, uNear, vAway);
         gl_FragColor = vec4(color, uOpacity * clear);
         #include <colorspace_fragment>
         #include <fog_fragment>

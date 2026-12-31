@@ -946,3 +946,36 @@ test("while the 3D view is on its way, the page says so", async ({ page }) => {
   await expectCity(page);
   await expect(sign).toHaveCount(0);
 });
+
+for (const [name, width, height, limit] of [["a phone", 412, 839, 8], ["a laptop", 1366, 768, 4]] as const) {
+  test(`on ${name}, a road right in front of the camera doesn't hide the city`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height });
+    await pickFolder(page, info.outputPath("big"), Object.fromEntries(Array.from({ length: 240 }, (_, i) => [`${["api", "web", "shop", "mail"][i % 4]}/f${i}.ts`, "export const a = 1;\n".repeat(10 + (i % 30) * 6)])));
+    await expectCity(page);
+    await ask(page, "What do f184.ts and f133.ts do?");
+    await page.getByRole("button", { name: "Start the tour" }).click();
+    await page.mouse.move(Math.min(width, 962) / 2, height * 0.4);
+    /** How much of the picture has the colour of the route, in percent. The signs of the stops have it too. */
+    const orange = async () => {
+      const box = (await page.locator("canvas").boundingBox())!;
+      const card = (await page.getByRole("region", { name: "Guided tour" }).boundingBox())!;
+      const png = (await page.screenshot({ clip: { x: 0, y: box.y, width: Math.min(width, 900), height: card.y - box.y } })).toString("base64");
+      return page.evaluate(async (data) => {
+        const picture = await createImageBitmap(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: "image/png" }));
+        const pen = new OffscreenCanvas(picture.width, picture.height).getContext("2d")!;
+        pen.drawImage(picture, 0, 0);
+        const { data: dots } = pen.getImageData(0, 0, picture.width, picture.height);
+        let found = 0;
+        for (let i = 0; i < dots.length; i += 4) if (dots[i] > 215 && dots[i + 1] > 140 && dots[i + 1] < 215 && dots[i + 2] < 100) found++;
+        return Math.round((found * 400) / dots.length);
+      }, png);
+    };
+    const seen: number[] = [];
+    for (let step = 0; step < 6; step++) {
+      await page.waitForTimeout(250);
+      seen.push(await orange());
+      await page.mouse.wheel(0, -120);
+    }
+    expect(Math.max(...seen), `percent of the picture in the colour of the route, at every step closer: ${seen.join(", ")}`).toBeLessThan(limit);
+  });
+}
