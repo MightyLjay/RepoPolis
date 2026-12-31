@@ -284,6 +284,7 @@ export function Explorer({ map, source, shared = null }: Props) {
     const found = findFile(plan, path), caption = answer?.stops.find((s) => s.path === path)?.caption;
     visit(found, found && caption ? { line: pieceInCaption(caption, plan.buildings[found.index].file)?.line } : {});
   };
+  /** Also with Escape or Back. The panel is about all stops again, so the camera shows all of them. */
   const finishTour = () => {
     setStop(null);
     showAll();
@@ -318,7 +319,8 @@ export function Explorer({ map, source, shared = null }: Props) {
     setView(list ? "list" : "city");
     if (wanted.includes(":")) return visit(findOpen(plan, wanted));
     setPlace(null);
-    if (wanted !== "tour") setStop(null);
+    if (wanted === "answer" && stop !== null) finishTour();
+    else if (wanted !== "tour") setStop(null);
     if (wanted === "") guide.close();
     else if (last.current.answer && !answer) guide.show(last.current.answer, last.current.note);
     else if (wanted === "tour") setStop(last.current.stop);
@@ -355,7 +357,7 @@ export function Explorer({ map, source, shared = null }: Props) {
       if (e.key !== "Escape" || code || (e.target as HTMLElement).closest("input:not([type=radio]), dialog")) return;
       if (above) goUp();
       else if (place) setPlace(null);
-      else if (stop !== null) setStop(null);
+      else if (stop !== null) finishTour();
       else guide.close();
     };
     window.addEventListener("keydown", onKey);

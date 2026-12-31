@@ -33,6 +33,34 @@ test("the first tour walks past its stops, with the mouse and with the arrow key
   await expect(tour).toBeHidden();
 });
 
+for (const [size, width, height] of [["a phone", 390, 844], ["a laptop", 1366, 768]] as const) {
+  test(`on ${size}, a tour shows all of its stops again when it ends, also with Escape and with Back`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await openCity(page);
+    await page.getByRole("button", { name: "Take a first tour" }).click();
+    const places = () => page.locator(".sign-stop:not(.gone) button").evaluateAll((signs) => signs.map((sign) => {
+      const { x, y } = sign.getBoundingClientRect();
+      return { name: sign.textContent, x: Math.round(x), y: Math.round(y) };
+    }).sort((a, b) => a.name!.localeCompare(b.name!)));
+    let before = await places();
+    await expect(async () => {
+      const now = await places(), still = now.length > 2 && JSON.stringify(now) === JSON.stringify(before);
+      before = now;
+      expect(still, "the camera is there").toBe(true);
+    }).toPass();
+    const ways = { Finish: () => page.getByRole("button", { name: "Finish" }).click(), Escape: () => page.keyboard.press("Escape"), Back: () => page.goBack() };
+    for (const [way, end] of Object.entries(ways)) {
+      await page.getByRole("button", { name: "Start the tour" }).click();
+      const next = page.getByRole("button", { name: "Next stop" });
+      while (await next.isVisible()) await next.click();
+      await expect.poll(places).not.toEqual(before);
+      await end();
+      await expect(page.getByRole("button", { name: "Start the tour" })).toBeVisible();
+      await expect.poll(places, { message: `after ${way}`, timeout: 4000 }).toEqual(before);
+    }
+  });
+}
+
 test("without AI, a question is answered from the map, with a diagram", async ({ page }) => {
   await openCity(page);
   await ask(page, "Where is the cart?");
