@@ -134,6 +134,7 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
   const rarity = (w: string) => Math.log(1 + files.length / (1 + (common.get(w) ?? 0)));
 
   const aboutTests = asked.some((w) => ["test", "tests", "testing", "benchmark", "benchmarks", "example", "examples", "docs", "documentation"].includes(w));
+  const aboutDatabase = asked.some((w) => /^(migrat|database|db$|schema|table|column)/.test(w));
   const scores = new Map<string, Match>();
   for (const k of known) {
     let score = 0;
@@ -153,6 +154,8 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
     if (!score) continue;
     score *= 1 + Math.log2(1 + k.file.importedBy) * 0.08;
     if (k.file.parsedBy === "none" && !aboutTests) score *= 0.6;
+    // "add_submitter_to_stories.rb" once changed the database. How a story is submitted is in the code that does it.
+    if (!aboutDatabase && /(^|[/_-])(migrations?|migrate)\//i.test(k.file.path)) score *= 0.4;
     scores.set(k.file.path, { file: k.file, score, words, exact });
   }
 

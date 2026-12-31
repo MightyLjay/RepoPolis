@@ -497,3 +497,41 @@ test("a word such as samples in the name of a Java package doesn't make the code
   assert.ok(!found.some((path) => path.includes("Tests")));
   assert.equal(new Set(found).size, found.length, "no file twice");
 });
+
+test("the first tour of a Rails or PHP site starts where every visit starts", async () => {
+  const rails = await mapOf({
+    "README.md": "# News\n",
+    "mockturtle/src/index.js": "import { draw } from './draw.js';\ndraw();\n",
+    "mockturtle/src/draw.js": "export function draw() {}\n",
+    "config/routes.rb": "Rails.application.routes.draw do\n  resources :stories\nend\n",
+    "app/controllers/stories_controller.rb": "class StoriesController\n  def create\n    Story.new\n  end\nend\n",
+    "app/models/story.rb": "class Story\nend\n",
+  });
+  const door = highlightsTour(rails).stops[1];
+  assert.equal(door.path, "config/routes.rb");
+  assert.match(door.caption, /which code answers which address/);
+
+  const php = await mapOf({
+    "README.md": "# Shop\n",
+    "server.php": "<?php\nrequire_once __DIR__.'/public/index.php';\n",
+    "public/index.php": "<?php\nrequire __DIR__.'/../app/Shop.php';\n",
+    "app/Shop.php": "<?php\nclass Shop {}\n",
+  });
+  assert.equal(highlightsTour(php).stops[1].path, "public/index.php");
+
+  // Only by their full path: a file with the same name elsewhere isn't where a site starts.
+  const other = await mapOf({ "src/main.js": "import { a } from './lib/config/routes.js';\na();\n", "src/lib/config/routes.js": "export function a() {}\n" });
+  assert.equal(highlightsTour(other).stops[0].path, "src/main.js");
+});
+
+test("an old change to the database comes after the code, unless the question is about the database", async () => {
+  const map = await mapOf({
+    "db/migrate/20181202194809_add_story_submitter.rb": "class AddStorySubmitter\n  def change\n  end\nend\n",
+    "db/migrate/20190101000000_add_submitter_to_story.rb": "class AddSubmitterToStory\n  def change\n  end\nend\n",
+    "app/controllers/stories_controller.rb": "class StoriesController\n  def submit\n  end\nend\n",
+    "app/models/story.rb": "class Story\nend\n",
+  });
+  const paths = (question: string) => relevantFiles(map, question).map((m) => m.file.path);
+  assert.deepEqual(paths("How is a story submitted?").slice(0, 2).filter((path) => path.startsWith("db/")), []);
+  assert.match(paths("Which migration adds the submitter of a story?")[0], /^db\/migrate\//);
+});

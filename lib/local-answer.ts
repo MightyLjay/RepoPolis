@@ -61,6 +61,11 @@ export function inOrderOfUse(map: RepoMap, files: RepoFile[]): RepoFile[] {
 }
 
 const FIRST_NAMES = /^(main|index|app|server|cli|__main__|manage|program|lib|mod|start|run)(\.[^.]+)?$|^(page|layout)\.[jt]sx?$/i; // "page.tsx" opens a Next.js app, "page.html" is just a page
+/** Where every visit to a site starts, by the rules of Ruby on Rails, and of Laravel and Symfony. No other name comes before these. */
+const FIRST_OF_A_SITE = new Map([
+  ["config/routes.rb", "This file says which code answers which address, so every visit to the site starts here."],
+  ["public/index.php", "The web server opens this file first, for every visit to the site."],
+]);
 const isStyle = (f: RepoFile) => /^(css|scss|sass|less)$/.test(f.language);
 
 const depth = (f: RepoFile) => f.path.split("/").length;
@@ -75,6 +80,8 @@ const isInOwn = (f: RepoFile, map: RepoMap) => f.path.toLowerCase().split("/").s
  * A project with many packages starts in the one with its own name: "packages/formik", and not "packages/formik-native".
  */
 function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, number>): { file: RepoFile; why: string; isGuess?: boolean } | null {
+  const site = allCode.find((f) => FIRST_OF_A_SITE.has(f.path));
+  if (site) return { file: site, why: FIRST_OF_A_SITE.get(site.path)! };
   const stem = (f: RepoFile) => nameOfFile(f.path).replace(/\.[^.]+$/, "");
   const roads = (f: RepoFile) => leaving.get(f.path) ?? 0;
   const isFirst = (f: RepoFile) => FIRST_NAMES.test(nameOfFile(f.path)) || OPENS_AN_APP.test(nameOfFile(f.path));
