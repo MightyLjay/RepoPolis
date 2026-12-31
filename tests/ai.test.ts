@@ -635,6 +635,34 @@ test("a question about what's done to a user leads to the code for users", async
   assert.ok(!found("How does a user create a product?").includes("src/userModel.js"));
 });
 
+test("a question that says the name of a file starts at that file", async () => {
+  const map = await mapOf({
+    "src/services/index.js": 'export * from "./token.service.js";\nexport * from "./user.service.js";\n',
+    "src/services/token.service.js": "export function makeToken() {}\n",
+    "src/services/user.service.js": "export function makeUser() {}\n",
+    "src/models/story.js": "export class Story {}\n",
+    "src/models/savedStory.js": 'import "./story.js";\nexport class SavedStory {}\n',
+    "src/stories/storyModelPicker.js": 'import "../models/story.js";\nexport function pickStoryModel() {}\n',
+    "src/cart/summary/index.js": "export function draw() {}\n",
+    "src/settings.js": "export const a = 1;\n",
+    "src/userSettings.js": 'import "./settings.js";\nexport const b = 1;\n',
+    "tests/token.service.test.js": 'import "../src/services/token.service.js";\ntest("a", () => {});\n',
+  });
+  const answer = (question: string) => answerBySearch(map, question);
+  const first = (question: string) => answer(question).stops[0]?.path;
+  for (const question of ["Where is the token service?", "How does the token service work?", "token service", "What do the token services do?"]) assert.equal(first(question), "src/services/token.service.js", question);
+  // The files around it stay in the answer.
+  assert.match(answer("How does the token service work?").text, /^token\.service\.js is the first stop\. \d other files? match(es)? your question by name\.$/);
+  // The folder can be a part of the name, before or after the file.
+  for (const question of ["Where is the story model?", "How does the story model work?"]) assert.equal(first(question), "src/models/story.js", question);
+  assert.equal(first("Where is the cart summary?"), "src/cart/summary/index.js");
+  // Here the user is a part of the name, and not someone who does something.
+  assert.equal(first("What does the user service do?"), "src/services/user.service.js");
+  assert.equal(first("Where is the test of the token service?"), "tests/token.service.test.js");
+  // One word says less: then it's about all files with it, in the order in which they use each other.
+  assert.deepEqual(answer("Where are the settings?").stops.map((s) => s.path), ["src/userSettings.js", "src/settings.js"]);
+});
+
 test("a question about the users themselves leads to the code for users", async () => {
   const map = await mapOf({
     "README.md": "# Shop\n",

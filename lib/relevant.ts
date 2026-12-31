@@ -3,6 +3,7 @@
 import { besideTheCode, isSupporting, isUnread } from "./files.ts";
 import { isSecretFile } from "./secrets.ts";
 import type { CodeSymbol, RepoFile, RepoMap } from "./types.ts";
+import { nameOfFile } from "./words.ts";
 
 const SMALL_WORDS = new Set(("a against all an and any are as at be between by can come comes coming could do does doing done each every find for from function functions get gets go goes happen happening happens handle handled handles handling has have how i if in into is it " +
   "its just know like look made make makes me most my need of on one or our out over part place please project right remember code file files app application program repo repository see should show shown " +
@@ -49,11 +50,11 @@ const spaced = (name: string) =>
 
 /** "parseRequestBody" → ["pars", "request", "body"]. Endings go, so "routes" and "routing" are the same word. */
 export function wordsIn(text: string): string[] {
-  return spaced(text)
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter(Boolean)
-    .map(stem);
+  return wholeWordsIn(text).map(stem);
 }
+const wholeWordsIn = (text: string) => spaced(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+/** "addToCart" → "ad cart": what's left of a name when someone says it in a question. */
+const asSaid = (words: string[]) => words.filter((w) => !SMALL_WORDS.has(w) || isUser(w)).map(stem).join(" ");
 /** Without their ending, these would be another word: "setting" isn't "set", "stripe" isn't "strip" and "cors" isn't "core". */
 const WHOLE = new Map(Object.entries({ setting: "setting", settings: "setting", stripe: "stripe", cors: "cors", role: "role", roles: "role", controller: "controller", controllers: "controller" }));
 function stem(written: string): string {
@@ -97,24 +98,39 @@ const USERS_TAKE_PART = new RegExp([
 const isUser = (word: string) => word === "user" || word === "users";
 
 /** The words in a question that could be in a name. "staffLogin" gives "staff" and "login" too, unless that word is `known` as it is. */
-function askedWords(question: string, known: (word: string) => boolean = () => false): string[] {
+function askedWords(question: string, known?: (word: string) => boolean): string[] {
+  const asked = saidWords(question, known), others = asked.filter((w) => !isUser(w));
+  // "What does this do for users?" is about the whole project.
+  const aboutUsers = DONE_TO_USERS.test(question) || !(USERS_TAKE_PART.test(question) || (!others.length && new RegExp(`\\bfor ${USER}\\b`, "i").test(question)));
+  return aboutUsers ? asked : others;
+}
+
+/** The same, and always with the user in it. */
+function saidWords(question: string, known: (word: string) => boolean = () => false): string[] {
   const plain = question.replace(/\b(log|sign)(s|ged|ging|ed|ing)?[ -](in|on|out|up)\b/gi, "login"); // "logged in" isn't about logs
   const words = plain.split(/[^\p{L}\p{N}]+/u).flatMap((written) => {
     const word = written.toLowerCase();
     return known(word) ? [word] : [word, ...spaced(written).split(" ").filter((part) => part !== "id")];
   });
   // "How is a cookie set?" is about cookies. "set" stands in front of too many names to say anything.
-  const asked = [...new Set(words.filter((w) => w.length > 1 && w !== "set" && w !== "sets" && !SMALL_WORDS.has(w)))];
-  const others = asked.filter((w) => !isUser(w));
-  // "What does this do for users?" is about the whole project.
-  const aboutUsers = DONE_TO_USERS.test(question) || !(USERS_TAKE_PART.test(question) || (!others.length && new RegExp(`\\bfor ${USER}\\b`, "i").test(question)));
-  return aboutUsers ? asked : others;
+  return [...new Set(words.filter((w) => w.length > 1 && w !== "set" && w !== "sets" && !SMALL_WORDS.has(w)))];
 }
 
 /** What a question calls by its name in the code: "useCart", "total()", "cart/total.ts", ".gitignore", "Cart.total" or "App\Cart". */
 function codeNames(question: string): string[] {
   const names = question.matchAll(/(\.?[\p{L}\p{N}_$]+(?:(?:[./\\-]|::)[\p{L}\p{N}_$]+)*)(\(\))?/gu);
   return [...new Set(Array.from(names).filter(([, name, call]) => call || /[\p{Ll}\p{N}]\p{Lu}|[_./\\:-]/u.test(name)).map(([, name]) => name))];
+}
+
+/**
+ * Files that a question says the name of, and nothing else: "Where is the token service?" is about "token.service.js", and
+ * "How does the story model work?" about "models/story.rb". One word isn't enough: "Where are the settings?" is about more
+ * than the file "settings.py".
+ */
+function saidByName(known: WordIndex["known"], words: string[]): RepoFile[] {
+  const said = asSaid(words);
+  if (!said.includes(" ")) return [];
+  return known.filter(({ title, folder }) => title && (said === title || (folder && (said === `${title} ${folder}` || said === `${folder} ${title}`)))).map((k) => k.file);
 }
 
 /** True when a file has this name, or something with this name in it. */
@@ -136,7 +152,8 @@ export const isGeneral = (question: string) => askedWords(question).length === 0
 
 interface WordIndex {
   files: RepoFile[];
-  known: { file: RepoFile; name: Set<string>; folders: Set<string>; inside: Map<string, number> }[];
+  /** `title` and `folder` are the file's name and its folder's, the way people say them. */
+  known: { file: RepoFile; name: Set<string>; title: string; folder: string; folders: Set<string>; inside: Map<string, number> }[];
   /** How many files each word is in. */
   common: Map<string, number>;
 }
@@ -152,13 +169,15 @@ export function wordIndex(map: RepoMap): WordIndex {
   const files = map.files.filter((f) => !isUnread(f) && !isSecretFile(f.path));
   const known = files.map((file) => {
     const parts = file.path.split("/");
-    const name = wordsIn(parts.pop()!.replace(/\.[^.]+$/, ""));
+    const whole = wholeWordsIn(parts.pop()!.replace(/\.[^.]+$/, "")), name = whole.map(stem);
     // "compress/index.ts" is the file about compressing. Its folder says so, unless that's called after the whole project.
     const folder = parts.at(-1) ?? "";
-    if (/^(index|mod|init)$/.test(name.join(" ")) && folder.toLowerCase() !== map.repo.name.toLowerCase()) name.push(...wordsIn(folder));
+    const forFolder = /^(index|mod|init)$/.test(name.join(" ")) && folder.toLowerCase() !== map.repo.name.toLowerCase();
+    if (forFolder) name.push(...wordsIn(folder));
+    const said = [asSaid(forFolder ? wholeWordsIn(folder) : whole), asSaid(wholeWordsIn(parts.at(forFolder ? -2 : -1) ?? ""))];
     const inside = new Map<string, number>();
     for (const s of file.symbols ?? []) for (const w of wordsIn(s.name)) inside.set(w, (inside.get(w) ?? 0) + 1);
-    return { file, name: new Set(name), folders: new Set(parts.flatMap(wordsIn)), inside };
+    return { file, name: new Set(name), title: said[0], folder: said[1], folders: new Set(parts.flatMap(wordsIn)), inside };
   });
   // A word that's everywhere says little: "flask" in the flask project, for example.
   const common = new Map<string, number>();
@@ -266,6 +285,12 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
       return { file, score: top + (match?.score ?? 0), words: [name, ...words], exact: true, called: name };
     }).sort(bestFirst);
   });
+  if (!names.length) {
+    const said = saidWords(question, (word) => common.has(stem(word))), all = saidByName(known, said), own = all.filter((f) => !beside(f.path));
+    // Hardly more than the best of the others, or an answer would leave those out: they show what's around it.
+    const score = ({ path }: RepoFile) => top + (scores.get(path)?.score ?? 0) / 100;
+    withName.push((aboutTests || !own.length ? all : own).map((file) => ({ file, score: score(file), words: said, exact: true, called: nameOfFile(file.path) })).sort(bestFirst));
+  }
   // The names take turns, or "index.ts and cart.ts" would show only files called index.ts.
   const called = new Map<string, Match>();
   for (let turn = 0; turn < limit; turn++) for (const matches of withName) if (matches[turn] && !called.has(matches[turn].file.path)) called.set(matches[turn].file.path, matches[turn]);
