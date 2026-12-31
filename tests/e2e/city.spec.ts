@@ -813,6 +813,28 @@ test("the list, day and night, and the share window work", async ({ page }) => {
   await expect(share).toBeHidden();
 });
 
+test("the numbers above the list leave no hole, at any width, also beside an open file", async ({ page }) => {
+  await openCity(page, "/corner/shop");
+  await page.getByRole("button", { name: "List", exact: true }).click();
+  /** How many numbers stand in the first row, at the widths where the last row isn't full. */
+  const holes = async () => {
+    const found: string[] = [];
+    for (let width = 320; width <= 1400; width += 60) {
+      await page.setViewportSize({ width, height: 700 });
+      const { row, empty } = await page.locator(".stats").evaluate((box) => {
+        const cells = [...box.children].map((cell) => cell.getBoundingClientRect());
+        return { row: cells.filter((cell) => Math.abs(cell.top - cells[0].top) < 1).length, empty: box.getBoundingClientRect().right - cells[cells.length - 1].right };
+      });
+      if (empty > 2) found.push(`${width}px: ${row} in a row`);
+    }
+    return found;
+  };
+  expect(await holes()).toEqual([]);
+  await page.getByRole("button", { name: "src/cart/cart.js" }).first().click();
+  await expect(panel(page, "cart.js")).toBeVisible();
+  expect(await holes(), "beside an open file").toEqual([]);
+});
+
 test.describe("the picture in the share window", () => {
   test.use({ expected: /status of 429/ });
 
