@@ -7,6 +7,7 @@ import { languageOf, writtenIn } from "./languages.ts";
 import { NameIndex, goAliases, type ReadFile, type ImportedFolder } from "./names.ts";
 import type { CodeParser } from "./parser.ts";
 import { openingWords } from "./opening.ts";
+import { Games } from "./games.ts";
 import { firstInExamples, runInReadme } from "./readme.ts";
 import { Resolver } from "./resolve.ts";
 import { isMade, libraryIn, madeFromSass } from "./made.ts";
@@ -92,11 +93,12 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
   const tooLate = unopened > 0 && `There was no time left for ${many(unopened)} files, so they have no roads.`;
   const names = new NameIndex(read);
   const unsaid = new AutoImports(read);
+  const games = new Games(sources);
 
   const files: RepoFile[] = [];
   const edges: Edge[] = [];
   for (const file of read) {
-    const found = findRoads(file, resolver, names, unsaid, spare);
+    const found = findRoads(file, resolver, names, unsaid, spare, games);
     edges.push(...found.roads);
     const { source, language, refs } = file;
     const library = libraryIn(source.path, source.content, input.repo);
@@ -138,6 +140,8 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
   for (const e of edges) if (e.kind === "file") byPath.get(e.to)!.importedBy++;
 
   for (const { source } of read) {
+    const scene = byPath.get(games.firstScene(source) ?? "");
+    if (scene) scene.opensGame = true;
     if (!isReadme(source)) continue;
     const begins = firstInExamples(source.content, files, input.repo.name), runs = runInReadme(source.content, source.path.slice(0, source.path.lastIndexOf("/") + 1), files);
     if (begins) byPath.get(source.path)!.begins = begins;
@@ -173,7 +177,7 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
 }
 
 /** Works out where one file's roads lead, which outside packages it uses, and which addresses are broken. */
-function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, unsaid: AutoImports, spare: Resolver | null) {
+function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, unsaid: AutoImports, spare: Resolver | null, games: Games) {
   const { source, language, refs } = file;
   const roads = new Map<string, Edge>();
   const external = new Set<string>();
@@ -214,6 +218,7 @@ function findRoads(file: ReadFile, resolver: Resolver, names: NameIndex, unsaid:
     else if (!ref.estimated && refs.parsedBy === "tree-sitter" && looksBroken(ref.url)) broken.add(ref.url);
   }
 
+  for (const { to, estimated } of games.usedBy(source)) addRoad(to, "file", false, estimated);
   for (const to of [...declaring, ...unsaid.filesUsedBy(file)]) addRoad(to, "file", false, true);
   const narrowed = new Set<string>();
   for (const { to, folder } of names.filesUsedBy(file, folders, external)) {

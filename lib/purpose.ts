@@ -216,6 +216,7 @@ function purposeOf(file: RepoFile, roads: Around): Purpose {
   const own = authorsWords(file);
   if (own) return { text: own, by: "author" };
   const placed = inGame ?? byPlace(file, roads);
+  if (placed && file.opensGame) return { text: `${placed} The game starts here.`, by: "map" };
   if (placed) return { text: placed, by: "map" };
   const holds = byContents({ ...file, symbols: file.symbols && withOwners(file.symbols) }, roads);
   return { text: /program starts/.test(holds) ? holds : holds + canRun(file, roads), by: "map" };

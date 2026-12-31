@@ -42,6 +42,8 @@ export interface RepoFile {
   begins?: string;
   /** Only for a readme: the file that its commands run most, such as "train.py" for "python train.py --fast". */
   runs?: string;
+  /** Only for a scene of a game made with Unity or Godot: the game starts here, as its settings say. */
+  opensGame?: true;
   /** Only in Python and Ruby: the file says itself what to do when someone runs it, with `if __name__ == "__main__":`. */
   starts?: true;
   /** Only for JavaScript, where the name of the file doesn't always say it: it draws a part of the screen, with React or something like it. */

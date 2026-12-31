@@ -149,14 +149,27 @@ const WEBSITE = /^(website|site|www|homepage)\//i;
 /** "immutable-js" and "src/Immutable.js" → "immutable" */
 const plainName = (name: string) => name.slice(name.lastIndexOf("/") + 1).toLowerCase().replace(/[-_.](js|ts|py|rb|go|php|java)$/, "").replace(/[^a-z0-9]/g, "");
 
+/** Where a game made with Godot keeps plugins by other people. */
+const PLUGIN = /^(.*\/)?addons\/([^/]+)\//;
+/** A project can also be about a plugin itself, with a small game to try it out. Then the two share their name. */
+function pluginsOf(files: RepoMap["files"], name: string): ((path: string) => boolean) | undefined {
+  const games = files.filter((f) => f.opensGame && !PLUGIN.test(f.path));
+  if (!games.length) return undefined;
+  return (path) => {
+    const [, root = "", plugin] = PLUGIN.exec(path) ?? [];
+    return !!plugin && !name.includes(plainName(plugin)) && !plainName(plugin).includes(name) && games.some((f) => f.path.startsWith(root));
+  };
+}
+
 /**
- * Like `isSupporting`, and it also knows the website about a library: Retrofit's holds 678 files, more than its code.
+ * Like `isSupporting`, and it also knows the plugins of a game and the website about a library: Retrofit's holds 678 files, more than its code.
  * In other projects the website is the product. Then nothing outside it has the name of the project, as "Retrofit.java"
  * does, and it holds no settings of Docusaurus, which only makes sites with documentation.
  */
 export function besideTheCode({ repo, files }: Pick<RepoMap, "repo" | "files">): (path: string) => boolean {
+  const name = plainName(repo.name), isPlugin = pluginsOf(files, name);
+  if (isPlugin) return (path) => isSupporting(path) || isPlugin(path);
   if (!files.some((f) => WEBSITE.test(f.path))) return isSupporting;
-  const name = plainName(repo.name);
   const isAbout = files.some(({ path, parsedBy }) =>
     WEBSITE.test(path) ? /^[^/]+\/docusaurus\.config\.\w+$/.test(path) : parsedBy !== "none" && !isSupporting(path) && plainName(path.replace(/\.[^./]+$/, "")) === name);
   return isAbout ? (path) => isSupporting(path) || WEBSITE.test(path) : isSupporting;

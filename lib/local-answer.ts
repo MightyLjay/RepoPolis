@@ -236,6 +236,8 @@ function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, numbe
   // "Moya.h" has nothing in it and leads nowhere, and "okcurl" is only a tool that comes with OkHttp.
   const isBetter = shown && named && ((!isFirst(named) && !roads(named) && !named.symbols?.length) || (isInOwn(shown, map) && !isInOwn(named, map)));
   const found = isBetter ? shown : named;
+  const scene = firstScene(map);
+  if (scene && !(shown && isInOwn(shown, map))) return scene;
   const other = found && doorForOthers(map, found, code.filter((f) => withName.includes(f) || stem(f) === "__init__"), isBeside);
   // Flask's "__init__.py" only passes on the names of other files. The readme's first name leads to "app.py", with Flask itself.
   if (other && stem(other) === "__init__" && shown && isInOwn(shown, map)) return { file: shown, why: IN_README };
@@ -270,8 +272,22 @@ function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, numbe
   return most ? { file: most, isGuess: true, why: `No file has a name that says where the project starts, so ${roads(most) ? "begin with the one that uses the most others" : "this is just a place to begin"}.` } : null;
 }
 
-// What a first tour can stop at.
-const isCode = (f: RepoFile) => !isUnread(f) && f.parsedBy !== "none" && !isSupporting(f.path);
+/** The scene that the game starts in. A project can also be about something else, with a small game to try it out. */
+function firstScene(map: RepoMap): { file: RepoFile; why: string; isGuess?: boolean } | undefined {
+  const roots = map.files.map((f) => /^(.*\/)?(?:project\.godot|ProjectSettings\/EditorBuildSettings\.asset)$/.exec(f.path)).filter((m) => m !== null).map((m) => m[1] ?? "");
+  const scenes = map.files.filter((f) => f.opensGame && !isTest(f.path)).sort((a, b) => depth(a) - depth(b));
+  const isAGame = map.files.filter((f) => roots.some((root) => f.path.startsWith(root))).length * 2 >= map.files.length;
+  if (!isAGame) return undefined;
+  if (!scenes.length) {
+    const all = map.files.filter((f) => f.path.endsWith(".unity") && !isTest(f.path));
+    return all.length === 1 ? { file: all[0], why: "It's the only scene of the game, so the game starts here." } : undefined;
+  }
+  if (scenes.length === 1) return { file: scenes[0], why: "The game starts in this scene, as its settings say." };
+  return { file: scenes[0], isGuess: true, why: `The project holds ${scenes.length} separate games. This is the first scene of one of them.` };
+}
+
+// What a first tour can stop at. Godot's own language isn't read closely, but it's what people write their games in.
+const isCode = (f: RepoFile) => !isUnread(f) && (f.parsedBy !== "none" || f.path.endsWith(".gd")) && !isSupporting(f.path);
 const isTestCode = (f: RepoFile) => f.parsedBy !== "none" && !isSketch(f) && isTest(f.path) && !isStillWithoutTests(f);
 
 /** What the stops of a first tour tell, with only what this tour really has. */
