@@ -274,9 +274,15 @@ test("the function that a stop's caption names is found in its file", () => {
 
 test("a label can't add anything to the diagram's code", () => {
   const code = toMermaid({ boxes: [{ id: "a", label: `x"]\nclick n0 "javascript:alert(1)"` }, { id: "b", label: "<img src=x onerror=alert(1)>" }], arrows: [{ from: "a", to: "b", label: `"| n1; style` }] });
-  assert.equal(code.split("\n").length, 4);
-  assert.ok(!/[<>]img|\]\s*click/.test(code), code);
+  assert.deepEqual(code.split("\n"), ["flowchart TD", '  n0["x ] click n0 javascript:alert(1)"]', '  n1["img src=x onerror=alert(1)"]', '  n0 -->|"n1; style"| n1']);
   assert.equal(diagramOf([], { files: [], edges: [] }), null);
+
+  const drawn = (label: string, narrow = false) => /n0\["(.*)"\]/.exec(toMermaid({ boxes: [{ id: "a", label }], arrows: [] }, { narrow }))![1];
+  // Signs in real file names and addresses stay.
+  for (const name of ["posts/[...slug].astro", "$user.$id.tsx", "+page@.js", "[lang=lang]/+page.ts", "Result`1.cs", "{{app}}/main.py", "GET /users/{id}", "C#", "50% off", "\u{1F992}_page.py"]) assert.equal(drawn(name), name);
+  assert.equal(drawn("[[...sign-in]]/page.tsx", true), "[[...sign-<br/>in]]/<br/>page.tsx");
+  // Together some of them mean something else to Mermaid: a setting or a comment, a letter by its number, and text with its own rules.
+  for (const [label, left] of [["%%{init: {}}%%", "{init: {}} %"], ["#35;", "35;"], ["&lt;b&gt;", "lt;b gt;"], ["`*x*`", "x `"], ["%%%", "%"], ["##35;", "35;"]]) assert.equal(drawn(label), left);
 });
 
 // --- What the AI gets to see ---

@@ -152,6 +152,19 @@ test("a diagram keeps every name whole, in letters you can read", async ({ page 
   expect(seen.sticksOut).toBeLessThanOrEqual(0);
 });
 
+test("a diagram writes the brackets and signs in a file's name as they are", async ({ page }, info) => {
+  const shows = 'import { price } from "../$price";\n\nexport default function PricePage() {\n  return <p>{price}</p>;\n}\n';
+  await pickFolder(page, info.outputPath("shop"), { "shop/$price.ts": "export const price = 1;\n", "shop/[id]/page.tsx": shows, "shop/[...all]/page.tsx": shows, "shop/{old}/page.tsx": shows, "shop/@50%/page.tsx": shows });
+  await expectCity(page);
+  await ask(page, "Where is the price?");
+  const drawing = page.locator("figure.diagram svg");
+  await expect(drawing).toBeVisible();
+  const names = await drawing.evaluate((svg) => [...svg.querySelectorAll("g.node")].map((box) => [...box.querySelectorAll(".text-outer-tspan")].map((line) => line.textContent).join("")).sort());
+  expect(names).toEqual(["$price.ts", "@50%/page.tsx", "[...all]/page.tsx", "[id]/page.tsx", "{old}/page.tsx"]);
+  await drawing.locator("g.node", { hasText: "[id]" }).click();
+  await expect(panel(page, "page.tsx")).toContainText("shop/[id]/page.tsx");
+});
+
 for (const [device, width, height] of [["a phone", 412, 839], ["a laptop", 1366, 768]] as const) {
   test(`on ${device}, a diagram with long names that use each other isn't cut off`, async ({ page }, info) => {
     await page.setViewportSize({ width, height });

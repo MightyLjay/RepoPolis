@@ -113,13 +113,18 @@ export interface Drawing {
   tight?: boolean;
 }
 
+/** Letters that Mermaid draws as they are. File names have brackets, "$", "@" and "=" in them too: "posts/[id].tsx", "$user.tsx". */
+const NOT_DRAWN = /[^\p{L}\p{N}\p{Extended_Pictographic} .,:;!?'()/_+&\-[\]{}$@=~#%`]/gu;
+/** Some of those mean something to Mermaid together: "%%" a comment, "#35;" and "&lt;" another letter, and "`" at the start other rules. */
+const HAS_MEANING = /%(?=[%{])|[#&](?=#?\w+;)|^[\s`]+/g;
+
 /**
  * Writes the diagram in Mermaid's language. We build it ourselves from checked parts, so a strange
  * label can't break the drawing or sneak anything into the page.
  */
 export function toMermaid({ boxes, arrows }: Diagram, { direction = "TD", narrow, without }: Drawing = {}): string {
   const name = (id: string) => `n${boxes.findIndex((b) => b.id === id)}`;
-  const safe = (text: string) => text.replace(/[^\p{L}\p{N} .,:;!?'()/_+&-]/gu, " ").replace(/\s+/g, " ").trim() || "?";
+  const safe = (text: string) => text.replace(NOT_DRAWN, " ").replace(HAS_MEANING, " ").replace(/\s+/g, " ").trim() || "?";
   return [
     `flowchart ${direction}`,
     ...boxes.map((b) => `  ${name(b.id)}["${narrow ? onLines(safe(b.label), 12).join("<br/>") : safe(b.label)}"]`),
