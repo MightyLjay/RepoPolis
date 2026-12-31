@@ -1,6 +1,6 @@
 // Answers without AI: which files a question is about, with facts from the map as captions.
 import { besideTheCode, isStillWithoutTests, isSupporting, isTest, isUnread } from "./files.ts";
-import { authorsWords, isSketch, OPENS_AN_APP } from "./purpose.ts";
+import { authorsWords, isSketch, OPENS_AN_APP, roleOf } from "./purpose.ts";
 import { askedPieces, goodMatches, isGeneral, relevantFiles, type Match, wordIndex, wordsIn } from "./relevant.ts";
 import { isSecretFile } from "./secrets.ts";
 import { diagramOf, type Answer, type Stop } from "./tour.ts";
@@ -66,7 +66,10 @@ function leadsTo(file: RepoFile, map: RepoMap): string | undefined {
 function facts(file: RepoFile, map: RepoMap, asked: CodeSymbol[] = []): string {
   const names = [...new Set([...asked, ...(file.symbols ?? []).filter((s) => s.kind !== "method" || !s.name.startsWith("_"))].map((s) => s.name))];
   const look = names.length > 2 && asked.length > 0 && asked.length <= 2 ? `Look at ${asked.map((s) => `${s.name} on line ${s.line}`).join(" and ")}.` : "";
-  const holds = [look, inOwnWords(file)].filter(Boolean).join(" ") || (names.length ? `It holds ${names.length > 2 ? `${names.length} named pieces, such as ${names[0]} and ${names[1]}` : names.join(" and ")}.` : leadsTo(file, map) ?? `It has ${count(file.lines, "line")}.`);
+  const leads = names.length ? undefined : leadsTo(file, map);
+  const role = names.length ? undefined : roleOf(file, !!leads);
+  const job = role && `It ${role[0].toLowerCase()}${role.slice(1)}`;
+  const holds = [look, inOwnWords(file)].filter(Boolean).join(" ") || (names.length ? `It holds ${names.length > 2 ? `${names.length} named pieces, such as ${names[0]} and ${names[1]}` : names.join(" and ")}.` : [job, leads].filter(Boolean).join(" ") || `It has ${count(file.lines, "line")}.`);
   const used = file.importedBy ? ` ${count(file.importedBy, "other file")} ${file.importedBy === 1 ? "uses" : "use"} it.` : "";
   return holds + used;
 }

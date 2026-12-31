@@ -444,12 +444,43 @@ const HELPERS = /^(utils?|helpers?|common|shared|misc|tools?)$/i;
 const FOR_PAGES = /(^|\/)(public|static|assets|wwwroot)\/(.+\/)?[^/]+\.m?js$/;
 /** What any program or class can have. Such a name says nothing about the file it's in. */
 const EMPTY_NAMES: Partial<Record<CodeSymbol["kind"], RegExp>> = {
-  function: /^_*(main|init|initialize|setup|run|start|handler)$/i,
+  function: /^_*(main|init|initialize|setup|run|start|handler|exports)$/i, // "module.exports = function () {}"
   method: /^(constructor|init|initialize)$/i,
 };
 const says = ({ name, kind }: CodeSymbol) => !EMPTY_NAMES[kind]?.test(name);
 /** Puts "_names" last. In Python they're helpers that only the file itself uses. */
 const publicFirst = (a: CodeSymbol, b: CodeSymbol) => Number(a.name.startsWith("_")) - Number(b.name.startsWith("_"));
+
+/** The jobs that files have in most small websites, by their folder or the end of their name. */
+const ROLES: [RegExp, string][] = [
+  [/(^|\/)models\/[^/]+$|[.-]model\.\w+$|[a-z]Model\.\w+$/, "Describes what the data looks like"],
+  [/(^|\/)routes\/(api\/|v\d+\/)*[^/]+$|[.-]routes?\.\w+$|[a-z]Routes?\.\w+$/, "Says which address leads to which code"],
+  [/(^|\/)slices\/[^/]*[aA]pi[^/]*$|[a-z]ApiSlice\.\w+$/, "Gets data from the server, and sends it"],
+  [/(^|\/)slices\/[^/]+$|[a-z]Slice\.\w+$/, "Keeps what the app remembers"],
+  [/(^|\/)constants\/[^/]+$|[.-]constants\.\w+$|[a-z]Constants\.\w+$/, "Holds fixed values"],
+];
+const ROLE_IN_NAME = /(?:[-_.]|(?<=[a-z]))(models?|routes?|(api)?[-_]?slice|constants?)$/i;
+/** What Django makes for every part of a site: "admin.py", "models.py" and "views.py", with only a comment in them. */
+const DJANGO: Record<string, [string, string]> = {
+  admin: ["Says what the site's admin pages show.", "Would say what the site's admin pages show"],
+  models: ["", "Would describe what the data looks like"],
+  views: ["", "Would hold the pages of this part of the site"],
+};
+
+/** The job of a file in which nothing has a name: "models/User.js", "userRoutes.js", "slices/cartSlice.js". It starts with a verb. */
+export function roleOf(file: RepoFile, leadsOn: boolean): string | undefined {
+  const base = baseOf(file.path);
+  if (file.parsedBy === "none" || !file.bytes || outerSymbols(nameOfFile(file.path), file.symbols ?? []).some(says)) return undefined;
+  if (file.language === "python" && Object.hasOwn(DJANGO, base)) {
+    const [full, empty] = DJANGO[base];
+    return file.lines <= 5 && !leadsOn ? `${empty}, but there's nothing in it yet.` : full || undefined;
+  }
+  if (!["javascript", "typescript"].includes(file.language) || base === "index") return undefined;
+  if (/^(db|database|mongo(db)?|mongoose|prisma)$/i.test(base)) return "Connects the code to the database.";
+  const role = ROLES.find(([where]) => where.test(file.path))?.[1];
+  const about = /^(routes?|models?|constants?)$/i.test(base) ? "" : wordsOf(base.replace(ROLE_IN_NAME, ""));
+  return role && `${role}${about ? `: ${about}` : ""}.`;
+}
 
 /** What the functions, classes and roads say. */
 function byContents(file: RepoFile, { to, from }: Around): string {
@@ -478,6 +509,8 @@ function byContents(file: RepoFile, { to, from }: Around): string {
     if (base === "index" && folder && !leads.length && !everything.length && !isComponent(file)) return `The front door of the folder ${folder}.`;
   }
   if (base === "__init__") return leads.length ? `The front door of the folder ${folder}. Behind it: ${listed(leads)}.` : `Makes the folder ${folder || "it's in"} a package that other Python code can use.`;
+  const role = !isTestFile(file.path) && roleOf(file, leads.length > 0);
+  if (role) return `${role}${leads.length ? ` It leads to ${listed(leads, 3)}.` : ""}`;
   if (!outer.length && everything.length) return `The code for ${topic}.`;
   if (!outer.length) {
     if (/^(index|mod|lib)$/.test(base) && leads.length) return `The front door of the folder ${folder || "it's in"}. Behind it: ${listed(leads)}.`;

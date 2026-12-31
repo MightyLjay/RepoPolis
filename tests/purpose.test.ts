@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { libraryIn } from "../lib/made.ts";
-import { highlightsTour } from "../lib/local-answer.ts";
+import { answerBySearch, highlightsTour } from "../lib/local-answer.ts";
 import { openingWords } from "../lib/opening.ts";
 import { filesToExplain, foldersToRead, nextToExplain, purposesOf, TOGETHER } from "../lib/purpose.ts";
 import { mapOf, quickest } from "./helpers.ts";
@@ -585,6 +585,61 @@ test("a name that is one word isn't cut in two in a sentence", async () => {
   says("app/pay.ts", /get PayPal token/);
   says("app/github.ts", /GitHub|fetch stars/);
   says("app/IPv4Address.ts", /IPv4 address/);
+});
+
+test("the files of a small website say what their job is, also when nothing in them has a name", async () => {
+  const schema = 'const mongoose = require("mongoose");\nmodule.exports = mongoose.model("X", new mongoose.Schema({ name: String }));\n';
+  const routes = 'const router = require("express").Router();\nrouter.get("/", (req, res) => res.send("Hi"));\nmodule.exports = router;\n';
+  const project = {
+    "server.js": 'const app = require("express")();\napp.use(require("./routes/users"));\napp.use(require("./backend/routes/orderRoutes"));\napp.listen(3000);\n',
+    "models/User.js": schema,
+    "backend/models/orderModel.js": schema,
+    "src/message.model.js": schema,
+    "routes/users.js": `const User = require("../models/User");\nrequire("../config/passport");\n${routes}`,
+    "backend/routes/orderRoutes.js": routes,
+    "routes/api/v1/auth.routes.js": routes,
+    "routes/routes.js": routes,
+    "web/slices/cartSlice.js": 'import { createSlice } from "@reduxjs/toolkit";\nexport default createSlice({ name: "cart" }).reducer;\n',
+    "web/slices/ordersApiSlice.js": 'import { api } from "@reduxjs/toolkit";\nexport const { useGetOrdersQuery } = api;\n',
+    "web/constants/actionTypes.js": 'export const CREATE = "CREATE";\n',
+    "lib/db.ts": 'import { PrismaClient } from "@prisma/client";\nexport const db = new PrismaClient();\n',
+    "config/passport.js": 'module.exports = function (passport) {\n  passport.use("local");\n};\n',
+    "models/tidy.js": "function tidyName(name) {\n  return name.trim();\n}\nmodule.exports = { tidyName };\n",
+  };
+  const map = await mapOf(project);
+  const says = (path: string) => purposesOf(map).get(path)?.text;
+  assert.equal(says("models/User.js"), "Describes what the data looks like: user.");
+  assert.equal(says("backend/models/orderModel.js"), "Describes what the data looks like: order.");
+  assert.equal(says("src/message.model.js"), "Describes what the data looks like: message.");
+  assert.equal(says("routes/users.js"), "Says which address leads to which code: users. It leads to User.js and passport.js.");
+  assert.equal(says("backend/routes/orderRoutes.js"), "Says which address leads to which code: order.");
+  assert.equal(says("routes/api/v1/auth.routes.js"), "Says which address leads to which code: auth.");
+  assert.equal(says("routes/routes.js"), "Says which address leads to which code.");
+  assert.equal(says("web/slices/cartSlice.js"), "Keeps what the app remembers: cart.");
+  assert.equal(says("web/slices/ordersApiSlice.js"), "Gets data from the server, and sends it: orders.");
+  assert.equal(says("web/constants/actionTypes.js"), "Holds fixed values: action types.");
+  assert.equal(says("lib/db.ts"), "Connects the code to the database.");
+  assert.equal(says("config/passport.js"), "The code for passport."); // not "for exports"
+  assert.equal(says("models/tidy.js"), "The code for tidy name."); // what has a name says more than the folder
+
+  // An answer tells the same, and logging in leads to Passport, which many small sites do it with.
+  const login = answerBySearch(map, "How does logging in work?").stops;
+  assert.ok(login.some((s) => s.path === "config/passport.js"));
+  const user = answerBySearch(map, "Where is the user?").stops.find((s) => s.path === "models/User.js")!;
+  assert.match(user.caption, /It describes what the data looks like: user\. 1 other file uses it\./);
+
+  const django = await purposes({
+    "manage.py": "import sys\n",
+    "blog/admin.py": "from django.contrib import admin\nfrom .models import Post\n\nadmin.site.register(Post)\n",
+    "blog/models.py": "from django.db import models\n\n\nclass Post(models.Model):\n    title = models.CharField()\n",
+    "pages/admin.py": "from django.contrib import admin\n\n# Register your models here.\n",
+    "pages/models.py": "from django.db import models\n\n# Create your models here.\n",
+    "pages/views.py": "from django.shortcuts import render\n\n# Create your views here.\n",
+  });
+  assert.equal(django["blog/admin.py"], "Says what the site's admin pages show. It leads to models.py.");
+  assert.equal(django["pages/admin.py"], "Would say what the site's admin pages show, but there's nothing in it yet.");
+  assert.equal(django["pages/models.py"], "Would describe what the data looks like, but there's nothing in it yet.");
+  assert.equal(django["pages/views.py"], "Would hold the pages of this part of the site, but there's nothing in it yet.");
 });
 
 test("a sketch for an Arduino is read as the program that it is", async () => {

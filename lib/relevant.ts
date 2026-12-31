@@ -11,7 +11,7 @@ const SMALL_WORDS = new Set(("a against all an and any are as at be between by c
 
 /** People and code often use different words for the same thing. */
 const SAME_THING = [
-  "login logout signin signup sign auth authentication authenticate session password credential account jwt oauth",
+  "login logout signin signup sign auth authentication authenticate session password credential account jwt oauth passport",
   "pay payment payments checkout billing invoice stripe purchase cart order price",
   "save store storage persist database db sql query model models schema migration repository record",
   "request http fetch api endpoint route routes router routing handler controller url",
