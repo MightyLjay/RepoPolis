@@ -111,6 +111,7 @@ Questions, explanations and tours:
 | `lib/purpose.ts` | Says in one sentence what each file is for, without AI: the author's words first, then a well-known name, then what's inside |
 | `components/file-guide.tsx`, `components/explain-folder.tsx` | The list of all files with their purpose, and the button that lets the AI explain a folder |
 | `lib/relevant.ts`, `lib/local-answer.ts` | Find the files a question is about, and answer from the map alone when there's no AI |
+| `lib/own-questions.ts` | Makes example questions out of the names in a project: `add_patient` gives "How is a patient added?" |
 | `lib/ai/context.ts` | Picks the few parts of the code the AI gets to see. For a picked folder this runs in the browser |
 | `lib/secrets.ts` | Skips files that hold secrets, and takes passwords and keys out of the rest |
 | `lib/ai/tasks.ts`, `lib/ai/model.ts` | What we ask the AI, and the shape its answer must have. Change the provider in `model.ts` |

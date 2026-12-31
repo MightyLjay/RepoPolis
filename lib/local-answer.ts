@@ -1,5 +1,6 @@
 // Answers without AI: which files a question is about, with facts from the map as captions.
 import { besideTheCode, isStillWithoutTests, isSupporting, isTest, isUnread, pageRole, pluginsIn } from "./files.ts";
+import { ownQuestions } from "./own-questions.ts";
 import { authorsWords, isProgram, isSketch, OPENS_AN_APP, roleOf } from "./purpose.ts";
 import { askedPieces, goodMatches, isGeneral, relevantFiles, type Match, wordIndex, wordsIn } from "./relevant.ts";
 import { isSecretFile } from "./secrets.ts";
@@ -383,7 +384,9 @@ export function suggestQuestions(map: RepoMap, most = 3): string[] {
   // Only the project's own code. GitHub's "pull request" template doesn't say how requests work.
   const own = wordIndex(map).known.filter(({ file }) => file.parsedBy !== "none" && !file.made && !beside(file.path));
   const best = (question: string, fits: (path: string) => boolean) => relevantFiles(map, question, 3).find(({ file }) => file.parsedBy !== "none" && fits(file.path))?.score ?? 0;
-  const scored = QUESTIONS.map(([question, subject]) => {
+  // A game has scenes, and its "view" is what the camera sees.
+  const isGame = map.files.some((f) => /(^|\/)project\.godot$|\.unity$/.test(f.path));
+  const scored = QUESTIONS.filter(([, subject]) => !isGame || !subject.startsWith("page")).map(([question, subject]) => {
     const subjects = subject.split(" ").map((words) => words.split("-").map(wordsIn));
     const isAbout = (has: (word: string) => boolean) => subjects.some(([these, ...not]) => these.every(has) && !not.flat().some(has));
     const about = own.filter(({ name, inside }) => isAbout((w) => name.has(w)) || isAbout((w) => name.has(w) || inside.has(w)));
@@ -393,9 +396,11 @@ export function suggestQuestions(map: RepoMap, most = 3): string[] {
     const paths = new Set(about.map(({ file }) => file.path));
     return { question, score: fits ? best(question, (path) => paths.has(path)) : 0 };
   });
-  return [...scored, { question: ABOUT_TESTS, score: best(ABOUT_TESTS, (path) => isTest(path) || wordsIn(path).includes("test")) }]
+  const usual = [...scored, { question: ABOUT_TESTS, score: best(ABOUT_TESTS, (path) => isTest(path) || wordsIn(path).includes("test")) }]
     .filter((q) => q.score > 4)
     .sort((a, b) => b.score - a.score)
     .slice(0, most)
     .map((q) => q.question);
+  const helpers = pluginsIn(map);
+  return usual.length < most ? [...usual, ...ownQuestions(map, own.filter(({ file }) => !isTest(file.path) && !helpers(file.path)), most - usual.length)] : usual;
 }

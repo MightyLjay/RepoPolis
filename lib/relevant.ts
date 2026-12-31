@@ -38,7 +38,13 @@ const SAME_THING = [
 const PAST = new Map(Object.entries({
   sent: "send", built: "build", written: "write", wrote: "write", kept: "keep", caught: "catch", thrown: "throw", threw: "throw",
   chosen: "choose", hidden: "hide", broken: "break", lost: "lose", paid: "pay", bought: "buy", sold: "sell", held: "hold", begun: "begin", began: "begin",
+  drawn: "draw", drew: "draw", withdrawn: "withdraw", withdrew: "withdraw", dealt: "deal", taken: "take", took: "take",
 }));
+
+/** What can be done with anything, so on their own these words say little about what a question asks. */
+const DOING = new Set(["add", "change", "create", "delete", "edit", "insert", "remove", "update"].map((w) => w.replace(/e$/, "")));
+/** "CreateAccountForm.tsx" is where a new user comes from, though it doesn't say so. */
+const NEW_USER = ["account", "regist", "signup"];
 
 /** "parseRequestBody" → "parse request body". GitHub is one word, though it's written like two. */
 const spaced = (name: string) =>
@@ -50,18 +56,20 @@ export function wordsIn(text: string): string[] {
   return [...wholeWordsIn(text), ...cutNamesIn(spaced(text)).filter((name) => name !== "oauth")].map(stem);
 }
 const wholeWordsIn = (text: string) => spaced(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-/** "addToCart" → "ad cart": what's left of a name when someone says it in a question. */
+/** "addToCart" → "add cart": what's left of a name when someone says it in a question. */
 const asSaid = (words: string[]) => words.filter((w) => !SMALL_WORDS.has(w) || isUser(w)).map(stem).join(" ");
-/** Without their ending, these would be another word: "setting" isn't "set", "stripe" isn't "strip" and "cors" isn't "core". */
-const WHOLE = new Map(Object.entries({ setting: "setting", settings: "setting", stripe: "stripe", cors: "cors", role: "role", roles: "role", controller: "controller", controllers: "controller" }));
+/** Without their ending, these would be another word: "setting" isn't "set", "stripe" isn't "strip", "cors" isn't "core", and an "ordered list" isn't an order. */
+const WHOLE = new Map(Object.entries({ setting: "setting", settings: "setting", stripe: "stripe", cors: "cors", role: "role", roles: "role", controller: "controller", controllers: "controller", ordered: "ordered", ordering: "ordered" }));
 function stem(written: string): string {
   const whole = WHOLE.get(written);
   if (whole) return whole;
   const word = PAST.get(written) ?? written;
   if (word.length < 4) return word;
   // "cookie" gets a "y" too, or it would be another word than "cookies". And "validator" and "validation" are about "validate".
-  const base = word.replace(/(ies|ied|ie)$/, "y").replace(/s$/, "").replace(/(ing|ers|er|ed|e|(?<=\w{3}[st])(ion|or))$/, "");
-  return (base.length < 3 ? word.replace(/s$/, "") : base).replace(/([bdglmnprt])\1$/, "$1"); // "running" → "runn" → "run"
+  const base = word.replace(/(ies|ied|ie)$/, "y").replace(/s$/, "")
+    .replace(/(?<=\w{3})err?(ing|ed|er)$/, "er") // "filtered", "transferred" and "renderer" are about "filter", "transfer" and "render"
+    .replace(/(ing|ers|er|ed|e|(?<=\w{3}[st])(ion|or))$/, "");
+  return (base.length < 3 ? word.replace(/s$/, "") : base).replace(/(?<=\w\w)([bdglmnprt])\1$/, "$1"); // "running" → "runn" → "run", but "added" → "add"
 }
 
 /** With one of these in a question, in any form, someone wants to see the tests, examples or documents. "How is it tested?" does. */
@@ -172,7 +180,7 @@ function isCalled(piece: CodeSymbol, name: string): boolean {
 /** True for questions about the whole project, such as "How does this work?" */
 export const isGeneral = (question: string) => askedWords(question).length === 0;
 
-interface WordIndex {
+export interface WordIndex {
   files: RepoFile[];
   /** `title` and `folder` are the file's name and its folder's, the way people say them. */
   known: { file: RepoFile; name: Set<string>; title: string; folder: string; folders: Set<string>; inside: Map<string, number> }[];
@@ -285,6 +293,10 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
   const howTested = asked.some((w) => stem(w) === "test");
   const aboutGitHub = asked.some((w) => ABOUT_GITHUB.has(stem(w)));
   const aboutDatabase = asked.some((w) => /^(migrat|database|db$|schema|table|column)/.test(w));
+  // "AddUserCommand.php" says nothing about how a comment is added.
+  const isDoing = (word: string) => DOING.has(stem(word));
+  const aboutUsers = asked.some(isUser);
+  const hasThing = wanted.some(({ word, same }) => !isDoing(word) && [...same.keys()].some((w) => common.has(w)));
   const scores = new Map<string, Match>();
   for (const k of known) {
     let score = 0;
@@ -302,6 +314,7 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
       score += best;
     }
     if (!score) continue;
+    if (hasThing && words.every(isDoing) && !(aboutUsers && NEW_USER.some((w) => k.name.has(w)))) score *= 0.2;
     score *= 1 + Math.log2(1 + k.file.importedBy) * 0.08;
     if (k.file.parsedBy === "none" && !aboutTests) score *= 0.6;
     if (!aboutGitHub && FORM_ON_GITHUB.test(k.file.path)) score *= 0.1;

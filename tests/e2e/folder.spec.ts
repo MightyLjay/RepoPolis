@@ -123,3 +123,12 @@ test.describe("on a phone", () => {
     expect(reach, "as far from the right edge as from the left one").toBeLessThanOrEqual(300);
   });
 });
+
+test("a small project suggests a question about itself, and a click answers it", async ({ page }, info) => {
+  const def = (name: string) => `def ${name}():\n    return 1\n`;
+  await pickFolder(page, info.outputPath("hospital"), { "README.md": "# Hospital\n", "hospital.py": ["connect", "add_patient", "clear_form"].map(def).join("\n\n") });
+  await expectCity(page);
+  await searchBox(page).click();
+  await page.getByRole("option", { name: "How is a patient added?" }).click();
+  await expect(panel(page, "How is a patient added?")).toContainText("Look at add_patient on line 5.");
+});
