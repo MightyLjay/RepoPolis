@@ -1,5 +1,6 @@
 // The signs above the city, and plain names for folders to put on them.
 import type { CityPlan } from "./layout.ts";
+import { asOneWord, writtenAs } from "../words.ts";
 
 /** A sign floating over a place in the city. Drawn as normal HTML, so text stays sharp at any zoom. */
 export interface Sign {
@@ -189,5 +190,6 @@ export function shortPath(path: string, longest = 34): string {
 
 function tidy(name: string): string {
   const words = name.replace(/^[._]+/, "").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[-_.]+/g, " ").trim() || name;
-  return words.charAt(0).toUpperCase() + words.slice(1);
+  const title = asOneWord(words);
+  return writtenAs(title.split(" ")[0]) === title.split(" ")[0] ? title : title.charAt(0).toUpperCase() + title.slice(1);
 }

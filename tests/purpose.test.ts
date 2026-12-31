@@ -558,6 +558,32 @@ test("every file gets a sentence, and says where it comes from", async () => {
   assert.equal(all.get("e.rb")!.by, "map");
 });
 
+test("a name that is one word isn't cut in two in a sentence", async () => {
+  const about = await purposes({
+    "Assets/CharacterController2D.cs": "public class CharacterController2D {\n  int speed;\n}\n",
+    "Assets/2D Movement.sln": "solution\n",
+    "Core/IEmailSender.cs": "public interface IEmailSender {\n  void Send();\n}\n",
+    "Core/IPrinter.cs": "public interface IPrinter {\n  void Send();\n}\n",
+    "app/ITunesService.php": "<?php\nclass ITunesService {\n  public $token;\n}\n",
+    "app/youTubeVideo.ts": "export const youTubeVideo = 1;\n",
+    "app/memos.ts": "export function listMemoIDs() {}\nexport function parseURLs() {}\nexport function readJSONAsText() {}\n",
+    "app/pay.ts": "export function getPayPalToken() {}\n",
+    "app/github.ts": "export function fetchStars() {}\n",
+    "app/IPv4Address.ts": "export class IPv4Address {\n  part = 1;\n}\n",
+  });
+  const says = (path: string, words: RegExp) => assert.match(about[path], words, path);
+  says("Assets/CharacterController2D.cs", /character controller 2D\b/);
+  says("Assets/2D Movement.sln", /about: 2D movement\./);
+  says("Core/IEmailSender.cs", /every email sender must be able to do/);
+  says("Core/IPrinter.cs", /every printer must be able to do/);
+  says("app/ITunesService.php", /iTunes service/);
+  says("app/youTubeVideo.ts", /YouTube video/);
+  says("app/memos.ts", /list memo IDs, parse URLs and read JSON as text/);
+  says("app/pay.ts", /get PayPal token/);
+  says("app/github.ts", /GitHub|fetch stars/);
+  says("app/IPv4Address.ts", /IPv4 address/);
+});
+
 test("tests in a folder with a longer name are described as tests", async () => {
   const map = await mapOf({ "src/Shop.UnitTests/Bug/EmptyCart.cs": "class EmptyCart { }\n", "src/Shop.UnitTests/TestObjects/Animal.cs": "class Animal { }\n", "src/Shop.UnitTests/data.json": "{}\n", "src/Shop/Cart.cs": "class Cart { }\n" });
   const says = (path: string) => purposesOf(map).get(path)?.text ?? "";

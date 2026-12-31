@@ -6,7 +6,7 @@ import { filesByUse } from "./city/floors.ts";
 import { mainSymbol, outerSymbols } from "./opening.ts";
 import { isSecretFile } from "./secrets.ts";
 import type { CodeSymbol, RepoFile, RepoMap } from "./types.ts";
-import { isReadme, nameOfFile } from "./words.ts";
+import { asOneWord, cutAtCapitals, isReadme, nameOfFile, startsAsOneWord } from "./words.ts";
 
 export interface Purpose {
   text: string;
@@ -95,17 +95,16 @@ const DOING = new Set(("abort accept add allow animate append apply ask assert a
   "remember remove rename render reorder repair repeat replace reply report request require reserve reset resize resolve respond restart restore resume retrieve retry return revoke round route run sanitize save scan schedule score scroll search seed select send serialize serve set setup share shorten show shuffle shut sign simulate skip sleep sort split start stop store stream strip submit subscribe suggest summarize switch sync " +
   "take tell test throw toggle touch track transform translate trigger trim truncate try turn undo unlock unmount unregister unsubscribe unwrap update upload upsert use validate verify visit wait walk warn watch wrap write zoom").split(" "));
 
+/** In C# and some TypeScript, the "I" of "IEmailSender" says that it's an interface. The one of "iPhone" is part of the name. */
+const INTERFACE = /^I(?=\p{Lu}\p{Ll})/u;
+
 /** "parseGitHubURL" → "parse GitHub URL", "price-tag" → "price tag" */
 export function wordsOf(name: string): string {
-  return name
-    .replace(/LaTeX/g, "Latex").replace(/TeX/g, "Tex") // each is one word
-    .replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, "$1 $2")
-    .replace(/(\p{Lu}+)(\p{Lu}\p{Ll})/gu, "$1 $2")
+  return asOneWord(cutAtCapitals((startsAsOneWord(name) ? name : name.replace(INTERFACE, "")).replace(/LaTeX/g, "Latex").replace(/TeX/g, "Tex")) // each is one word
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean)
-    .map((w) => (/^\p{Lu}[\p{Lu}\p{N}]+$/u.test(w) ? w : w.toLowerCase()))
-    .join(" ")
-    .replace(/\bgit hub\b/g, "GitHub");
+    .map((w) => (/^(\p{Lu}[\p{Lu}\p{N}]+s?|\dD)$/u.test(w) ? w : w.toLowerCase()))
+    .join(" "));
 }
 
 /** "a", "a and b", "a, b and 4 more". */

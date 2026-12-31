@@ -34,3 +34,23 @@ export const nameOfFile = (path: string) => path.slice(path.lastIndexOf("/") + 1
 export const isReadme = ({ path }: { path: string }) => /^readme/i.test(nameOfFile(path));
 /** True in a folder with the name of the project itself, such as "packages/zod" in Zod. */
 export const isInFolder = (name: string, path: string) => path.toLowerCase().split("/").slice(0, -1).includes(name.toLowerCase());
+
+/** Before each capital that starts a word: "parseURL" → "parse URL", "listIDs" → "list IDs" and "Conv2D" → "Conv 2D". */
+export const cutAtCapitals = (name: string) =>
+  name
+    .replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, "$1 $2")
+    .replace(/(\p{Lu}+)(?![B-Z]s(?!\p{Ll}))(\p{Lu}\p{Ll})/gu, "$1 $2") // "JSONAs" is two words, "IDs" is one
+    .replace(/(?<!\d)([1-4]) D(?!\p{L})/gu, " $1D");
+
+// Names with a capital halfway that are one word all the same.
+const ONE_WORD = ("GitHub GitLab YouTube JavaScript TypeScript jQuery iPhone iPad iTunes iCloud iFrame iOS macOS MySQL PostgreSQL SQLite MongoDB GraphQL " +
+  "OAuth OpenAI OpenGL WebGL PayPal LinkedIn WordPress WhatsApp IPv4 IPv6 IPinfo").split(" ");
+const WRITTEN = new Map(ONE_WORD.map((name) => [name.toLowerCase(), name]));
+const CUT_APART = new RegExp(`\\b(${ONE_WORD.map((name) => cutAtCapitals(name).replace(" ", " ?")).join("|")})(?=\\d*\\b)`, "gi");
+/** "you tube video" → "YouTube video" */
+export const asOneWord = (text: string) => text.replace(CUT_APART, (name) => WRITTEN.get(name.replace(" ", "").toLowerCase())!);
+/** The names in a text that are cut in two there: "get pay pal token" → ["paypal"] */
+export const cutNamesIn = (text: string) => Array.from(text.matchAll(CUT_APART), ([name]) => name).filter((name) => name.includes(" ")).map((name) => name.replace(" ", "").toLowerCase());
+export const startsAsOneWord = (name: string) => ONE_WORD.some((one) => name.toLowerCase().startsWith(one.toLowerCase()));
+/** How a name like "openai" is really written: "OpenAI". */
+export const writtenAs = (word: string) => WRITTEN.get(word.toLowerCase());

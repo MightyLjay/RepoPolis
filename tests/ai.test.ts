@@ -889,6 +889,32 @@ test("a question that names two files gets both, also when one is a test, a docu
   assert.equal(answerBySearch(map, "What do cart.ts and cart.md do?").text, "These 2 stops have the names you asked about.");
 });
 
+test("a name such as OpenAI leads to the same files in capitals and in small letters", async () => {
+  const map = await mapOf({
+    "app/ITunesConnector.php": "<?php\nclass ITunesConnector {\n  function connect() {}\n}\n",
+    "app/ITunes.php": "<?php\nclass ITunes {\n  function facade() {}\n}\n",
+    "app/viewSongOnITunes.ts": "export function viewSongOnITunes() {}\n",
+    "fixtures/itunes/track.json": "{}\n",
+    "app/ai.ts": "export function askAI() {}\n",
+    "app/CharacterController2D.cs": "class CharacterController2D {\n  void Jump() {}\n}\n",
+    "app/other.ts": "export const other = 1;\n",
+  });
+  const found = (question: string) => answerBySearch(map, question).stops.map((s) => s.path).sort();
+  assert.deepEqual(found("How does iTunes work?").filter((path) => path.startsWith("app/")), ["app/ITunes.php", "app/ITunesConnector.php", "app/viewSongOnITunes.ts"]);
+  assert.deepEqual(found("How does itunes work?"), found("How does iTunes work?"));
+  assert.deepEqual(found("How does OpenAI work?"), ["app/ai.ts"]);
+  assert.deepEqual(found("How does openai work?"), ["app/ai.ts"]);
+  assert.deepEqual(found("How does the 2D character work?"), ["app/CharacterController2D.cs"]);
+});
+
+test("a folder's sign writes a name the way people know it", () => {
+  assert.equal(plainFolderName("app/YouTube"), "YouTube");
+  assert.equal(plainFolderName("app/iTunes"), "iTunes");
+  assert.equal(plainFolderName("app/github"), "GitHub");
+  assert.equal(plainFolderName("app/userProfile"), "User Profile");
+  assert.equal(plainFolderName("2D Movement/Assets/Prefabs2D"), "Prefabs2D");
+});
+
 test("the search list finds a name the way people paste or say it", async () => {
   const map = await mapOf({
     "src/cart/useCart.ts": "export function useCart() {}\nexport class Total { inCents() { return 1; } }\n",

@@ -3,7 +3,7 @@
 import { besideTheCode, isSupporting, isTest, isUnread } from "./files.ts";
 import { isSecretFile } from "./secrets.ts";
 import type { CodeSymbol, RepoFile, RepoMap } from "./types.ts";
-import { nameOfFile } from "./words.ts";
+import { cutAtCapitals, cutNamesIn, nameOfFile, writtenAs } from "./words.ts";
 
 const SMALL_WORDS = new Set(("a against all an and any are as at be between by can come comes coming could do does doing done each every find for from function functions get gets go goes happen happening happens handle handled handles handling has have how i if in into is it " +
   "its just know like look made make makes me most my need of on one or our out over part place please project right remember code file files app application program repo repository see should show shown " +
@@ -42,15 +42,12 @@ const PAST = new Map(Object.entries({
 
 /** "parseRequestBody" → "parse request body". GitHub is one word, though it's written like two. */
 const spaced = (name: string) =>
-  name
-    .replace(/Git(Hub|Lab)|(Java|Type)Script|YouTube/g, (brand) => brand[0] + brand.slice(1).toLowerCase())
-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
-    .toLowerCase();
+  cutAtCapitals(name.replace(/Git(Hub|Lab)|(Java|Type)Script|YouTube/g, (brand) => brand[0] + brand.slice(1).toLowerCase())).toLowerCase();
 
-/** "parseRequestBody" → ["pars", "request", "body"]. Endings go, so "routes" and "routing" are the same word. */
+/** "parseRequestBody" → ["pars", "request", "body"]. Endings go, so "routes" and "routing" are the same word. "PayPal" is "pay", "pal" and "paypal". */
 export function wordsIn(text: string): string[] {
-  return wholeWordsIn(text).map(stem);
+  // Not "oauth": the "auth" in it already counts, for every question about logging in.
+  return [...wholeWordsIn(text), ...cutNamesIn(spaced(text)).filter((name) => name !== "oauth")].map(stem);
 }
 const wholeWordsIn = (text: string) => spaced(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 /** "addToCart" → "ad cart": what's left of a name when someone says it in a question. */
@@ -135,16 +132,16 @@ function saidWords(question: string, known: (word: string) => boolean = () => fa
   const plain = question.replace(/\b(log|sign)(s|ged|ging|ed|ing)?[ -](in|on|out|up)\b/gi, "login"); // "logged in" isn't about logs
   const words = plain.split(/[^\p{L}\p{N}]+/u).flatMap((written) => {
     const word = written.toLowerCase();
-    return known(word) ? [word] : [word, ...spaced(written).split(" ").filter((part) => part !== "id")];
+    return known(word) ? [word] : [word, ...spaced(writtenAs(word) ?? written).split(" ").filter((part) => part !== "id")];
   });
   // "How is a cookie set?" is about cookies. "set" stands in front of too many names to say anything.
   return [...new Set(words.filter((w) => w.length > 1 && w !== "set" && w !== "sets" && !SMALL_WORDS.has(w)))];
 }
 
-/** What a question calls by its name in the code: "useCart", "total()", "cart/total.ts", ".gitignore", "Cart.total" or "App\Cart". */
+/** What a question calls by its name in the code: "useCart", "total()", "cart/total.ts", ".gitignore", "Cart.total" or "App\Cart". "YouTube" is only a name. */
 function codeNames(question: string): string[] {
   const names = question.matchAll(/(\.?[\p{L}\p{N}_$]+(?:(?:[./\\-]|::)[\p{L}\p{N}_$]+)*)(\(\))?/gu);
-  return [...new Set(Array.from(names).filter(([, name, call]) => call || /[\p{Ll}\p{N}]\p{Lu}|[_./\\:-]/u.test(name)).map(([, name]) => name))];
+  return [...new Set(Array.from(names).filter(([, name, call]) => call || (!writtenAs(name) && /[\p{Ll}\p{N}]\p{Lu}|[_./\\:-]/u.test(name))).map(([, name]) => name))];
 }
 
 /**
@@ -196,7 +193,7 @@ export function wordIndex(map: RepoMap): WordIndex {
   const files = map.files.filter((f) => !isUnread(f) && !isSecretFile(f.path));
   const known = files.map((file) => {
     const parts = file.path.split("/");
-    const whole = wholeWordsIn(parts.pop()!.replace(/\.[^.]+$/, "")), name = whole.map(stem);
+    const title = parts.pop()!.replace(/\.[^.]+$/, ""), whole = wholeWordsIn(title), name = wordsIn(title);
     // "compress/index.ts" is the file about compressing. Its folder says so, unless that's called after the whole project.
     const folder = parts.at(-1) ?? "";
     const forFolder = /^(index|mod|init)$/.test(name.join(" ")) && folder.toLowerCase() !== map.repo.name.toLowerCase();
