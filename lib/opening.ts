@@ -1,7 +1,7 @@
 // What the author wrote about a file: the first sentence of the comment it opens with, or the title of a document.
 // A project can hold any text at all, so it's read line by line, only near the top, and comes out short and plain.
+import { isSupporting } from "./files.ts";
 import { languageOf } from "./languages.ts";
-import { isSupporting } from "./relevant.ts";
 import { hideSecrets, isSecretFile } from "./secrets.ts";
 import { clip } from "./tour.ts";
 import type { CodeSymbol } from "./types.ts";

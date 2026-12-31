@@ -1,12 +1,11 @@
 // Builds the map data for the city: files (buildings), districts (neighbourhoods) and
 // edges (roads between files that use each other).
-import { mediaKind, type LeftOut } from "./files.ts";
+import { isSupporting, mediaKind, type LeftOut } from "./files.ts";
 import { mayBeLeftOut } from "./folders.ts";
 import { languageOf } from "./languages.ts";
 import { NameIndex, goAliases, type ReadFile, type ImportedFolder } from "./names.ts";
 import type { CodeParser } from "./parser.ts";
 import { openingWords } from "./opening.ts";
-import { isSupporting } from "./relevant.ts";
 import { Resolver } from "./resolve.ts";
 import type { District, Edge, RepoFile, RepoMap, SourceFile } from "./types.ts";
 

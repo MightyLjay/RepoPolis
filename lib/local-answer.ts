@@ -1,6 +1,6 @@
 // Answers without AI: which files a question is about, with facts from the map as captions.
-import { isUnread } from "./files.ts";
-import { isGeneral, isSupporting, relevantFiles, wordsIn } from "./relevant.ts";
+import { isSupporting, isTest, isUnread } from "./files.ts";
+import { isGeneral, relevantFiles, wordsIn } from "./relevant.ts";
 import { isSecretFile } from "./secrets.ts";
 import { diagramOf, type Answer, type Stop } from "./tour.ts";
 import type { RepoFile, RepoMap } from "./types.ts";
@@ -108,7 +108,7 @@ function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, numbe
 // What a first tour can stop at.
 const isReadme = (f: RepoFile) => /^readme/i.test(nameOfFile(f.path));
 const isCode = (f: RepoFile) => !isUnread(f) && f.parsedBy !== "none" && !isSupporting(f.path);
-const isTest = (f: RepoFile) => f.parsedBy !== "none" && /(^|\/)(tests?|__tests__|specs?)(\/|$)|[._-](test|spec)\.|(^|\/)test_/i.test(f.path);
+const isTestCode = (f: RepoFile) => f.parsedBy !== "none" && isTest(f.path);
 
 /** What the stops of a first tour tell, with only what this tour really has. */
 function aboutTour(stops: Stop[], knowsStart: boolean): string {
@@ -143,7 +143,7 @@ export function highlightsTour(map: RepoMap): Answer {
   const biggest = [...code].sort((a, b) => b.lines - a.lines)[0];
   if (biggest) add(biggest, "The tallest tower", `The longest piece of code, with ${count(biggest.lines, "line")}.${facts(biggest).replace(/^It has [\d,]+ lines?\./, "").replace(/^(?=It)/, " ")}`);
 
-  const tests = map.files.filter(isTest).sort((a, b) => b.lines - a.lines)[0];
+  const tests = map.files.filter(isTestCode).sort((a, b) => b.lines - a.lines)[0];
   add(tests, "The inspector", "The biggest test file. Tests show how each piece is meant to be used, which makes them good reading.");
 
   return {
@@ -161,7 +161,7 @@ export function highlightsTour(map: RepoMap): Answer {
  * With AI, the AI makes the tour from any file it may read, such as documents and settings.
  */
 export const hasFirstTour = (map: RepoMap, withAi = false) =>
-  map.files.some((f) => isReadme(f) || isCode(f) || isTest(f) || (withAi && !isUnread(f) && !isSecretFile(f.path)));
+  map.files.some((f) => isReadme(f) || isCode(f) || isTestCode(f) || (withAi && !isUnread(f) && !isSecretFile(f.path)));
 
 /** Each question with words for its subject. A function called "send" doesn't mean that a project sends emails. */
 const QUESTIONS: [question: string, subject: string][] = [

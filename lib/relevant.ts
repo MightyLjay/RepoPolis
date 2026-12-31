@@ -1,6 +1,6 @@
 // Finds the files a question is about, by comparing its words with file, folder and function names.
 // No AI involved. It picks what the AI gets to read, and answers by itself when there is no AI.
-import { isUnread } from "./files.ts";
+import { isSupporting, isUnread } from "./files.ts";
 import { isSecretFile } from "./secrets.ts";
 import type { RepoFile, RepoMap } from "./types.ts";
 
@@ -56,11 +56,6 @@ function stem(written: string): string {
   const base = word.replace(/(ies|ied|ie)$/, "y").replace(/s$/, "").replace(/(ing|ers|er|ed|e|(?<=\w{3}[st])(ion|or))$/, "");
   return (base.length < 3 ? word : base).replace(/([bdglmnprt])\1$/, "$1"); // "running" → "runn" → "run"
 }
-
-const SUPPORTING = /(^|\/)(tests?|__tests__|specs?|e2e|fixtures?|testdata|examples?|samples?|benchmarks?|docs?)(\/|$)|[._-](test|spec)\.\w+$|(^|\/)test_[^/]+$/i;
-
-/** Tests, examples and documents: they talk about the code, but aren't how it works. */
-export const isSupporting = (path: string) => SUPPORTING.test(path);
 
 /** Code of an example app, without its own tests, documents and settings. */
 const isExample = ({ path, parsedBy }: RepoFile) =>
@@ -138,7 +133,7 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
   const { files, known, common } = wordIndex(map);
   const rarity = (w: string) => Math.log(1 + files.length / (1 + (common.get(w) ?? 0)));
 
-  const aboutTests = asked.some((w) => ["test", "tests", "testing", "example", "examples", "docs", "documentation"].includes(w));
+  const aboutTests = asked.some((w) => ["test", "tests", "testing", "benchmark", "benchmarks", "example", "examples", "docs", "documentation"].includes(w));
   const scores = new Map<string, Match>();
   for (const k of known) {
     let score = 0;

@@ -433,3 +433,21 @@ test("the search box only suggests questions about something the project has", a
   const shop = suggestQuestions(await mapOf({ ...files, "src/mail.ts": "export function sendMail() {}\n", "src/checkout/index.ts": "export function pay() {}\n" }), 11);
   assert.deepEqual(shop.filter((q) => /emails|payments/.test(q)).sort(), ["How are emails sent?", "How are payments handled?"]);
 });
+
+test("in a C# project with more tests than code, the tour and the answers show the code", async () => {
+  const cs = (name: string, body: string) => `namespace Shop;\npublic class ${name}\n{\n${body}\n}\n`;
+  const map = await mapOf({
+    "README.md": "# Shop\n",
+    "src/Shop/Cart.cs": cs("Cart", "  public void AddOrder(string order) { }"),
+    "src/Shop/Orders.cs": cs("Orders", "  private Cart cart = new Cart();\n  private Clock clock;\n  public void SendOrder() { }"),
+    "src/Shop.UnitTests/Clock.cs": cs("Clock", "  public void Tick() { }"),
+    "src/Shop.TestConsole/Program.cs": cs("Program", "  static void Main() { new Orders(); }"),
+    ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`src/Shop.UnitTests/Order${i}.cs`, cs(`Order${i}`, `  private Cart cart = new Cart();\n  private Orders orders = new Orders();\n${"  public void SendOrder() { }\n".repeat(20)}`)])),
+  });
+  const { stops } = highlightsTour(map);
+  assert.deepEqual(stops.filter((s) => s.path.includes("Test")).map((s) => s.title), ["The inspector"], "one stop shows how it's tested, and no other is a test");
+  assert.ok(stops.some((s) => s.path === "src/Shop/Cart.cs"));
+  assert.deepEqual(map.edges.filter((e) => e.from.startsWith("src/Shop/")).map((e) => e.to), ["src/Shop/Cart.cs"], "code has no road to a test that happens to have a class with the same name");
+  assert.deepEqual(relevantFiles(map, "How is an order sent?").map((m) => m.file.path).filter((p) => p.includes("Test")), []);
+  assert.ok(relevantFiles(map, "How do the tests send an order?").some((m) => m.file.path.includes("UnitTests")), "asked for, they are there");
+});

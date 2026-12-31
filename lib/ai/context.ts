@@ -1,8 +1,8 @@
 // Gathers what the AI needs to see for each task, and nothing more. This runs on our server for
 // GitHub repos. For a picked folder it runs in the browser, so only these parts ever leave the computer.
 import { z } from "zod";
-import { isSupporting, relevantFiles, wordsIn } from "../relevant.ts";
-import { isUnread } from "../files.ts";
+import { relevantFiles, wordsIn } from "../relevant.ts";
+import { isSupporting, isUnread } from "../files.ts";
 import { Problem } from "../problem.ts";
 import { filesToExplain, TOGETHER } from "../purpose.ts";
 import { hideSecrets, isSecretFile } from "../secrets.ts";

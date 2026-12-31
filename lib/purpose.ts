@@ -1,10 +1,9 @@
 // One plain sentence for every file: what is it for? Made from the map alone, so it's there at once, for every
 // project, without AI. Famous names come first, then the author's own words, then what the file's name, its
 // contents and its roads say.
-import { isUnread, mediaKind } from "./files.ts";
+import { isInTests, isSupporting, isUnread, mediaKind } from "./files.ts";
 import { filesByUse } from "./city/floors.ts";
 import { mainSymbol, outerSymbols } from "./opening.ts";
-import { isSupporting } from "./relevant.ts";
 import { isSecretFile } from "./secrets.ts";
 import type { CodeSymbol, RepoFile, RepoMap } from "./types.ts";
 import { nameOfFile } from "./words.ts";
@@ -203,7 +202,7 @@ const WORKFLOW = /(^|\/)\.github\/workflows\/[^/]+\.ya?ml$/;
 // Go only runs files that end in "_test.go". Its "test_helpers.go" is no test.
 const isTestFile = (path: string) => /[._-](test|spec)s?\.\w+$|(^|\/)test_[^/]+(?<!\.go)$|(Test|Tests|Spec)\.\w+$/.test(path);
 const HELPS_TESTS = /(^|\/)(test-(helpers?|utils?)\.\w+|test_?(helpers?|utils?)\.go)$/i;
-const IN_TESTS = /(^|\/)(tests?|__tests__|e2e|testdata|fixtures?|__fixtures__|__mocks__|__snapshots__)\//i;
+const FOR_TESTS = /(^|\/)(e2e|testdata|fixtures?|__fixtures__|__mocks__|__snapshots__)\//i;
 /** A folder "spec" holds tests in some projects, and in others documents that say how something should work. */
 const IN_SPECS = /(^|\/)specs?\//i;
 const specsFolder = (path: string) => {
@@ -234,9 +233,9 @@ function byPlace(file: RepoFile, { to, from, twin, amongSpecs }: Around): string
   const helping = inside(file);
   const helpsTests = `Helps the tests${helping ? `: ${helping}` : ""}.`;
   if (HELPS_TESTS.test(path)) return helpsTests;
-  if (IN_TESTS.test(path) || amongSpecs) {
+  if (isInTests(path) || FOR_TESTS.test(path) || amongSpecs) {
     if (isData || isPage || file.parsedBy === "none" || /(^|\/)(testdata|fixtures?|__fixtures__|snapshots?|__snapshots__|expectdata|examples?)\//i.test(path)) return "Sample data for the tests.";
-    const helps = from.length > 0 || base === "__init__" || /(^|\/)(support|setup|mocks?|common|shared|config)|helper|util/i.test(path.replace(/^.*?(tests?|specs?|e2e)\//i, ""));
+    const helps = from.length > 0 || base === "__init__" || /(^|[/.])Test[A-Z]\w*\//.test(path) || /(^|\/)(support|setup|mocks?|common|shared|config)|helper|util/i.test(path.replace(/^.*?(tests?|specs?|e2e)\//i, ""));
     return helps ? helpsTests : `Checks that this works: ${testedBy(path) || wordsOf(base)}.`;
   }
 

@@ -1,6 +1,7 @@
 // Finds roads between files that use each other's functions and classes without an import.
 // Go, Java, Kotlin, Scala and PHP files see everything in their own folder, and C# and Ruby
 // names work across the whole project. Without this, those cities would have almost no roads.
+import { isSupporting } from "./files.ts";
 import type { FileRefs } from "./parser.ts";
 import { dirOf } from "./paths.ts";
 import { platformFit, sourceSetOf } from "./source-sets.ts";
@@ -113,7 +114,7 @@ export class NameIndex {
       for (const to of this.usedFrom(places, wanted)) found.push({ to, folder: dir });
     }
     // Tests and examples use the code, never the other way around, so such a match is only a shared name.
-    return isTest(source.path) ? found : found.filter(({ to }) => !isTest(to));
+    return isBeside(source.path) ? found : found.filter(({ to }) => !isBeside(to));
   }
 
   /**
@@ -166,9 +167,7 @@ function namesByOwner(qualified: Set<string>): Map<string, Set<string>> {
   return byOwner;
 }
 
-function isTest(path: string): boolean {
-  return /(^|\/)(tests?|specs?|__tests__|benchmarks?|examples?|samples?)\//i.test(path) || /([._-](test|spec)|Tests?)\.\w+$/.test(path);
-}
+const isBeside = (path: string) => isSupporting(path) || /Tests?\.\w+$/.test(path);
 
 /** Short names Go code uses for its imported folders: `json "github.com/x/codec"` → json. */
 export function goAliases(content: string): Map<string, string> {

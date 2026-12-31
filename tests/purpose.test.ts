@@ -424,3 +424,12 @@ test("every file gets a sentence, and says where it comes from", async () => {
   assert.deepEqual(all.get("a.js"), { text: "Opens the shop.", by: "author" });
   assert.equal(all.get("e.rb")!.by, "map");
 });
+
+test("tests in a folder with a longer name are described as tests", async () => {
+  const map = await mapOf({ "src/Shop.UnitTests/Bug/EmptyCart.cs": "class EmptyCart { }\n", "src/Shop.UnitTests/TestObjects/Animal.cs": "class Animal { }\n", "src/Shop.UnitTests/data.json": "{}\n", "src/Shop/Cart.cs": "class Cart { }\n" });
+  const says = (path: string) => purposesOf(map).get(path)?.text ?? "";
+  assert.equal(says("src/Shop.UnitTests/Bug/EmptyCart.cs"), "Checks that this works: empty cart.");
+  assert.match(says("src/Shop.UnitTests/TestObjects/Animal.cs"), /^Helps the tests/);
+  assert.equal(says("src/Shop.UnitTests/data.json"), "Sample data for the tests.");
+  assert.doesNotMatch(says("src/Shop/Cart.cs"), /test|works/i);
+});

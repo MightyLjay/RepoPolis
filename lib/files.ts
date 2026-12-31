@@ -96,7 +96,26 @@ export function looksBinary(data: Uint8Array): boolean {
 }
 
 const SAMPLES = /(^|\/)(__)?(fixtures?|snapshots?|testdata|test-data|test_data|baselines?|golden|generated|third[-_]?party|locales?|i18n)(__)?\//i;
-const AROUND_THE_CODE = /(^|\/)(__)?(tests?|specs?|e2e|examples?|samples?|demos?|benchmarks?|docs?)(__)?\/|[._-](test|spec)\.\w+$/i;
+
+// The word often stands at the end of a longer name: "runtime-tests", "MyApp.UnitTests", and "src/jvmTest" in Kotlin.
+// "latest" and "mockwebserver" are something else. In front, as in "test-d", it only counts for a folder at the top:
+// "packages/test-runner" can be what the project makes.
+const TEST_FOLDER = /(^|\/)([^/]*[-_. ])?tests?_*\/|^tests?[-_][^/]*\//i;
+const TEST_FOLDER_IN_ONE_WORD = /([a-z0-9.]|UI|OS)Tests\/|(^|[/.])Test[A-Z]\w*\/|(^|\/)src\/[a-z]\w*Test\//;
+const TEST_FILE = /(^|\/)(tests?|specs?)(\/|$)|[._-](test|spec)\.\w+$|(^|\/)test_[^/]+$/i;
+const AROUND_THE_CODE = /(^|\/)([^/]*[-_. ])?(e2e|fixtures?|testdata|examples?|samples?|playgrounds?|bench(es|suite|marks?|marking)?|docs?|documentation)_*\/|(^|\/)docs[-_][^/]*\/|^demos?\/|(^|\/)[^/]*[-_. ]demos?\/|(^|\/)(examples?|docs?)$/i;
+
+/** True for everything in a folder with tests, also for what only helps them. */
+export const isInTests = (path: string) => TEST_FOLDER.test(path) || TEST_FOLDER_IN_ONE_WORD.test(path);
+
+/** A test, or something in a folder with tests. */
+export const isTest = (path: string) => isInTests(path) || TEST_FILE.test(path);
+
+/**
+ * Tests, examples and documents: they talk about the code, but aren't how it works. A folder's path ends in "/".
+ * A folder "demo" inside the code is often the project's own demo mode, so only one at the top counts.
+ */
+export const isSupporting = (path: string) => isTest(path) || AROUND_THE_CODE.test(path);
 
 /**
  * Picks what goes on the map when a project has more files than fit. Sample files for tests leave first,
@@ -114,7 +133,7 @@ export function mostTelling<T extends { path: string; size: number }>(files: T[]
 }
 
 /** 0 for a project's own files, 1 for tests, examples and documents, 2 for sample files for tests. Lower says more. */
-export const groupOf = (path: string) => (SAMPLES.test(path) ? 2 : AROUND_THE_CODE.test(path) ? 1 : 0);
+export const groupOf = (path: string) => (SAMPLES.test(path) ? 2 : isSupporting(path) || /(^|\/)demos?\//i.test(path) ? 1 : 0);
 
 function best<T extends { path: string; size: number }>(files: T[], most: number): T[] {
   const inFolder = new Map<string, number>();

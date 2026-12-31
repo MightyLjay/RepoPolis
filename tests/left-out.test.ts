@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { buildRepoMap } from "../lib/analyze.ts";
-import { BINARY_EXTENSIONS, isOnlyABuild, LIMITS, skipsFile } from "../lib/files.ts";
+import { BINARY_EXTENSIONS, isOnlyABuild, isSupporting, isTest, LIMITS, skipsFile } from "../lib/files.ts";
 import { chooseFiles, walk, type Folder } from "../lib/folders.ts";
 import { readFileList, readHandle, type PickedFolder } from "../lib/folder.ts";
 import { answerFolder, mapPickedFolder } from "../lib/folder-map.ts";
@@ -245,4 +245,14 @@ test("every ending in the list of binary files can match", () => {
   }
   // These endings have a rule of their own, which runs first.
   for (const ending of ["min.js", "min.css", "map"]) assert.ok(!BINARY_EXTENSIONS.includes(ending), `${ending} is listed twice`);
+});
+
+test("a folder with tests, examples or documents is known by one word in a longer name", () => {
+  const tests = ["runtime-tests/deno/a.ts", "test-d/a.ts", "src/MyApp.UnitTests/A.cs", "MyApp.Tests/A.cs", "IntegrationTests/A.cs", "AppUITests/A.swift", "http/src/jvmTest/kotlin/A.kt", "src/TestApp/Program.cs", "dts-test/a.ts", "src/__tests__/a.ts", "a/b.test.ts", "test/a.js"];
+  for (const path of tests) assert.ok(isTest(path) && isSupporting(path), `${path} is a test`);
+  for (const path of ["packages/bench/a.ts", "benchsuite/a.py", "src/__benchmarks__/a.ts", "docs-v3/a.md", "docs_CN/a.md", "api-docs/a.html", "react-examples/a.js", "Shop-Demo/A.swift", "Demo/A.swift", "playgrounds/run.js"]) {
+    assert.ok(isSupporting(path) && !isTest(path), `${path} is beside the code, and no test`);
+  }
+  const own = ["src/latest/a.ts", "contest/a.ts", "mockwebserver/A.kt", "src/Testimonials/A.tsx", "packages/test-runner/a.ts", "apps/api/src/demo/a.ts", "src/testing.py", "src/doctor/a.ts", ".env.example", "src/workbench/a.ts"];
+  for (const path of own) assert.ok(!isSupporting(path), `${path} is the project's own`);
 });
