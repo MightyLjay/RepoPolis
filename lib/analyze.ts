@@ -161,7 +161,7 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
     generatedAt: new Date().toISOString(),
     stats: {
       files: files.length,
-      parsedFiles: files.filter((f) => f.parsedBy === "tree-sitter").length,
+      parsedFiles: files.filter((f) => f.parsedBy === "tree-sitter" || f.parsedBy === "lines").length,
       estimatedFiles: files.filter((f) => f.parsedBy === "regex").length,
       skippedFiles: Math.max(0, input.skipped - (files.length - read.length)),
       edges: edges.length,
@@ -305,6 +305,13 @@ function assignDistricts(files: RepoFile[]): District[] {
   }
   const districts = [...map.values()];
   for (const d of districts) d.languages = sortCounts(d.languages);
+  // A sign names a folder by its path. In a game, "scripts" holds the game itself, and "models" holds things to look at.
+  // Most of those are left out of the map, so only their colours can be there.
+  const isGame = files.some((f) => /(^|\/)project\.godot$|\.(unity|tscn)$/.test(f.path));
+  for (const d of districts) {
+    if (d.languages.gdscript && /(^|\/)scripts?$/i.test(d.path)) d.label = "Game code";
+    if (isGame && /(^|\/)models?$/i.test(d.path) && Object.keys(d.languages).every((l) => /^(other|image|text|markdown)$/.test(l))) d.label = "3D models";
+  }
   return districts.sort((a, b) => b.files - a.files || a.path.localeCompare(b.path));
 }
 

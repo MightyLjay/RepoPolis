@@ -42,7 +42,7 @@ async function main() {
   console.log(`  ${s.files} files, ${s.lines.toLocaleString()} lines, ${map.districts.length} districts, ${s.edges} roads`);
   const roads = (type: string) => map.edges.filter((e) => e.type === type).length;
   console.log(`  roads: ${roads("import")} imports, ${roads("link")} page links, ${roads("media")} to media   estimated: ${map.edges.filter((e) => e.estimated).length}`);
-  console.log(`  read with tree-sitter: ${s.parsedFiles}   estimated with regex: ${s.estimatedFiles}   skipped: ${s.skippedFiles}`);
+  console.log(`  read closely: ${s.parsedFiles}   estimated with regex: ${s.estimatedFiles}   skipped: ${s.skippedFiles}`);
   if (s.parserNote) console.log(`  note: ${s.parserNote}`);
   if (unread.length) console.log(`  couldn't read ${unread.length} file${unread.length === 1 ? "" : "s"}: ${unread.slice(0, 5).join(", ")}${unread.length > 5 ? ", …" : ""}`);
   console.log("\n  Biggest districts:");

@@ -76,6 +76,7 @@ Each run saves `maps/<owner>-<repo>.json`.
 | `lib/languages.ts` | Works out each file's language, plus the tree-sitter queries and regex fallbacks for imports |
 | `lib/parser.ts` | Reads imports with tree-sitter. Where tree-sitter can't, it uses regex and marks the file `"parsedBy": "regex"` (estimated) |
 | `lib/parser-node.ts`, `lib/parser-browser.ts` | Tell the parser where tree-sitter's files are: on disk, or by URL |
+| `lib/gdscript.ts` | Reads the functions in a script of Godot (a program for making games) line by line, because there are no tree-sitter rules for it here |
 | `lib/grammar-fixes.ts` | Repairs a bug in the Swift grammar as it loads, which made every Swift file after the first slow and wrong |
 | `lib/folder.ts`, `lib/folder-map.ts`, `lib/folder-worker.ts` | Read a picked folder and map it in a background thread in the browser |
 | `lib/resolve.ts` | Turns `"../utils"` or `app.models` into a real file in the repo, or an outside package name |

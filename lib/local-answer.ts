@@ -1,5 +1,5 @@
 // Answers without AI: which files a question is about, with facts from the map as captions.
-import { besideTheCode, isStillWithoutTests, isSupporting, isTest, isUnread, pageRole } from "./files.ts";
+import { besideTheCode, isStillWithoutTests, isSupporting, isTest, isUnread, pageRole, pluginsIn } from "./files.ts";
 import { authorsWords, isProgram, isSketch, OPENS_AN_APP, roleOf } from "./purpose.ts";
 import { askedPieces, goodMatches, isGeneral, relevantFiles, type Match, wordIndex, wordsIn } from "./relevant.ts";
 import { isSecretFile } from "./secrets.ts";
@@ -65,7 +65,7 @@ function leadsTo(file: RepoFile, map: RepoMap): string | undefined {
  * With one or two pieces that the question is about, it starts with "Look at resetPassword on line 62."
  */
 function facts(file: RepoFile, map: RepoMap, asked: CodeSymbol[] = []): string {
-  const names = [...new Set([...asked, ...(file.symbols ?? []).filter((s) => (s.kind !== "method" || !s.name.startsWith("_")) && s.name !== "Props")].map((s) => s.name))];
+  const names = [...new Set([...asked, ...(file.symbols ?? []).filter((s) => ((s.kind !== "method" && file.language !== "gdscript") || !s.name.startsWith("_")) && s.name !== "Props")].map((s) => s.name))];
   // "Tree::Tree" and "Tree::~Tree" only make a tree in C++ and clean it up again.
   const telling = names.filter((name) => !/(?:^|::)(\w+)::~?\1$/.test(name)), [one, two] = telling.length > 1 ? telling : names;
   const look = names.length > 2 && asked.length > 0 && asked.length <= 2 ? `Look at ${asked.map((s) => `${s.name} on line ${s.line}`).join(" and ")}.` : "";
@@ -286,8 +286,8 @@ function firstScene(map: RepoMap): { file: RepoFile; why: string; isGuess?: bool
   return { file: scenes[0], isGuess: true, why: `The project holds ${scenes.length} separate games. This is the first scene of one of them.` };
 }
 
-// What a first tour can stop at. Godot's own language isn't read closely, but it's what people write their games in.
-const isCode = (f: RepoFile) => !isUnread(f) && (f.parsedBy !== "none" || f.path.endsWith(".gd")) && !isSupporting(f.path);
+// What a first tour can stop at.
+const isCode = (f: RepoFile) => !isUnread(f) && f.parsedBy !== "none" && !isSupporting(f.path);
 const isTestCode = (f: RepoFile) => f.parsedBy !== "none" && !isSketch(f) && isTest(f.path) && !isStillWithoutTests(f);
 
 /** What the stops of a first tour tell, with only what this tour really has. */
@@ -302,7 +302,7 @@ function aboutTour(stops: Stop[], knowsStart: boolean): string {
 
 /** A first walk through any project: its readme, where it starts, what everything leans on, and its tests. */
 export function highlightsTour(map: RepoMap): Answer {
-  const beside = besideTheCode(map);
+  const beside = besideTheCode(map), isPlugin = pluginsIn(map);
   const code = map.files.filter((f) => isCode(f) && !beside(f.path));
   const leaving = new Map<string, number>();
   for (const e of map.edges) leaving.set(e.from, (leaving.get(e.from) ?? 0) + 1);
@@ -336,7 +336,7 @@ export function highlightsTour(map: RepoMap): Answer {
   const isLongest = !code.some((f) => f.made && f.lines > biggest.lines);
   if (biggest) add(biggest, "The tallest tower", `The longest piece of code${isLongest ? "" : " that people wrote themselves"}, with ${count(biggest.lines, "line")}.${facts(biggest, map).replace(/^It has [\d,]+ lines?\./, "").replace(/^(?=\S)/, " ")}`);
 
-  const tests = map.files.filter((f) => isTestCode(f) && !f.made).sort((a, b) => b.lines - a.lines)[0];
+  const tests = map.files.filter((f) => isTestCode(f) && !f.made && !isPlugin(f.path)).sort((a, b) => b.lines - a.lines)[0];
   add(tests, "The inspector", "The biggest test file. Tests show how each piece is meant to be used, which makes them good reading.");
 
   return {

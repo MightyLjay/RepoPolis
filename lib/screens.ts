@@ -13,6 +13,8 @@ const CLASSES: Record<string, RegExp> = {
   c_sharp: /^[ \t]*(?:(?:public|internal|sealed|abstract|partial|private|protected)[ \t]+){0,5}class[ \t]+(\w{1,100})(?:<[^>\n]{0,100}>)?(?:\s{0,200}:\s{0,200}([\w.]{1,100}))?/gm,
   swift: /^[ \t]*(?:(?:public|final|open|private|fileprivate|internal|@\w{1,40})[ \t]+){0,5}(?:class|struct)[ \t]+(\w{1,100})(?:[ \t]{0,20}:[ \t]{0,20}([\w., \t]{1,200}))?/gm,
   python: /^[ \t]*class[ \t]+(\w{1,100})[ \t]*(?:\(([^()\n]{0,200})\))?[ \t]*:/gm,
+  // The whole file is the class: "extends Node2D", with or without "class_name Player" in front.
+  gdscript: /^(?:class_name[ \t]{1,9}(\w{1,100})[^\S\n]{1,9})?extends[ \t]{1,9}(["']?\w{1,100})/gm,
   dart: /^[ \t]*(?:abstract[ \t]+)?class[ \t]+(\w{1,100})(?:<[^>\n]{0,100}>)?(?:\s{1,200}extends\s{1,200}(\w{1,100}))?/gm,
 };
 /**
@@ -25,6 +27,11 @@ const KINDS: Record<string, [OnScreen, RegExp][]> = {
   c_sharp: [["window", /^((Metro|Xtra|Krypton|Base)?Form|(Metro|Base)?Window)$/], ["screen", /^(Content|Tabbed|Flyout|Shell)?Page$/], ["part", /^(UserControl|ContentView|XtraUserControl)$/], ["game", /^(Mono|Network)Behaviour$/]],
   swift: [["screen", /^(UI|NS)\w*ViewController$/], ["part", /^(View|(UI|NS)(View|Control|TableViewCell|CollectionViewCell|StackView))$/]],
   python: [["window", /^(C?Tk|(CTk)?Toplevel|QMainWindow|QDialog)$/], ["part", /^(Q(Widget|Frame)|(CTk)?(Label)?Frame)$/]],
+  // Godot has hundreds of classes. Those for buttons and texts are a few, and nearly all others stand for something in the game.
+  gdscript: [
+    ["part", /^(Control|CanvasLayer|Panel|Label|RichTextLabel|(Line|Text|Code)Edit|SpinBox|ItemList|Tree|Tabs|TabBar|Range|(Color|Reference|Texture|NinePatch|Video)Rect|Window|GraphEdit|GraphNode|\w*(Button|Container|Dialog|Popup|Menu|Slider|ScrollBar|ProgressBar))$/],
+    ["game", /^(?!(Resource|Reference|RefCounted|Object|MainLoop|SceneTree|Script\w*|Gut\w*|GdUnit\w*|\w*(Editor|Plugin|Importer|Exporter|Saver|Loader|Test|TestSuite|Resource|Data|Config|Settings))$)\w+/],
+  ],
   dart: [["part", /^(State(less|ful)|(Hook)?Consumer(Stateful)?|Hook)Widget$/]],
 };
 /** These make a window without a class of their own for it. */
@@ -41,7 +48,11 @@ const plain = (name: string) => name.toLowerCase().replaceAll("_", "");
 /** What the class with the file's own name is, or else the first class in the file that is something to see. */
 export function onScreen(path: string, language: string, content: string): OnScreen | undefined {
   const kinds = KINDS[language];
-  if (!kinds || !WORTH_A_LOOK.test(content)) return undefined;
+  if (!kinds || (language !== "gdscript" && !WORTH_A_LOOK.test(content))) return undefined;
+  if (language === "gdscript") {
+    const parent = [...content.matchAll(CLASSES.gdscript)][0]?.[2] ?? "";
+    return /^["']/.test(parent) ? "game" : kinds.find(([, names]) => names.test(parent))?.[0]; // built on another script: extends "res://Enemy.gd"
+  }
   const code = codeOnly(language, content), base = nameOfFile(path).replace(/\..*$/, "");
   const kindOf = (parents = ""): OnScreen | undefined => {
     for (const parent of parents.split(",")) {

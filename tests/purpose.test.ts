@@ -772,7 +772,7 @@ test("the files of a game say what they do in the game", async () => {
     "env.tres": "[gd_resource]\n",
   });
   assert.equal(godot["player.tscn"], "A scene of the game, such as a level, a menu or one object: player.");
-  assert.equal(godot["player.gd"], "Code of the game, in Godot's own language: player.");
+  assert.equal(godot["player.gd"], "Controls a part of the game: player.");
   for (const [path, text] of Object.entries(godot)) assert.doesNotMatch(text, /[Jj]udging/, path);
 
   // On a website, the same names are about something else.

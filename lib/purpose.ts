@@ -97,6 +97,9 @@ const DOING = new Set(("abort accept add allow animate append apply ask assert a
   "remember remove rename render reorder repair repeat replace reply report request require reserve reset resize resolve respond restart restore resume retrieve retry return revoke round route run sanitize save scan schedule score scroll search seed select send serialize serve set setup share shorten show shuffle shut sign simulate skip sleep sort split start stop store stream strip submit subscribe suggest summarize switch sync " +
   "take tell test throw toggle touch track transform translate trigger trim truncate try turn undo unlock unmount unregister unsubscribe unwrap update upload upsert use validate verify visit wait walk warn watch wrap write zoom").split(" "));
 
+/** What things in a game do. In other code "swap" and "rotate" are often a detail of something bigger. */
+const DOING_IN_A_GAME = new Set("aim bounce chase climb die dodge equip explode grab heal hurt kill respawn revive rotate shoot spawn spin steer swap teleport".split(" "));
+
 /** In C# and some TypeScript, the "I" of "IEmailSender" says that it's an interface. The one of "iPhone" is part of the name. */
 const INTERFACE = /^I(?=\p{Lu}\p{Ll})/u;
 
@@ -340,7 +343,6 @@ const GAMES: { sign: RegExp; kinds: [RegExp, string][] }[] = [
       [/(^|\/)project\.godot$/, "The settings of the game. Open this file in Godot to see the game."],
       [/\.t?scn$/, "A scene of the game, such as a level, a menu or one object"],
       [/\.t?res$/, "Data for the game, made in Godot"],
-      [/\.gd$/, "Code of the game, in Godot's own language"],
     ],
   },
 ];
@@ -574,7 +576,8 @@ const A_BUTTON = /^(?:j?(?:btn|button|bt|menu|mnu|label|lbl)(?=[A-Z_\d]|$))?_?(.
 /** A window, a screen, a part of one, or something in a game. The class that it's built on says so. */
 function forTheScreen(file: RepoFile, kind: NonNullable<RepoFile["onScreen"]>): string {
   const fileName = nameOfFile(file.path), symbols = file.symbols ?? [];
-  const named = mainSymbol(fileName, symbols), main = named?.kind === "class" || /^[A-Z]/.test(named?.name ?? "") ? named : undefined; // in Android, "HomeScreen" can be a function
+  // In Godot the whole file is one class, and what stands in it is only a part.
+  const named = file.language === "gdscript" ? undefined : mainSymbol(fileName, symbols), main = named?.kind === "class" || /^[A-Z]/.test(named?.name ?? "") ? named : undefined; // in Android, "HomeScreen" can be a function
   // Python files often hold a "MainWindow", and then the file's name says more.
   // "widgets.py" with a class for each of them.
   const parts = outerSymbols(fileName, symbols).filter((s) => says(s) && /^[A-Z]/.test(s.name) && (s.kind === "class" || s.kind === "function"));
@@ -585,7 +588,7 @@ function forTheScreen(file: RepoFile, kind: NonNullable<RepoFile["onScreen"]>): 
   const isMain = !topic && names.includes("main");
   const what = isWhole ? `${isMain ? "The main" : "A"} ${SEEN[kind]}` : SEEN[kind];
   const does = symbols.filter((s) => (s.kind === "function" || s.kind === "method") && says(s) && !/^[_#]/.test(s.name) && (!s.in || main?.kind !== "class" || s.in === main.name) && s !== main && s.name !== main?.name && !CALLED_BY_ITSELF.test(s.name));
-  const can = does.map((s) => (ON_A_CLICK.test(s.name) ? { ...s, name: A_BUTTON.exec(s.name.replace(ON_A_CLICK, ""))![1] } : s)).filter((s) => s.name && doesSomething(s) && !(file.language === "swift" && A_PART.test(s.name)));
+  const can = does.map((s) => (ON_A_CLICK.test(s.name) ? { ...s, name: A_BUTTON.exec(s.name.replace(ON_A_CLICK, ""))![1] } : s)).filter((s) => s.name && (kind === "game" ? playsAPart(s) : doesSomething(s)) && !(file.language === "swift" && A_PART.test(s.name)));
   const own = [...can.filter((s) => s.in), ...can.filter((s) => !s.in)].map((s) => wordsOf(s.name));
   // "login: It can login" and "It can clear" tell nothing new.
   const listing = [...new Set(own)].filter((name, _, all) => name !== topic && (all.length > 1 || !/^(clear|update|move|set|get|start|stop|connect|open|close|show|hide|display|refresh|reset|load)$/.test(name)));
@@ -615,8 +618,13 @@ function byContents(file: RepoFile, { to, from }: Around): string {
     const does = outer.filter((s) => s.kind === "function" && s.name !== "loop" && doesSomething(s)).map((s) => wordsOf(s.name));
     return `A program for an electronics board, such as an Arduino: ${topic}.${does.length ? ` It can ${listedLoosely(does, does.length)}.` : ""}`;
   }
-  if ((STARTS.test(base) || OPENS_AN_APP.test(nameOfFile(file.path))) && !from.length && leads.length) return `Where the program starts. It leads to ${listed(leads, 3)}.`;
+  // In a game made with Godot a scene starts it, whatever the scripts are called.
+  if (file.language !== "gdscript" && (STARTS.test(base) || OPENS_AN_APP.test(nameOfFile(file.path))) && !from.length && leads.length) return `Where the program starts. It leads to ${listed(leads, 3)}.`;
   if (file.onScreen) return forTheScreen(file, file.onScreen);
+  if (file.language === "gdscript") {
+    const does = outer.filter((s) => s.kind === "function" && !s.name.startsWith("_") && playsAPart(s)).map((s) => wordsOf(s.name));
+    return `Code of the game, in Godot's own language: ${topic}.${does.length ? ` It can ${listedLoosely(does, does.length)}.` : ""}`;
+  }
   const settings = /(^|\/)(config|configs|initializers)\//i.test(file.path);
   const starts = (STARTS.test(base) && (base !== "index" || /^(src|server|backend|bot|cli|public)?$/i.test(folder)) || OPENS_AN_APP.test(nameOfFile(file.path))) && !from.length;
   // Java and C# need a class around it: "class Main" with only a "main" in it.
@@ -675,6 +683,7 @@ function byContents(file: RepoFile, { to, from }: Around): string {
 }
 
 const isHook = (s: CodeSymbol) => /^use[A-Z]/.test(s.name);
+const playsAPart = (s: CodeSymbol) => doesSomething(s) || DOING_IN_A_GAME.has(wordsOf(s.name).split(" ")[0]);
 const doesSomething = ({ name }: CodeSymbol) => DOING.has(wordsOf(name).split(" ")[0]) && !/^(init|setup|run|main)$/i.test(name.replace(/^init.*/, "init")) || /^run$/i.test(name);
 const isComponent = ({ language, draws }: RepoFile) => ["vue", "svelte", "astro", "tsx"].includes(language) || !!draws;
 /** In React, a part of the screen has a name with a capital. A file can also hold only a helper for one. */
@@ -682,7 +691,8 @@ const drawsOnScreen = (file: RepoFile, outer: CodeSymbol[]) => isComponent(file)
 
 /** The most telling names in a file, as words. Types say less than the code that uses them. Empty when none says anything. */
 function inside(file: RepoFile): string {
-  const outer = outerSymbols(nameOfFile(file.path), file.symbols ?? []).filter(says).sort(publicFirst);
+  // Godot calls "_ready" and "_process" itself, in nearly every script.
+  const outer = outerSymbols(nameOfFile(file.path), file.symbols ?? []).filter((s) => says(s) && !(file.language === "gdscript" && s.name.startsWith("_"))).sort(publicFirst);
   const code = outer.filter((s) => s.kind !== "type");
   const draws = drawsOnScreen(file, outer);
   const main = mainSymbol(nameOfFile(file.path), file.symbols ?? []);

@@ -20,6 +20,7 @@ const EXTENSIONS = new Map(Object.entries({
   php: "php",
   swift: "swift",
   dart: "dart",
+  gd: "gdscript",
   vue: "vue", svelte: "svelte", astro: "astro",
   css: "css", scss: "scss", sass: "scss", less: "less",
   html: "html", htm: "html",
@@ -49,9 +50,13 @@ export function languageOf(path: string): string {
 /** What only C++ can say: "class Shop {", "namespace shop", "public:", "template <typename T>" and "using std::string". */
 const ONLY_IN_CPP = /^[ \t]*(?:(?:inline[ \t]+)?namespace\b|template[ \t]*<|class[ \t]+\w|(?:public|private|protected)(?:[ \t]+\w+)?[ \t]*:|using[ \t]+\w)/m;
 
+/** GAP, a language for doing maths, has ".gd" files too: "DeclareOperation( "Order", [ IsGroup ] );" */
+const IN_GAP = /^[ \t]*(?:Declare[A-Z]\w{0,60}|BindGlobal|InstallMethod)[ \t]*\(/m;
+
 /** The same as `languageOf`, but it also looks inside when the name isn't enough: C and C++ both have "shop.h". */
 export function writtenIn(path: string, content: string): string {
   const language = languageOf(path);
+  if (language === "gdscript" && IN_GAP.test(content)) return "other";
   return language === "c" && /\.h$/i.test(path) && ONLY_IN_CPP.test(content) && ONLY_IN_CPP.test(codeOnly("c", content)) ? "cpp" : language;
 }
 

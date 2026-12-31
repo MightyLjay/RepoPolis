@@ -1,8 +1,8 @@
 // The map data RepoPolis builds from a repo. The 3D city (weeks 4–7) and the AI layer
 // (weeks 8–10) both read this shape, so keep it stable and add fields rather than rename them.
 
-/** How a file's imports were found. "estimated" parts of the map come from regex. */
-export type ParsedBy = "tree-sitter" | "regex" | "none";
+/** How a file was read. "estimated" parts of the map come from regex. "lines" is our own reader for Godot's language. */
+export type ParsedBy = "tree-sitter" | "lines" | "regex" | "none";
 
 /** "part" is a part of a web page, such as its header, a section or a form. */
 export type SymbolKind = "function" | "class" | "method" | "type" | "part";
