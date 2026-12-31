@@ -86,6 +86,19 @@ test.describe("on a phone", () => {
     await expect(panel(page, "index.js")).toContainText("admin/basket/index.js");
   });
 
+  test("ten functions with the same name leave room for other results in the search list", async ({ page }, info) => {
+    const method = (i: number) => `  public void Execute(${Array.from({ length: i }, (_, j) => `int n${j}`).join(", ")}) {}\n`;
+    const others = Object.fromEntries(["Cache", "Retry", "Timeout"].map((name) => [`src/${name}.cs`, `public class ${name} {\n${method(0)}  public void ExecuteLater() {}\n}\n`]));
+    await pickFolder(page, info.outputPath("policies"), { "src/Policy.cs": `public class Policy {\n${Array.from({ length: 10 }, (_, i) => method(i)).join("")}}\n`, ...others });
+    await expectCity(page);
+    await searchBox(page).fill("execute");
+    const found = page.getByRole("option").filter({ hasNotText: /^Ask/ });
+    await expect(found.filter({ hasText: "Policy.Execute" })).toHaveText([/Policy\.cs, 10 times$/]);
+    for (const name of Object.keys(others)) await expect(found.filter({ hasText: name.slice(4) })).toHaveCount(2);
+    await found.filter({ hasText: "Policy.Execute" }).click();
+    await expect(panel(page, "Policy.cs")).toContainText("11 pieces inside this file");
+  });
+
   test("stops of a tour with the same file name can be told apart", async ({ page }, info) => {
     await pickFolder(page, info.outputPath("packages"), {
       "packages/web/src/index.js": 'import { pay } from "../../pay/src/index.js";\nimport { bake } from "../../bread/src/index.js";\npay(bake());\n',

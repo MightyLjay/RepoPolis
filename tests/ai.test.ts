@@ -681,6 +681,18 @@ test("no two results in the search list look the same", async () => {
   assert.deepEqual(rows("web/pay.ts"), ["pay.ts | web/pay.ts"]);
 });
 
+test("a name that's many times in one file leaves room for the others in the search list", async () => {
+  const run = (of: string, times: number) => `public class ${of} {\n${Array.from({ length: times }, (_, i) => `  public void Run(${Array.from({ length: i }, (_, j) => `int n${j}`).join(", ")}) {}`).join("\n")}\n}\n`;
+  const map = await mapOf({ "src/Policy.cs": run("Policy", 9), "src/Timer.cs": run("Timer", 1), "src/Runner.cs": "public class Runner {\n  public void Rerun() {}\n}\n" });
+  const rows = (limit: number) => searchMap(map, "run", limit).map((hit) => `${hit.title} | ${hit.where}`);
+  assert.deepEqual(rows(4), ["Timer.Run | Timer.cs", "Policy.Run | Policy.cs, 9 times", "Runner.cs | src/Runner.cs", "Runner | Runner.cs"]);
+  assert.equal(searchMap(map, "run", 4).find((hit) => hit.title === "Policy.Run")!.line, 2, "it leads to the first one");
+  // With room to spare, the others are there too, and then the line tells them apart.
+  assert.equal(rows(7).length, 7);
+  assert.deepEqual(rows(7).filter((row) => row.startsWith("Policy")), [2, 3, 4].map((line) => `Policy.Run | line ${line} in Policy.cs`));
+  assert.deepEqual(rows(7).filter((row) => !row.startsWith("Policy")).sort(), ["Runner | Runner.cs", "Runner.Rerun | Runner.cs", "Runner.cs | src/Runner.cs", "Timer.Run | Timer.cs"]);
+});
+
 test("a diagram that doesn't fit gets its long names on several lines, split between words", () => {
   for (const [name, lines] of [
     ["SessionDelegate.swift", ["Session", "Delegate.swift"]], ["ApplicationServiceExtensions.cs", ["Application", "Service", "Extensions.cs"]],

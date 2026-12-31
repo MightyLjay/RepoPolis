@@ -45,13 +45,25 @@ export function searchMap(map: RepoMap, text: string, limit = 8): SearchHit[] {
     const key = [kind, path, title, line].join("\n");
     return !seen.has(key) && !!seen.add(key);
   };
-  const best = hits.sort((a, b) => b.score - a.score || a.path.length - b.path.length).filter(isNew).slice(0, limit);
+  const found = hits.sort((a, b) => b.score - a.score || a.path.length - b.path.length).filter(isNew);
+  // In C# and Java, one class can have ten methods called "Execute". Those only fill the rows that other names leave empty.
+  const twins = new Map<string, typeof found>();
+  const twinsOf = ({ kind, path, title }: Omit<SearchHit, "where">) => {
+    const key = [kind, path, title].join("\n");
+    return twins.get(key) ?? twins.set(key, []).get(key)!;
+  };
+  for (const hit of found) twinsOf(hit).push(hit);
+  const isFirst = (hit: (typeof found)[number]) => twinsOf(hit)[0] === hit;
+  const shown = new Set([...found.filter(isFirst), ...found.filter((hit) => !isFirst(hit))].slice(0, limit));
+  const best = found.filter((hit) => shown.has(hit));
   const names = namesOfFiles(best.map((hit) => hit.path), map.files);
-  return best.map(({ kind, path, title, line }) => {
+  return best.map((hit) => {
+    const { kind, path, title, line } = hit;
     if (kind !== "function") return { kind, path, title, where: path };
-    const twins = best.filter((other) => other.kind === "function" && other.path === path && other.title === title);
-    // The line comes first, because a long name is cut off at its end.
-    return { kind, path, title, line, where: `${twins.length > 1 ? `line ${line} in ` : ""}${names.get(path)}` };
+    const same = twinsOf(hit), file = names.get(path)!;
+    // On a phone, the end can be cut off. So what sets this row apart comes first: the line, or the file when it's the only one.
+    const where = same.length === 1 ? file : same.filter((twin) => shown.has(twin)).length === 1 ? `${file}, ${same.length} times` : `line ${line} in ${file}`;
+    return { kind, path, title, line, where };
   });
 }
 
