@@ -80,6 +80,24 @@ const isExample = ({ path, parsedBy }: RepoFile) =>
 /** The AI reads 6 files, so with 3 examples there's always room for the project's own code. */
 const MOST_EXAMPLES = 3;
 
+/** The two sides of a website: what runs in the browser, and what runs on the server. In Next.js, the server has "app/api" and every "route.ts". */
+const SIDES = {
+  server: /^((apps|packages)\/)?(back-?end|server|api)\/|^(src\/)?(app|pages)\/(api\/.+|(.+\/)?route)\.[jt]sx?$/i,
+  browser: /^((apps|packages)\/)?(front-?end|client|web|webapp|mobile)\/|^(src\/)?(app|pages|components)\/.+\.[jt]sx?$/i,
+};
+type Side = keyof typeof SIDES;
+const sideOf = ({ path }: RepoFile): Side | undefined => (SIDES.server.test(path) ? "server" : SIDES.browser.test(path) ? "browser" : undefined);
+/** "packages/shared/src/api/help.ts" is about both sides: it says what they send each other. */
+const isShared = (file: RepoFile) => !sideOf(file) && file.parsedBy !== "none" && /(^|\/)(shared|common)\//i.test(file.path);
+/** "Which pages are there?" and "What does the server do?" are about one side. */
+const ABOUT_ONE_SIDE = /\b(back-?end|server|api|database|front-?end|client|browser|page|screen|button|style|colou?r|theme)s?\b/i;
+/** The browser only sends a request. How it's handled is up to the server. */
+const ABOUT_REQUESTS = /\b(request|route|endpoint)s?\b/i;
+/** An answer shows this many files, and the AI reads as many. */
+const SHOWN = 6;
+/** So many of those are kept for the side that would be missing. */
+const FOR_OTHER_SIDE = 2;
+
 export interface Match {
   file: RepoFile;
   score: number;
@@ -163,6 +181,8 @@ interface WordIndex {
   known: { file: RepoFile; name: Set<string>; title: string; folder: string; folders: Set<string>; inside: Map<string, number> }[];
   /** How many files each word is in. */
   common: Map<string, number>;
+  /** The project has code for the browser and for the server, each in a folder of its own. */
+  hasTwoSides: boolean;
 }
 const indexes = new WeakMap<RepoMap, WordIndex>();
 
@@ -189,7 +209,9 @@ export function wordIndex(map: RepoMap): WordIndex {
   // A word that's everywhere says little: "flask" in the flask project, for example.
   const common = new Map<string, number>();
   for (const k of known) for (const w of new Set([...k.name, ...k.folders, ...k.inside.keys()])) common.set(w, (common.get(w) ?? 0) + 1);
-  const index = { files, known, common };
+  const code = files.filter((f) => f.parsedBy !== "none" && !isSupporting(f.path)).map(sideOf);
+  const hasTwoSides = (["server", "browser"] as const).every((side) => code.filter((s) => s === side).length >= 3);
+  const index = { files, known, common, hasTwoSides };
   indexes.set(map, index);
   return index;
 }
@@ -224,6 +246,29 @@ export function askedPieces(map: RepoMap, question: string, file: RepoFile): Cod
   const best = top ? scored.filter((s) => s.score === top).map((s) => s.piece) : [];
   const doing = best.filter((s) => s.kind !== "type");
   return doing.length ? doing : best;
+}
+
+/**
+ * The matches that are worth showing. "LoginScreen.jsx" fits "How does logging in work?" so well that "authMiddleware.js"
+ * looks poor beside it, but the password is checked on the server. So a side with hardly any files is compared with its own best.
+ */
+export function goodMatches(map: RepoMap, question: string): Match[] {
+  const matches = relevantFiles(map, question, SHOWN);
+  const good = matches.filter((m) => m.score >= matches[0].score * 0.3);
+  const other = otherSide(map, question, good, matches, FOR_OTHER_SIDE);
+  return matches.filter((m) => good.includes(m) || other.includes(m));
+}
+
+/** The best files of the side that `shown` has fewer than `enough` of, in a project with two sides. Empty when that side has hardly anything to say. */
+function otherSide(map: RepoMap, question: string, shown: Match[], all: Match[], enough = 1): Match[] {
+  if (!wordIndex(map).hasTwoSides || !shown.length || shown.some((m) => m.called || isShared(m.file)) || ABOUT_ONE_SIDE.test(question)) return [];
+  const has = (side: Side) => shown.filter((m) => sideOf(m.file) === side).length;
+  const side = has("server") < has("browser") ? "server" : "browser";
+  if (has("server") === has("browser") || has(side) >= enough || (side === "browser" && ABOUT_REQUESTS.test(question))) return [];
+  // "How is a user created?" isn't about "goalService.js", where a goal is created.
+  const there = all.filter((m) => sideOf(m.file) === side && m.words.some((w) => shown[0].words.includes(w)));
+  if (!there.length || there[0].score < all[0].score * 0.2) return [];
+  return there.filter((m) => m.score >= there[0].score * 0.3);
 }
 
 export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[] {
@@ -312,5 +357,11 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
   if (!main.length) return sorted.slice(0, limit);
   // Flask itself has sessions but no login. The app in its tutorial has one, and that's what someone asking about it wants to see.
   const examples = main.some((m) => m.exact) ? [] : sorted.filter((m) => m.exact && isExample(m.file)).slice(0, MOST_EXAMPLES);
-  return [main[0], ...examples, ...main.slice(1)].slice(0, limit);
+  const ordered = [main[0], ...examples, ...main.slice(1)];
+  const shown = ordered.slice(0, SHOWN), other = otherSide(map, question, shown, main).slice(0, FOR_OTHER_SIDE);
+  if (!other.length) return ordered.slice(0, limit);
+  // What makes room for them is never the only file of its own side.
+  const first = shown.slice(0, SHOWN - other.length), own = shown.find((m) => sideOf(m.file))!;
+  if (!first.includes(own)) first.splice(-1, 1, own);
+  return [...new Set([...first, ...other, ...ordered])].slice(0, limit);
 }

@@ -1,17 +1,16 @@
 // Answers without AI: which files a question is about, with facts from the map as captions.
 import { besideTheCode, isStillWithoutTests, isSupporting, isTest, isUnread } from "./files.ts";
 import { authorsWords, OPENS_AN_APP } from "./purpose.ts";
-import { askedPieces, isGeneral, relevantFiles, type Match, wordIndex, wordsIn } from "./relevant.ts";
+import { askedPieces, goodMatches, isGeneral, relevantFiles, type Match, wordIndex, wordsIn } from "./relevant.ts";
 import { isSecretFile } from "./secrets.ts";
 import { diagramOf, type Answer, type Stop } from "./tour.ts";
 import type { CodeSymbol, RepoFile, RepoMap } from "./types.ts";
 import { count, isInFolder, isReadme, nameOfFile, namesOfFiles } from "./words.ts";
 
 export function answerBySearch(map: RepoMap, question: string): Answer {
-  const matches = relevantFiles(map, question, 6);
+  const good = goodMatches(map, question);
   // "How does this work?" names nothing in particular, so show the most important places.
-  if (!matches.length && isGeneral(question)) return { ...highlightsTour(map), question };
-  const good = matches.filter((m) => m.score >= matches[0].score * 0.3);
+  if (!good.length && isGeneral(question)) return { ...highlightsTour(map), question };
   // What the question calls by its name comes first. That's what someone wants to see.
   const called = good.filter((m) => m.called);
   const ordered = [...called.map((m) => m.file), ...inOrderOfUse(map, good.filter((m) => !m.called).map((m) => m.file))];

@@ -705,6 +705,47 @@ test("a question about what's done to a user leads to the code for users", async
   assert.ok(!found("How does a user create a product?").includes("src/userModel.js"));
 });
 
+test("an answer about a website shows the browser's side and the server's", async () => {
+  const shop: Record<string, string> = {
+    "frontend/src/LoginScreen.jsx": 'import "./authSlice.js";\nexport function LoginScreen() {}\n',
+    "frontend/src/LoginForm.jsx": "export function LoginForm() {}\n",
+    "frontend/src/LoginButton.jsx": "export function LoginButton() {}\n",
+    "frontend/src/useLogin.js": "export function useLogin() {}\n",
+    "frontend/src/loginActions.js": "export function login() {}\n",
+    "frontend/src/loginHelpers.js": "export function loginWith() {}\n",
+    "frontend/src/authSlice.js": "export const a = 1;\n",
+    "frontend/src/ProductList.jsx": "export function ProductList() {}\n",
+    "frontend/src/goalService.js": "export function createGoal() {}\n",
+    "backend/authMiddleware.js": "export function protect() {}\n",
+    "backend/userController.js": 'import "./authMiddleware.js";\nexport function authUser() {}\nexport function logoutUser() {}\nexport function createUser() {}\n',
+    "backend/userModel.js": "export class User {}\n",
+    "backend/products.js": "export function list() {}\n",
+    "backend/requests.js": "export function handleRequest() {}\n",
+    "frontend/src/fetcher.js": "export function sendRequest() {}\n",
+  };
+  const map = await mapOf(shop);
+  const stops = (m: typeof map, question: string) => answerBySearch(m, question).stops.map((s) => s.path);
+  const sides = (paths: string[]) => [...new Set(paths.map((p) => p.split("/")[0]))].sort();
+  // Six files in the browser fit the word "login" better, but the password is checked on the server.
+  const login = stops(map, "How does logging in work?");
+  assert.ok(login.includes("backend/authMiddleware.js") && login.includes("backend/userController.js"), login.join());
+  assert.equal(login.filter((p) => p.startsWith("frontend/")).length, 4, login.join());
+  // The AI reads the first six.
+  assert.deepEqual(sides(relevantFiles(map, "How does logging in work?", 60).slice(0, 6).map((m) => m.file.path)), ["backend", "frontend"]);
+  assert.equal(new Set(relevantFiles(map, "How does logging in work?", 60).map((m) => m.file.path)).size, relevantFiles(map, "How does logging in work?", 60).length);
+
+  // Creating a goal isn't creating a user, a request is handled on the server, and some questions are about one side.
+  assert.ok(!stops(map, "How is a user created?").includes("frontend/src/goalService.js"));
+  assert.deepEqual(sides(stops(map, "Which login screens are there?")), ["frontend"]);
+  assert.deepEqual(sides(stops(map, "How does LoginForm work?")), ["frontend"]);
+  // Code that both sides share already shows how they talk with each other.
+  const shared = await mapOf({ ...shop, "packages/shared/login.js": "export function loginRules() {}\nexport function loginError() {}\n" });
+  assert.ok(!stops(shared, "How does logging in work?").some((p) => p.startsWith("backend/")));
+  // A project with one side stays as it was.
+  const oneSide = await mapOf(Object.fromEntries(Object.entries(shop).map(([path, code]) => [path.replace(/^(frontend\/src|backend)\//, "src/"), code])));
+  assert.ok(!stops(oneSide, "How does logging in work?").includes("src/userController.js"));
+});
+
 test("a question that says the name of a file starts at that file", async () => {
   const map = await mapOf({
     "src/services/index.js": 'export * from "./token.service.js";\nexport * from "./user.service.js";\n',
