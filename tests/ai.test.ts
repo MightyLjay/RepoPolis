@@ -1034,6 +1034,9 @@ test("a first tour stops at code that people wrote, not at what a tool made or a
     "web/live.esm.js": long(""),
     "web/normalize.css": long("/*! normalize.css v3.0.2 | MIT License */"),
     "web/shop.css": long(""),
+    "web/fileupload.js": long("/*\n * jQuery File Upload Plugin 5.42.3\n * https://github.com/blueimp/jQuery-File-Upload\n *\n * Copyright 2010, Sebastian Tschan\n */"),
+    "web/bootstrap.custom.css": long('@charset "UTF-8";\n/*!\n * Bootstrap  v5.3.0-alpha1 (https://getbootstrap.com/)\n * Copyright 2011-2022 The Bootstrap Authors\n */'),
+    "deps/parson.c": long("/*\n SPDX-License-Identifier: MIT\n\n Parson 1.5.3 (https://github.com/kgabis/parson)\n Copyright (c) 2012 - 2023 Krzysztof Gabis\n*/"),
   };
   for (const [path, code] of Object.entries(made)) assert.equal(await stop("The tallest tower", { [path]: code }), "src/cart.js", path);
   const caption = async (files: Record<string, string>) => highlightsTour(await mapOf({ "src/cart.js": "cart();\npay();\n", ...files })).stops.find((s) => s.path === "src/cart.js")?.caption;

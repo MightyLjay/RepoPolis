@@ -298,6 +298,30 @@ test("the AI is asked about the files of one folder, never about secrets or pict
   assert.ok(!map.districts.flatMap((d) => asked(d.path)).some((p) => /env|png/.test(p)));
 });
 
+test("a library that someone copied into a project says which one it is", async () => {
+  const files = {
+    "js/upload.js": "/*\n * jQuery File Upload Plugin 5.42.3\n * https://github.com/blueimp/jQuery-File-Upload\n *\n * Copyright 2010, Sebastian Tschan\n */\nupload();\n",
+    "js/mdb.js": "/*!\n * Material Design for Bootstrap 4\n * Version: MDB FREE: 4.7.7\n * Copyright: Material Design for Bootstrap\n * https://mdbootstrap.com/\n */\n/*\njquery.easing.js\nvelocity.min.js\n*/\nstart();\n",
+    "css/skeleton.css": "/*\n* Skeleton V2.0.4\n* Copyright 2014, Dave Gamache\n* www.getskeleton.com\n*/\na { color: red }\n",
+    "css/normalize.css": "/*! normalize.css v3.0.2 | MIT License | git.io/normalize */\na { color: red }\n",
+    "css/bootstrap.css": '@charset "UTF-8";\n/*!\n * Bootstrap  v5.3.0-alpha1 (https://getbootstrap.com/)\n * Copyright 2011-2022 The Bootstrap Authors\n */\na { color: red }\n',
+    "js/datatables.js": "/*\n * Bootstrap integration with DataTables\n * Learn more: https://example.com/datatables/\n *\n * Included libraries:\n *   DataTables 1.10.18\n */\n\n/*! DataTables 1.10.18\n * ©2008-2018 SpryMedia Ltd - datatables.net/license\n */\ntable();\n",
+    "deps/parson.c": "/*\n SPDX-License-Identifier: MIT\n\n Parson 1.5.3 (https://github.com/kgabis/parson)\n Copyright (c) 2012 - 2023 Krzysztof Gabis\n*/\nint a;\n",
+  };
+  const is = await purposes(files);
+  const names = { "js/upload.js": "jQuery File Upload Plugin 5.42.3", "js/mdb.js": "Material Design for Bootstrap 4", "css/skeleton.css": "Skeleton V2.0.4", "css/normalize.css": "normalize.css v3.0.2", "css/bootstrap.css": "Bootstrap v5.3.0-alpha1", "js/datatables.js": "Bootstrap integration with DataTables", "deps/parson.c": "Parson 1.5.3" };
+  for (const [path, name] of Object.entries(names)) assert.equal(is[path], `A library by other people, copied into this project: ${name}.`, path);
+
+  // A project's own file can have a version, a licence or an address, and a library's own project has all three.
+  const own = await purposes({
+    "cart.js": "/* Works out the price. See https://example.com/prices and version 1.2.3 of the rules. */\npay();\n",
+    "theme.css": "/*\n * Test theme v1.0.0\n * https://example.com\n * Copyright 2024 Test\n */\na { color: red }\n",
+    "shop.css": "/*\n * Copyright 2024 The Shop\n * You may obtain a copy of the licence at https://example.com\n */\n/*!\n * Bootstrap v5.3.8 (https://getbootstrap.com/)\n */\na { color: red }\n",
+    "menu.js": "/* Copyright 2024 The Shop, https://example.com */\nopen();\n",
+  });
+  for (const [path, text] of Object.entries(own)) assert.doesNotMatch(text, /other people/, path);
+});
+
 test("small first projects, app texts and settings get more than their own name back", async () => {
   const is = await purposes({
     "votes/tests.py": "from .models import Question\n\nclass QuestionTests(TestCase):\n    def test_is_new(self):\n        pass\n", "news/tests.py": "from django.test import TestCase\n\n# Create your tests here.\n",

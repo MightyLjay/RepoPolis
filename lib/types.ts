@@ -44,6 +44,8 @@ export interface RepoFile {
   draws?: true;
   /** Nobody writes this file by hand: a tool made it, or it's a copy of a library. */
   made?: true;
+  /** The library by other people that this file is a copy of, as it calls itself: "Skeleton V2.0.4". */
+  library?: string;
   /** Functions, classes and types in this file. Missing when we can't read them in this language yet. */
   symbols?: CodeSymbol[];
   /** True for a file we normally leave out, such as a PDF or a library in "vendor". It's here because a page links to it, and it's never opened. */

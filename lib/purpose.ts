@@ -201,6 +201,7 @@ export function nextToExplain(files: RepoFile[], isDone: (path: string) => boole
 const isStyle = ({ language }: RepoFile) => ["css", "scss", "less"].includes(language);
 
 function purposeOf(file: RepoFile, roads: Around): Purpose {
+  if (file.library) return { text: `A library by other people, copied into this project: ${file.library}.`, by: "map" };
   const famous = byName(file);
   if (famous) return { text: famous, by: "map" };
   const own = authorsWords(file);
@@ -209,7 +210,7 @@ function purposeOf(file: RepoFile, roads: Around): Purpose {
 }
 
 /** What the author wrote about a file. The title of a page or a document isn't a sentence, so that one gets a sentence around it. */
-export const authorsWords = (file: RepoFile) => (["markdown", "html", "notebook"].includes(file.language) || byName(file) ? undefined : file.about);
+export const authorsWords = (file: RepoFile) => (["markdown", "html", "notebook"].includes(file.language) || file.library || byName(file) ? undefined : file.about);
 
 function byName({ path, language }: RepoFile): string | undefined {
   const name = nameOfFile(path).toLowerCase();
