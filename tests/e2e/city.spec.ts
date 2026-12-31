@@ -125,6 +125,38 @@ test.describe("on a phone", () => {
   });
 });
 
+// Like a laptop's browser at 200%. The answer covers half of the picture, so its files are seen from three times as far
+// away as the whole city was. That's not zoomed out: only a visitor who does that sees plain blocks instead of buildings.
+test("in a low window, the buildings of an answer keep their height, and you can point at them", async ({ page }, info) => {
+  await page.setViewportSize({ width: 640, height: 512 });
+  const project: Record<string, string> = {};
+  const folders = ["web", "api", "bakery", "docs", "tools", "shop"];
+  for (const folder of folders) project[`${folder}/${folder}Order.js`] = `export function ${folder}Order() {}\n${"// flour, water, salt\n".repeat(900)}`;
+  for (let i = 0; i < 100; i++) project[`${folders[i % 6]}/part${i}.js`] = "export const a = 1;\n".repeat(20 + (i % 30) * 10);
+  await pickFolder(page, info.outputPath("bakery"), project);
+  await expectCity(page);
+  await page.waitForTimeout(500); // the view of the whole city is measured first
+  await ask(page, "How does an order work?");
+  await expect(panel(page, "How does an order work?")).toContainText("webOrder.js");
+  /** Everything the pointer finds on its way down from a stop's sign, through the building under it. */
+  const under = async () => {
+    const post = await page.locator(".sign-stop:not(.gone)").first().evaluate((sign) => {
+      const style = getComputedStyle(sign), box = sign.getBoundingClientRect();
+      return { x: box.left + box.width / 2 + (parseFloat(style.getPropertyValue("--post")) || 0), end: box.bottom + 10 + (parseFloat(style.getPropertyValue("--up")) || 0) };
+    });
+    const found = new Set<string>();
+    for (let below = 2; below <= 34; below += 4) {
+      await page.mouse.move(post.x, post.end + below);
+      await page.waitForTimeout(60);
+      for (const name of await page.locator(".tooltip strong").allTextContents()) found.add(name);
+    }
+    return [...found];
+  };
+  await expect.poll(under, { message: "what the pointer finds at a stop" }).toContainEqual(expect.stringMatching(/Order\.js$/));
+  for (let i = 0; i < 8; i++) await page.mouse.wheel(0, 240);
+  await expect.poll(async () => (await under()).map((name) => (name.endsWith("/") ? "folder" : "file")).filter((kind, i, all) => all.indexOf(kind) === i), { message: "what the pointer finds after zooming out" }).toEqual(["folder"]);
+});
+
 for (const [size, width, height] of [["a small phone", 320, 568], ["a phone on its side", 863, 360], ["a laptop", 1366, 768]] as const) {
   test(`every stop's sign stays in sight above the tour's card, however long the caption is, on ${size}`, async ({ page }) => {
     await page.setViewportSize({ width, height });

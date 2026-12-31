@@ -78,6 +78,12 @@ export function frameWithSigns(points: Point[], signs: StandingSign[], turn: num
   return shot;
 }
 
+/** Where the camera is when it looks at `target` from this far away. */
+export function eyeAt(target: Point, distance: number, turn: number, tilt: number): Point {
+  const flat = Math.sin(tilt) * distance;
+  return { x: target.x + Math.sin(turn) * flat, y: target.y + Math.cos(tilt) * distance, z: target.z + Math.cos(turn) * flat };
+}
+
 /** The corners of these buildings, on the ground and at the roof. */
 export function cornersOf(buildings: Building[]): Point[] {
   return buildings.flatMap((b) =>
@@ -144,7 +150,7 @@ export function buildingShot(plan: CityPlan, index: number, now: number, screen:
       const shot = frame(around, turn, tilt, tanX, tanY);
       const distance = Math.max(15, shot.distance);
       const target = { x: middle.x + shot.target.x, y: middle.y + shot.target.y, z: middle.z + shot.target.z };
-      const eye = { x: target.x + Math.sin(turn) * Math.sin(tilt) * distance, y: target.y + Math.cos(tilt) * distance, z: target.z + Math.cos(turn) * Math.sin(tilt) * distance };
+      const eye = eyeAt(target, distance, turn, tilt);
       const cost = blockedBy(plan, eye, middle, index, height) * 3 + blockedBy(plan, eye, { ...middle, y: b.h * 0.95 }, index, height) * 4 + Math.abs(away) * 0.5 + (0.95 - tilt) * 2.5;
       if (cost < best.cost) best = { target, distance, turn, tilt, cost };
     }
@@ -169,7 +175,7 @@ export function stopsShot(plan: CityPlan, stops: Stop[], now: number, screen: Sc
   for (let step = 0; step < 12; step++) {
     const away = (step % 2 ? 1 : -1) * Math.ceil(step / 2) * (Math.PI / 6);
     const { target, distance } = frame(corners, now + away, tilt, 0.3, 0.3);
-    const eye = { x: target.x + Math.sin(now + away) * Math.sin(tilt) * distance, y: target.y + Math.cos(tilt) * distance, z: target.z + Math.cos(now + away) * Math.sin(tilt) * distance };
+    const eye = eyeAt(target, distance, now + away, tilt);
     const hidden = list.reduce((sum, b) => sum + blockedBy(plan, eye, { x: b.x, y: b.h * 0.7, z: b.z }, b.index, height), 0);
     if (hidden * 2 + Math.abs(away) < best.cost) best = { turn: now + away, cost: hidden * 2 + Math.abs(away) };
   }

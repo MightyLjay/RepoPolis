@@ -6,7 +6,7 @@ import { useEffect, useImperativeHandle, useRef, type Ref, type RefObject } from
 import { PerspectiveCamera, Raycaster, Vector2, Vector3 } from "three";
 import type { CityPlan } from "../../lib/city/layout.ts";
 import type { OpenPlace } from "../../lib/city/floors.ts";
-import { buildingShot, cityShot, cornersOf, FOLDER_SIGN_ROOM, frame, frameWithSigns, stopsShot, type Point, type StandingSign, type Stop } from "../../lib/city/framing.ts";
+import { buildingShot, cityShot, cornersOf, FOLDER_SIGN_ROOM, eyeAt, frame, frameWithSigns, stopsShot, type Point, type StandingSign, type Stop } from "../../lib/city/framing.ts";
 import { blockedBy, distanceToCity, insideBuilding, type HeightNow } from "../../lib/city/picking.ts";
 
 const { ACTION } = CameraControlsImpl;
@@ -37,7 +37,7 @@ interface Props {
   reducedMotion: boolean;
   /** Turns slowly by itself, for the start page. */
   showcase: boolean;
-  /** Filled in here: how far away the first view of the whole city is. The scene fades by it. */
+  /** Filled in here: how far away the whole city is seen from, or a view that needs more. Beyond that the scene fades. */
   home: RefObject<number>;
   /** Fly here right after the first view, for a place that was opened before the city was on screen. */
   startAt?: StartAt | null;
@@ -55,6 +55,8 @@ export function CameraRig({ plan, view, open, handle, covered, coveredBelow, cov
   const shift = useRef({ x: 0, y: 0 });
   /** What the camera went to show. null once the visitor moved it by hand. */
   const showing = useRef<((camera: CameraHandle) => void) | null>(null);
+  /** How far away the whole city fits on this screen, and the same for what the camera shows now if that's further. */
+  const away = useRef({ city: 0, view: 0 });
   const lastFree = useRef({ x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, known: false });
   // On a phone the name tags would lie on top of the open building, so it moves over to leave them a column.
   const narrow = size.width < 600;
@@ -74,19 +76,29 @@ export function CameraRig({ plan, view, open, handle, covered, coveredBelow, cov
     look(target.x, target.y, target.z, Math.max(closest, distance), smooth, turn, tilt);
   };
 
+  const setHome = (distance: number) => {
+    home.current = distance;
+    controls.current!.maxDistance = distance * 2.6;
+  };
+
   const look = (x: number, y: number, z: number, distance: number, smooth = true, turn?: number, tilt = 0.95) => {
     const c = controls.current;
     if (!c) return;
     const angle = turn ?? c.azimuthAngle;
-    const flat = Math.sin(tilt) * distance;
-    c.setLookAt(x + Math.sin(angle) * flat, y + Math.cos(tilt) * distance, z + Math.cos(angle) * flat, x, y, z, smooth && !reducedMotion);
+    const eye = eyeAt({ x, y, z }, distance, angle, tilt);
+    const flies = smooth && !reducedMotion;
+    // In a low window, a panel can leave so little room that an answer is seen from further away than the whole city is
+    // without it. That's not zoomed out: the buildings have to stay buildings. On the way back it follows the camera.
+    away.current.view = Math.max(away.current.city, Math.hypot(eye.x, eye.y, eye.z));
+    if (!flies || away.current.view > home.current) setHome(away.current.view);
+    c.setLookAt(eye.x, eye.y, eye.z, x, y, z, flies);
   };
 
   /** Works out where the whole city fits on this screen, and how far away that is. */
   const measureHome = () => {
     const shot = cityShot(plan, screen);
-    home.current = shot.distance;
-    controls.current!.maxDistance = home.current * 2.6;
+    away.current = { city: shot.distance, view: shot.distance };
+    if (shot.distance > home.current) setHome(shot.distance);
     return shot;
   };
   const overview = (smooth = true) => {
@@ -103,12 +115,12 @@ export function CameraRig({ plan, view, open, handle, covered, coveredBelow, cov
     const { distance } = frame(points, now, tilt, 0.25, 0.25);
     let best = { turn: now, cost: Infinity };
     for (let step = 0; step < 24; step++) {
-      const away = (step % 2 ? 1 : -1) * Math.ceil(step / 2) * (Math.PI / 12);
-      const turn = now + away;
-      const eye = { x: place.x + Math.sin(turn) * Math.sin(tilt) * distance, y: place.h / 2 + Math.cos(tilt) * distance, z: place.z + Math.cos(turn) * Math.sin(tilt) * distance };
+      const aside = (step % 2 ? 1 : -1) * Math.ceil(step / 2) * (Math.PI / 12);
+      const turn = now + aside;
+      const eye = eyeAt({ x: place.x, y: place.h / 2, z: place.z }, distance, turn, tilt);
       const hidden = [0.15, 0.5, 0.85].reduce((sum, part) => sum + blockedBy(view, eye, { x: place.x, y: place.h * part, z: place.z }, self, height), 0);
       // From a corner you see two sides at once.
-      const cost = hidden * 3 + Math.abs(away) * 0.5 + Math.abs(Math.cos(2 * turn)) * 0.9;
+      const cost = hidden * 3 + Math.abs(aside) * 0.5 + Math.abs(Math.cos(2 * turn)) * 0.9;
       if (cost < best.cost) best = { turn, cost };
     }
     // On a low screen the sign on the roof takes up a good part of the height. It keeps its size, so it's measured in pixels.
@@ -131,8 +143,8 @@ export function CameraRig({ plan, view, open, handle, covered, coveredBelow, cov
     const looking = TOOLS.looking.subVectors(target, eye);
     const distance = looking.length();
     looking.divideScalar(distance);
-    const away = distanceToCity(view, ray, height);
-    const point = Number.isFinite(away) ? TOOLS.point.copy(ray.direction).multiplyScalar(away).add(ray.origin) : TOOLS.point.copy(target);
+    const wall = distanceToCity(view, ray, height);
+    const point = Number.isFinite(wall) ? TOOLS.point.copy(ray.direction).multiplyScalar(wall).add(ray.origin) : TOOLS.point.copy(target);
     const left = factor < 1 ? Math.max(factor, Math.min(1, CLOSEST / eye.distanceTo(point))) : Math.min(factor, Math.max(1, c.maxDistance / distance));
     eye.sub(point).multiplyScalar(left).add(point);
     target.copy(looking).multiplyScalar(Math.max(c.minDistance, distance * left)).add(eye);
@@ -251,6 +263,8 @@ export function CameraRig({ plan, view, open, handle, covered, coveredBelow, cov
         lastFree.current = { x, y, z, tx: target.x, ty: target.y, tz: target.z, known: true };
       } else if (last.known) void c.setLookAt(last.x, last.y, last.z, last.tx, last.ty, last.tz, false);
     } else lastFree.current.known = false;
+
+    if (c && home.current > away.current.view) setHome(Math.max(away.current.view, Math.min(home.current, camera.position.length())));
 
     // Slide the picture sideways instead of resizing it, so opening a panel doesn't make the city jump.
     const ease = reducedMotion ? 1 : 1 - Math.exp(-seconds * 6);
