@@ -33,23 +33,30 @@ test("the first tour walks past its stops, with the mouse and with the arrow key
   await expect(tour).toBeHidden();
 });
 
+/** Where the signs of a tour's stops are in the picture. */
+const signsOfStops = (page: Page) => page.locator(".sign-stop:not(.gone) button").evaluateAll((signs) => signs.map((sign) => {
+  const { x, y } = sign.getBoundingClientRect();
+  return { name: sign.textContent, x: Math.round(x), y: Math.round(y) };
+}).sort((a, b) => a.name!.localeCompare(b.name!)));
+
+/** The signs come one after the other. So the picture is only ready when it has been the same three times in a row. */
+async function stillSigns(page: Page) {
+  const seen: string[] = [];
+  await expect(async () => {
+    await page.evaluate(async () => { for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame); });
+    seen.push(JSON.stringify(await signsOfStops(page)));
+    expect(seen.length > 2 && new Set(seen.slice(-3)).size === 1, "the camera is there, with all signs").toBe(true);
+  }).toPass({ intervals: [300] });
+  return signsOfStops(page);
+}
+
 for (const [size, width, height] of [["a phone", 390, 844], ["a laptop", 1366, 768]] as const) {
   test(`on ${size}, a tour shows all of its stops again when it ends, also with Escape and with Back`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await openCity(page);
     await page.getByRole("button", { name: "Take a first tour" }).click();
-    const places = () => page.locator(".sign-stop:not(.gone) button").evaluateAll((signs) => signs.map((sign) => {
-      const { x, y } = sign.getBoundingClientRect();
-      return { name: sign.textContent, x: Math.round(x), y: Math.round(y) };
-    }).sort((a, b) => a.name!.localeCompare(b.name!)));
-    // The signs come one after the other. So the picture is only ready when it has been the same three times in a row.
-    const seen: string[] = [];
-    await expect(async () => {
-      await page.evaluate(async () => { for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame); });
-      seen.push(JSON.stringify(await places()));
-      expect(seen.length > 2 && new Set(seen.slice(-3)).size === 1, "the camera is there, with all signs").toBe(true);
-    }).toPass({ intervals: [300] });
-    const before = await places();
+    const places = () => signsOfStops(page);
+    const before = await stillSigns(page);
     expect(before.length).toBeGreaterThan(2);
     const ways = { Finish: () => page.getByRole("button", { name: "Finish" }).click(), Escape: () => page.keyboard.press("Escape"), Back: () => page.goBack() };
     for (const [way, end] of Object.entries(ways)) {
@@ -63,6 +70,42 @@ for (const [size, width, height] of [["a phone", 390, 844], ["a laptop", 1366, 7
     }
   });
 }
+
+test("closing a file brings the camera back to the answer behind it, or to the stop you were at", async ({ page }) => {
+  await openCity(page);
+  await ask(page, "Where is the cart?");
+  const all = await stillSigns(page);
+  expect(all.length).toBeGreaterThan(1);
+  const box = page.locator("aside svg g.node").first();
+  const close = { "the cross": () => page.getByRole("button", { name: "Close", exact: true }).click(), Escape: () => page.keyboard.press("Escape"), Back: () => page.goBack() };
+  for (const [way, end] of Object.entries(close)) {
+    await box.click();
+    await expect(page).toHaveURL(/\?file=/);
+    await expect.poll(() => signsOfStops(page)).not.toEqual(all);
+    await end();
+    await expect(page.getByRole("button", { name: "Start the tour" })).toBeVisible();
+    await expect.poll(() => signsOfStops(page), { message: `after ${way}`, timeout: 4000 }).toEqual(all);
+  }
+
+  // In the middle of a tour, it's the stop again.
+  await page.getByRole("button", { name: "Start the tour" }).click();
+  await page.getByRole("button", { name: "Next stop" }).click();
+  const here = () => page.locator(".sign-building:not(.gone) button").evaluateAll((signs) => signs.map((sign) => [sign.textContent, Math.round(sign.getBoundingClientRect().y)].join(" at ")));
+  await stillSigns(page);
+  const stop = await here();
+  expect(stop).toHaveLength(1);
+  for (const [way, end] of Object.entries(close)) {
+    await page.getByRole("button", { name: "Look inside" }).click();
+    await expect(page).toHaveURL(/\?file=/);
+    await expect.poll(here).not.toEqual(stop);
+    await end();
+    await expect(page.getByRole("button", { name: "Look inside" })).toBeVisible();
+    await expect.poll(here, { message: `after ${way}`, timeout: 4000 }).toEqual(stop);
+  }
+  await page.getByRole("button", { name: "List", exact: true }).click();
+  await page.getByRole("button", { name: "City", exact: true }).click();
+  await expect.poll(here, { message: "after the list", timeout: 9000 }).toEqual(stop);
+});
 
 test("on a phone, every stop of a tour has a sign with its number", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });

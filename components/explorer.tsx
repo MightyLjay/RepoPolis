@@ -215,12 +215,32 @@ export function Explorer({ map, source, shared = null }: Props) {
     else setAllFloors(true);
   }, [opened, plan, goToFile, goToFolder]);
 
+  /** The camera's view of all stops together. */
+  const tourShot = useMemo(() => answer && answerShot(plan, answer.stops), [answer, plan]);
+  const showAll = useCallback(() => {
+    if (tourShot) fly((c) => (tourShot.kind === "stops" ? c.showStops(tourShot.stops) : c.overview()));
+  }, [tourShot, fly]);
+
+  const goToStop = useCallback((index: number) => {
+    const building = answer && plan.byPath.get(answer.stops[index].path);
+    if (building === null || building === undefined) return;
+    setPlace(null);
+    setStop(index);
+    fly((c) => c.visitBuilding(building));
+  }, [answer, plan, fly, setStop]);
+  /** Closes a file or folder. With an answer behind it, the camera goes back to what that's about: all stops, or the one you were at. */
+  const closePlace = useCallback(() => {
+    setPlace(null);
+    if (stop === null) showAll();
+    else goToStop(stop);
+  }, [stop, showAll, goToStop]);
+
   const onPick = useCallback((pick: Pick) => {
     setHover(null);
-    if (!pick) return setPlace(null);
+    if (!pick) return place ? closePlace() : undefined;
     if (pick.kind === "floor") return opened ? goToFloor(opened.floors[pick.index].key) : undefined;
     visit({ kind: pick.kind, index: pick.index, byClick: true });
-  }, [visit, opened, goToFloor]);
+  }, [visit, opened, goToFloor, place, closePlace]);
 
   const onHover = useCallback((pick: Pick, x: number, y: number) => {
     setHover(pick && { pick, x, y });
@@ -253,12 +273,6 @@ export function Explorer({ map, source, shared = null }: Props) {
     if (timeBefore.current) timeBefore.current.night = !night;
   };
 
-  /** The camera's view of all stops together. */
-  const tourShot = useMemo(() => answer && answerShot(plan, answer.stops), [answer, plan]);
-  const showAll = useCallback(() => {
-    if (tourShot) fly((c) => (tourShot.kind === "stops" ? c.showStops(tourShot.stops) : c.overview()));
-  }, [tourShot, fly]);
-
   useEffect(() => {
     setStop(null);
     if (!answer) return;
@@ -272,13 +286,6 @@ export function Explorer({ map, source, shared = null }: Props) {
     if (guide.asking !== null) setPlace(null);
   }, [guide.asking]);
 
-  const goToStop = useCallback((index: number) => {
-    const building = answer && plan.byPath.get(answer.stops[index].path);
-    if (building === null || building === undefined) return;
-    setPlace(null);
-    setStop(index);
-    fly((c) => c.visitBuilding(building));
-  }, [answer, plan, fly, setStop]);
   /** Goes inside at a stop, to the function that its caption is about. */
   const lookInside = (path: string) => {
     const found = findFile(plan, path), caption = answer?.stops.find((s) => s.path === path)?.caption;
@@ -319,11 +326,14 @@ export function Explorer({ map, source, shared = null }: Props) {
     setView(list ? "list" : "city");
     if (wanted.includes(":")) return visit(findOpen(plan, wanted));
     setPlace(null);
-    if (wanted === "answer" && stop !== null) finishTour();
-    else if (wanted !== "tour") setStop(null);
-    if (wanted === "") guide.close();
-    else if (last.current.answer && !answer) guide.show(last.current.answer, last.current.note);
-    else if (wanted === "tour") setStop(last.current.stop);
+    if (wanted === "") {
+      setStop(null);
+      guide.close();
+    } else if (!answer) {
+      if (last.current.answer) guide.show(last.current.answer, last.current.note);
+    } else if (wanted === "tour") {
+      if (place || stop === null) goToStop(last.current.stop);
+    } else if (place || stop !== null) finishTour();
   }, source.kind === "github");
 
   // Closing a panel also removes the button that had the keyboard focus, and Tab would start again at
@@ -356,13 +366,13 @@ export function Explorer({ map, source, shared = null }: Props) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || code || (e.target as HTMLElement).closest("input:not([type=radio]), dialog")) return;
       if (above) goUp();
-      else if (place) setPlace(null);
+      else if (place) closePlace();
       else if (stop !== null) finishTour();
       else guide.close();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [code, place, above, goUp, stop, guide, finishTour]);
+  }, [code, place, above, goUp, closePlace, stop, guide, finishTour]);
 
   const title = map.repo.owner ? `${map.repo.owner}/${map.repo.name}` : map.repo.name;
   const hovered = hover?.pick.kind === "building" ? hover.pick.index : null;
@@ -426,7 +436,7 @@ export function Explorer({ map, source, shared = null }: Props) {
                 reducedMotion={reducedMotion}
                 paused={!!code || sharing || !!guide.permission}
                 camera={camera}
-                startAt={place ?? (tourShot?.kind === "stops" ? tourShot : null)}
+                startAt={place ?? (stop !== null && answer ? findFile(plan, answer.stops[stop].path) : null) ?? (tourShot?.kind === "stops" ? tourShot : null)}
                 onHover={onHover}
                 onPick={onPick}
                 onSign={onSign}
@@ -472,7 +482,7 @@ export function Explorer({ map, source, shared = null }: Props) {
             inBuilding={inBuilding}
             allFloors={allFloors}
             onShowCode={(from, to) => setCode({ path: plan.buildings[place.index].file.path, from, to })}
-            onClose={() => setPlace(null)}
+            onClose={closePlace}
           />
         )}
         {place?.kind === "district" && (
@@ -493,7 +503,7 @@ export function Explorer({ map, source, shared = null }: Props) {
             allFloors={allFloors}
             onGo={goToFile}
             onGoFolder={goToFolder}
-            onClose={() => setPlace(null)}
+            onClose={closePlace}
           />
         )}
         {answerPanel && guide.asking !== null && <WaitingPanel question={guide.asking} onClose={guide.close} />}
