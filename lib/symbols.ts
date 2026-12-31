@@ -242,6 +242,9 @@ function withoutPhpImports(code: string): string {
   return out + code.slice(kept);
 }
 
+/** Parts of a screen in Apple's SwiftUI. "List { … }" and "Label("Home", …)" are those, also in a project with its own type List. */
+const SWIFT_UI = /^(List|Form|Section|Group|Menu|Label|Link|Table|Grid|Button|Image|Text|Color)$/;
+
 /** Names used on their own, like `Context` or `save(`. `pkg.Save` and `Rack::Request` are kept apart as qualified names. */
 export function usedNames(language: string, code: string): { plain: Set<string>; qualified: Set<string> } {
   const plain = new Set<string>();
@@ -262,6 +265,7 @@ export function usedNames(language: string, code: string): { plain: Set<string>;
       if (language === "c_sharp" && /^\s*=>/.test(after)) continue;
       if (language === "go" && /^[ \t]+[\w*[]/.test(after) && /(^|\n)[ \t]+$/.test(before)) continue;
     }
+    if (language === "swift" && !owner && SWIFT_UI.test(name) && (call ? !after.startsWith(")") : /^\s*\{/.test(after) && !/(:|->)\s*$/.test(before))) continue;
     if (owner) {
       qualified.add(owner + name);
       plain.add(owner.replace(/\W+$/, "")); // Config.load() uses Config

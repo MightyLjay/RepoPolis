@@ -175,6 +175,41 @@ test("Ruby: names are matched with their module, and code never points at tests"
   assert.deepEqual(await roadsFrom("lib/base.rb", project), []);
 });
 
+test("a file that adds to Ruby, Rails or a library isn't what all code with that name uses", async () => {
+  const project = {
+    "config/initializers/console.rb": "module Rails\n  module Console\n    def admin; end\n  end\nend",
+    "lib/core.rb": "class String\n  def shout; end\nend",
+    "lib/keys.rb": "module Devise\n  # Signs in with a key.\n  class KeyStrategy\n    def go; end\n  end\nend",
+    "lib/shop.rb": "module Shop\n  class Cart; end\nend",
+    "app/user.rb": "class User\n  def go\n    Rails.logger.info(String.new)\n    Devise.friendly_token\n  end\nend",
+    "app/order.rb": "class Order\n  def go\n    Shop.open\n    Devise::KeyStrategy.new\n    include Rails::Console\n  end\nend",
+  };
+  assert.deepEqual(await roadsFrom("app/user.rb", project), []);
+  assert.deepEqual((await roadsFrom("app/order.rb", project)).sort(), ["~config/initializers/console.rb", "~lib/keys.rb", "~lib/shop.rb"]);
+});
+
+test("Kotlin: a function called String isn't what every String in the folder uses", async () => {
+  const roads = await roadsFrom("src/main/kotlin/com/shop/App.kt", {
+    "src/main/kotlin/com/shop/App.kt": "package com.shop\nclass App(val name: String, val card: Card)",
+    "src/main/kotlin/com/shop/Text.kt": "package com.shop\nfun String(vararg points: Int): String = \"\"",
+    "src/main/kotlin/com/shop/Card.kt": "package com.shop\nclass Card",
+  });
+  assert.deepEqual(roads.map((road) => road.replace("~", "")), ["src/main/kotlin/com/shop/Card.kt"]);
+});
+
+test("Swift: a List on the screen is SwiftUI's, and not the project's own type List", async () => {
+  const project = {
+    "Models/List.swift": "struct List {\n  let title: String\n}",
+    "Views/Menu.swift": "import SwiftUI\nstruct Menu: View {\n  var body: some View { Text(\"Menu\") }\n}",
+    "Views/Home.swift": "import SwiftUI\nstruct Home: View {\n  var body: some View {\n    List {\n      Menu()\n    }\n    List(names) { name in Text(name) }\n  }\n}",
+    "Env/Account.swift": "class Account {\n  var lists: [List] = []\n}",
+    "Env/Newest.swift": "class Newest {\n  var newest: List { lists[0] }\n}",
+  };
+  assert.deepEqual(await roadsFrom("Views/Home.swift", project), ["~Views/Menu.swift"]);
+  assert.deepEqual(await roadsFrom("Env/Account.swift", project), ["~Models/List.swift"]);
+  assert.deepEqual(await roadsFrom("Env/Newest.swift", project), ["~Models/List.swift"]);
+});
+
 test("Ruby: 'require json' is Ruby's own, not the project's json.rb", async () => {
   const roads = await roadsFrom("test/json_test.rb", {
     "lib/sinatra/json.rb": "", "test/test_helper.rb": "",

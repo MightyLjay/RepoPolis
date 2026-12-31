@@ -7,6 +7,7 @@ import { dirOf } from "./paths.ts";
 import { platformFit, sourceSetOf } from "./source-sets.ts";
 import { NAME_SCOPE, codeOnly, usedNames } from "./symbols.ts";
 import type { SourceFile } from "./types.ts";
+import { nameOfFile } from "./words.ts";
 
 export interface ReadFile {
   source: SourceFile;
@@ -26,6 +27,17 @@ export interface ImportedFolder {
 const FAMILY: Record<string, string> = { java: "jvm", kotlin: "jvm", scala: "jvm" };
 const familyOf = (language: string) => FAMILY[language] ?? language;
 
+/**
+ * What a language, or Rails, brings itself. A project can add to these, for example with "module Rails" and a method in it.
+ * But code that says "Rails.logger" uses Rails, and not that file.
+ */
+const BUILT_IN: Record<string, RegExp> = {
+  ruby: /^(String|Symbol|Array|Hash|Object|Module|Class|Kernel|Integer|Float|Numeric|Range|Proc|Time|Date|DateTime|File|Dir|IO|Process|Thread|Struct|Set|Enumerable|Comparable|NilClass|Net|URI|JSON|Rails|Active(Record|Support|Model|Job|Storage)|Action(Controller|View|Mailer|Dispatch|Cable|Text))$/,
+  kotlin: /^(String|Int|Long|List|Map|Set|Any|Array|Boolean)$/,
+};
+/** "module Devise" with a class right inside is only the wrapper around that class, in a file that isn't called devise.rb. */
+const WRAPPER = /^\s*module\s+[\w:]+\s*\n(\s*(#.*)?\n)*\s*(module|class)\s/;
+
 export class NameIndex {
   /** "go:render" or "ruby:" → name → the one file that declares it, or "" when several do. */
   private scopes = new Map<string, Map<string, string>>();
@@ -44,7 +56,9 @@ export class NameIndex {
         const key = `${set.module}|${set.inside}`;
         this.packages.set(key, (this.packages.get(key) ?? new Set()).add(dirOf(source.path)));
       }
-      const lines = language === "swift" ? source.content.split("\n") : [];
+      const lines = language === "swift" || language === "ruby" ? source.content.split("\n") : [];
+      const isWrapper = ({ name, line }: { name: string; line: number }) =>
+        language === "ruby" && WRAPPER.test(lines.slice(line - 1, line + 20).join("\n")) && nameOfFile(source.path).replace(/_|\.rb$/g, "") !== name.toLowerCase();
       for (const symbol of refs.symbols ?? []) {
         // Methods belong to a class, so they aren't names other files can use on their own.
         if (symbol.kind === "method" || symbol.name.length < 3 || symbol.name === "main" || symbol.name === "init") continue;
@@ -52,7 +66,8 @@ export class NameIndex {
         // An indented function on its own is really a method: the grammar couldn't read the class around it.
         if (symbol.kind === "function" && /^\s/.test(lines[symbol.line - 1] ?? "")) continue;
         const known = names.get(symbol.name);
-        names.set(symbol.name, known === undefined || known === source.path ? source.path : "");
+        const isIts = (known === undefined || known === source.path) && !BUILT_IN[language]?.test(symbol.name) && !isWrapper(symbol);
+        names.set(symbol.name, isIts ? source.path : "");
         if (language === "ruby" && symbol.in) {
           const full = `${symbol.in}::${symbol.name}`;
           const before = names.get(full);
