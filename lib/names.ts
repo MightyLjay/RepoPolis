@@ -57,6 +57,8 @@ export class NameIndex {
         this.packages.set(key, (this.packages.get(key) ?? new Set()).add(dirOf(source.path)));
       }
       const lines = language === "swift" || language === "ruby" ? source.content.split("\n") : [];
+      // C#'s "Repository<Order>" is another type than "Repository", so those that take a type get a name of their own.
+      const generic = language === "c_sharp" ? new Set(Array.from(source.content.matchAll(/\b(?:class|interface|struct|record|delegate[ \t]+\S+)[ \t]+(\w+)</g), (m) => m[1])) : undefined;
       const isWrapper = ({ name, line }: { name: string; line: number }) =>
         language === "ruby" && WRAPPER.test(lines.slice(line - 1, line + 20).join("\n")) && nameOfFile(source.path).replace(/_|\.rb$/g, "") !== name.toLowerCase();
       for (const symbol of refs.symbols ?? []) {
@@ -65,9 +67,11 @@ export class NameIndex {
         if (symbol.in && (NAME_SCOPE[language] === "folder" || language === "swift")) continue;
         // An indented function on its own is really a method: the grammar couldn't read the class around it.
         if (symbol.kind === "function" && /^\s/.test(lines[symbol.line - 1] ?? "")) continue;
-        const known = names.get(symbol.name);
-        const isIts = (known === undefined || known === source.path) && !BUILT_IN[language]?.test(symbol.name) && !isWrapper(symbol);
-        names.set(symbol.name, isIts ? source.path : "");
+        for (const name of generic?.has(symbol.name) ? [symbol.name, `${symbol.name}<`] : [symbol.name]) {
+          const known = names.get(name);
+          const isIts = (known === undefined || known === source.path) && !BUILT_IN[language]?.test(name) && !isWrapper(symbol);
+          names.set(name, isIts ? source.path : "");
+        }
         if (language === "ruby" && symbol.in) {
           const full = `${symbol.in}::${symbol.name}`;
           const before = names.get(full);
@@ -109,8 +113,10 @@ export class NameIndex {
     const { plain, qualified } = usedNames(language, codeOnly(language, source.content));
     const seen = scope === "folder" ? this.foldersSeenBy(source.path, language) : [""];
     const found: { to: string; folder?: string }[] = [];
+    const imported = scope === "folder" && language !== "go" ? importedNames(source.content) : NONE;
     for (const name of plain) {
       if (external.has(name.toLowerCase())) continue; // after "require 'logger'", Logger is Ruby's own
+      if (imported.has(name)) continue; // after "import android.os.Handler", Handler isn't the one in this folder
       const to = seen.map((dir) => this.find(language, dir, name)).find(Boolean);
       if (to) found.push({ to });
     }
@@ -169,6 +175,12 @@ export class NameIndex {
 }
 
 const NONE: ReadonlySet<string> = new Set();
+
+/** The names that a Java, Kotlin, Scala or PHP file brings in one by one: "import a.b.Card", "use App\Card as Paper;" → Card, Paper. */
+function importedNames(content: string): ReadonlySet<string> {
+  const lines = content.matchAll(/^[ \t]*(?:import|use)[ \t]+(?:(?:static|function|const)[ \t]+)?\\?\w[\w.\\]*[.\\](\w+)(?![\w.\\])(?:[ \t]+as[ \t]+(\w+))?/gm);
+  return new Set(Array.from(lines, ([, name, alias]) => alias ?? name));
+}
 
 /** Go's "render.JSON" and "render.XML" → render: JSON, XML. */
 function namesByOwner(qualified: Set<string>): Map<string, Set<string>> {

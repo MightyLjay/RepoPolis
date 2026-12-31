@@ -197,6 +197,40 @@ test("Kotlin: a function called String isn't what every String in the folder use
   assert.deepEqual(roads.map((road) => road.replace("~", "")), ["src/main/kotlin/com/shop/Card.kt"]);
 });
 
+test("C#: List<Order> isn't a class called List, and [Fact] isn't a class called Fact", async () => {
+  const project = {
+    "Web/Shop.cs": "using System;\nnamespace Web;\npublic class Shop {\n    [Fact]\n    public void Open() { }\n    [Slow(1)]\n    public List<Order> All(Repo<Order> repo) { return new List<Order>(); }\n}",
+    "Web/Page.cs": "public class Page {\n    Fact fact = new Fact();\n    Repo repo;\n}",
+    "Web/List.cs": "public class List : Part { }",
+    "Web/Fact.cs": "public class Fact { }",
+    "Web/SlowAttribute.cs": "public class SlowAttribute : Attribute { }",
+    "Web/Order.cs": "public class Order { }",
+    "Web/RepoOfOne.cs": "public class Repo<T> { }",
+  };
+  assert.deepEqual((await roadsFrom("Web/Shop.cs", project)).sort(), ["~Web/Order.cs", "~Web/RepoOfOne.cs", "~Web/SlowAttribute.cs"]);
+  assert.deepEqual((await roadsFrom("Web/Page.cs", project)).sort(), ["~Web/Fact.cs", "~Web/RepoOfOne.cs"]);
+});
+
+test("a name that a file imports isn't the one from its own folder", async () => {
+  const at = "src/main/java/com/shop/";
+  const java = {
+    [`${at}App.java`]: "package com.shop;\nimport android.os.Handler;\nclass App { Handler handler; Card card; }",
+    [`${at}Handler.java`]: "package com.shop;\nclass Handler {}",
+    [`${at}Card.java`]: "package com.shop;\nclass Card {}",
+  };
+  assert.deepEqual(await roadsFrom(`${at}App.java`, java), [`~${at}Card.java`]);
+
+  const php = (name: string, body = "", use = "") => `<?php\nnamespace Log\\Handler;\n${use}\nclass ${name} { ${body} }`;
+  const log = {
+    "src/Handler/Mail.php": php("Mail extends Card", "function at(): \\DateTime {}", "use Psr\\Card as OtherCard;\nuse Psr\\Clock;"),
+    "src/Handler/Handler.php": php("Handler"),
+    "src/Handler/DateTime.php": php("DateTime"),
+    "src/Handler/Clock.php": php("Clock"),
+    "src/Handler/Card.php": php("Card"),
+  };
+  assert.deepEqual(await roadsFrom("src/Handler/Mail.php", log), ["~src/Handler/Card.php"]);
+});
+
 test("Swift: a List on the screen is SwiftUI's, and not the project's own type List", async () => {
   const project = {
     "Models/List.swift": "struct List {\n  let title: String\n}",

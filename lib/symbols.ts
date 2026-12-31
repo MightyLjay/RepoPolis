@@ -265,6 +265,16 @@ export function usedNames(language: string, code: string): { plain: Set<string>;
       if (language === "c_sharp" && /^\s*=>/.test(after)) continue;
       if (language === "go" && /^[ \t]+[\w*[]/.test(after) && /(^|\n)[ \t]+$/.test(before)) continue;
     }
+    // In PHP's "namespace App\Handler;" and "new \DateTime", the name is a part of a longer one.
+    if (language === "php" && (code[m.index - 1] === "\\" || code[m.index + m[0].length] === "\\" || /\bnamespace\s$/.test(before))) continue;
+    if (language === "c_sharp" && !owner) {
+      // [Test] above a method means the class TestAttribute, and List<Order> isn't a class List that takes no type.
+      const other = /(^|[\n\]])\s*\[$/.test(before) ? `${name}Attribute` : !call && after.startsWith("<") ? `${name}<` : "";
+      if (other) {
+        plain.add(other);
+        continue;
+      }
+    }
     if (language === "swift" && !owner && SWIFT_UI.test(name) && (call ? !after.startsWith(")") : /^\s*\{/.test(after) && !/(:|->)\s*$/.test(before))) continue;
     if (owner) {
       qualified.add(owner + name);
