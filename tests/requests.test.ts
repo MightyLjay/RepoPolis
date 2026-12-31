@@ -79,6 +79,35 @@ test("a page is connected to the code of the server that answers it", async () =
   assert.deepEqual(highlightsTour(map).stops.map((s) => s.path), highlightsTour({ ...map, edges: map.edges.filter((e) => !e.asks) }).stops.map((s) => s.path));
 });
 
+test("an answer shows the file between a page and the code that does the work", async () => {
+  const project = {
+    "backend/server.js": SHOP["backend/server.js"],
+    "backend/routes/orderRoutes.js": 'import express from "express";\nimport { addOrder } from "../controllers/orderController.js";\nconst router = express.Router();\nrouter.route("/").post(addOrder);\nexport default router;\n',
+    "backend/routes/userRoutes.js": 'import express from "express";\nimport { authUser } from "../controllers/userController.js";\nimport { protect } from "../middleware/loginMiddleware.js";\nconst router = express.Router();\nrouter.post("/login", authUser);\nrouter.get("/me", protect, authUser);\nexport default router;\n',
+    "backend/controllers/userController.js": 'import { loginToken } from "../utils/loginToken.js";\nexport const authUser = (req, res) => res.json({ login: loginToken(req.body) });\nexport const loginUser = authUser;\n',
+    "backend/controllers/orderController.js": "export const addOrder = (req, res) => res.json({});\n",
+    "backend/middleware/loginMiddleware.js": "export const protect = (req, res, next) => next();\n",
+    "backend/utils/loginToken.js": "export const loginToken = (user) => String(user);\n",
+    "frontend/src/screens/LoginScreen.js": 'import { login } from "../actions/userActions";\nexport const LoginScreen = () => <button onClick={login}>Log in</button>;\n',
+    "frontend/src/actions/userActions.js": 'export const login = () => axios.post("/api/users/login", {});\nexport const list = () => axios.get("/api/orders");\n',
+  };
+  const map = await mapOf(project), answer = answerBySearch(map, "How does login work?");
+  assert.deepEqual(answer.stops.slice(0, 4).map((s) => s.title), ["LoginScreen.js", "userActions.js", "userRoutes.js", "userController.js"]);
+  const { caption } = answer.stops[2];
+  assert.match(caption, /^userActions\.js asks the server here, and userController\.js does the work\. /);
+  assert.match(answer.text, new RegExp(`^${answer.stops.length - 1} files match your question by name, and userRoutes\\.js connects the page with the server\\. `));
+  // The drawing is in one piece now.
+  const arrows = answer.diagram!.arrows.map((a) => `${a.from.split("/").at(-1)} ${a.label} ${a.to.split("/").at(-1)}`);
+  for (const arrow of ["LoginScreen.js uses userActions.js", "userActions.js asks userRoutes.js", "userRoutes.js uses userController.js"]) assert.ok(arrows.includes(arrow), arrow);
+
+  // Nothing is added when a page and the server are connected already, or when the question names a file.
+  assert.doesNotMatch(answerBySearch(map, "Where are the users?").text, /connects/);
+  assert.doesNotMatch(answerBySearch(map, "What does userActions.js do?").text, /connects/);
+  // Nor when every part of the server leads to the same file.
+  const { edges } = map, shared = { ...map, edges: [...edges, { from: "backend/routes/orderRoutes.js", to: "backend/controllers/userController.js", kind: "file" as const, type: "import" as const, estimated: false }, { from: "backend/routes/orderRoutes.js", to: "backend/middleware/loginMiddleware.js", kind: "file" as const, type: "import" as const, estimated: false }] };
+  assert.doesNotMatch(answerBySearch(shared, "How does login work?").text, /connects/);
+});
+
 test("an address is understood in all the ways people write it", async () => {
   const users = ["backend/routes/userRoutes.js"];
   for (const page of [

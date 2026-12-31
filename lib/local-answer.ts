@@ -15,10 +15,12 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
   if (!good.length && isGeneral(question)) return { ...highlightsTour(map), question };
   // What the question calls by its name comes first. That's what someone wants to see.
   const called = good.filter((m) => m.called);
-  const ordered = [...called.map((m) => m.file), ...inOrderOfUse(map, good.filter((m) => !m.called).map((m) => m.file))];
+  const middle = called.length ? undefined : inBetween(map, good.map((m) => m.file));
+  const ordered = [...called.map((m) => m.file), ...inOrderOfUse(map, [...good.filter((m) => !m.called).map((m) => m.file), ...(middle ? [middle.file] : [])])];
   const wordsOf = new Map(good.map((m) => [m.file.path, m.words]));
   const names = namesOfFiles(ordered.map((f) => f.path), map.files);
-  const stops = ordered.map((file): Stop => ({ path: file.path, title: names.get(file.path)!, caption: `${found(wordsOf.get(file.path)!)} ${facts(file, map, askedPieces(map, question, file))}` }));
+  const why = (file: RepoFile) => (file === middle?.file ? `${names.get(middle.asks.path)} asks the server here, and ${names.get(middle.does.path)} does the work.` : found(wordsOf.get(file.path)!));
+  const stops = ordered.map((file): Stop => ({ path: file.path, title: names.get(file.path)!, caption: `${why(file)} ${facts(file, map, askedPieces(map, question, file))}` }));
   return {
     question,
     text: called.length
@@ -26,12 +28,39 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
       : stops.length === 1
       ? "One file matches your question by name."
       : stops.length
-      ? `${count(stops.length, "file")} match your question by name. Each one comes before the files it uses.`
+      ? `${count(good.length, "file")} match your question by name${middle ? `, and ${names.get(middle.file.path)} connects the page with the server` : ""}. Each one comes before the files it uses.`
       : "No file or function name matches your question. Try the word a programmer would use, such as \"auth\" for logging in.",
     stops,
     diagram: diagramOf(stops, map),
     by: "search",
   };
+}
+
+/**
+ * The file between a page and the code that does the work. "How does login work?" finds "userActions.js" in the browser and
+ * "userController.js" on the server by their names, but not "userRoutes.js", which the first one asks and which leads to the second.
+ */
+function inBetween(map: RepoMap, found: RepoFile[]): { file: RepoFile; asks: RepoFile; does: RepoFile } | undefined {
+  const inside = new Map(found.map((f) => [f.path, f])), asked = new Map<string, RepoFile>();
+  for (const e of map.edges) {
+    if (!e.asks || !inside.has(e.from)) continue;
+    if (inside.has(e.to)) return undefined; // the two sides are connected already
+    if (!asked.has(e.to)) asked.set(e.to, inside.get(e.from)!);
+  }
+  if (!asked.size) return undefined;
+  const leads = map.edges.filter((e) => e.type === "import" && inside.has(e.to) && e.from !== e.to);
+  const works = new Map<string, RepoFile[]>();
+  for (const f of found) {
+    // Every part of a server leads to the database. Only what just one of them leads to says that it's the right one.
+    const [only, ...others] = leads.filter((e) => e.to === f.path && asked.has(e.from));
+    if (only && !others.length && asked.get(only.from) !== f) works.set(only.from, [...(works.get(only.from) ?? []), f]);
+  }
+  const [path, all] = [...works].sort((a, b) => b[1].length - a[1].length)[0] ?? [];
+  const file = path && map.files.find((f) => f.path === path);
+  if (!file || !all) return undefined;
+  // "auth.js" logs people in with the help of "jwts.js", and "authMiddleware.js" only stands at the door.
+  const own = all.filter((f) => !/middleware|guard/i.test(f.path)), helps = (f: RepoFile) => leads.some((e) => e.to === f.path && all.some((g) => g.path === e.from));
+  return { file, asks: asked.get(path)!, does: own.find((f) => !helps(f)) ?? own[0] ?? all[0] };
 }
 
 /** '"useCart" is in useCart.ts. 2 other files match your question by name.' */
