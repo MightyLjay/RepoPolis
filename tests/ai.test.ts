@@ -477,3 +477,23 @@ test("a library's website is beside its code, and a website that is the product 
   assert.equal(highlightsTour(product).stops.find((s) => s.title === "The front door")?.path, "website/index.html");
   assert.ok(answer(product, "How is an order sent?").length);
 });
+
+test("a word such as samples in the name of a Java package doesn't make the code an example", async () => {
+  const java = (name: string, body = "") => `package org.springframework.samples.petclinic;\nclass ${name} {\n${body}\n}\n`;
+  const at = (name: string) => `src/main/java/org/springframework/samples/petclinic/${name}.java`;
+  const map = await mapOf({
+    "README.md": "# PetClinic\n",
+    [at("PetClinicApplication")]: java("PetClinicApplication", "  static void main() { new OwnerController(); }"),
+    [at("OwnerController")]: java("OwnerController", "  void saveOwner(Owner owner) { }"),
+    [at("Owner")]: java("Owner", "  String name;"),
+    "src/main/resources/templates/owner.html": "<p>Owner</p>\n",
+    "src/test/java/org/springframework/samples/petclinic/OwnerTests.java": java("OwnerTests", "  void saveOwner(Owner owner) { }"),
+  });
+  const stops = highlightsTour(map).stops.map((s) => s.path);
+  assert.equal(stops[1], at("PetClinicApplication"), "the door is the class that starts the app");
+  assert.ok(stops.includes(at("Owner")));
+  const found = relevantFiles(map, "How is an owner saved?").map((m) => m.file.path);
+  assert.ok(found.slice(0, 2).includes(at("OwnerController")), found.join(", "));
+  assert.ok(!found.some((path) => path.includes("Tests")));
+  assert.equal(new Set(found).size, found.length, "no file twice");
+});

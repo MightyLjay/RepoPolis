@@ -1,5 +1,6 @@
 // Answers without AI: which files a question is about, with facts from the map as captions.
 import { besideTheCode, isSupporting, isTest, isUnread } from "./files.ts";
+import { OPENS_AN_APP } from "./purpose.ts";
 import { isGeneral, relevantFiles, wordsIn } from "./relevant.ts";
 import { isSecretFile } from "./secrets.ts";
 import { diagramOf, type Answer, type Stop } from "./tour.ts";
@@ -76,7 +77,7 @@ const isInOwn = (f: RepoFile, map: RepoMap) => f.path.toLowerCase().split("/").s
 function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, number>): { file: RepoFile; why: string; isGuess?: boolean } | null {
   const stem = (f: RepoFile) => nameOfFile(f.path).replace(/\.[^.]+$/, "");
   const roads = (f: RepoFile) => leaving.get(f.path) ?? 0;
-  const isFirst = (f: RepoFile) => FIRST_NAMES.test(nameOfFile(f.path));
+  const isFirst = (f: RepoFile) => FIRST_NAMES.test(nameOfFile(f.path)) || OPENS_AN_APP.test(nameOfFile(f.path));
   const project = map.repo.name.toLowerCase();
   const isNamesake = (f: RepoFile) => nameOfFile(f.path).toLowerCase() === project; // "normalize.css" in the project normalize.css
   // Nothing else starts with a style sheet, unless there's only that.

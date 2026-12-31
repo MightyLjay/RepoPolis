@@ -248,11 +248,11 @@ test("every ending in the list of binary files can match", () => {
 });
 
 test("a folder with tests, examples or documents is known by one word in a longer name", () => {
-  const tests = ["runtime-tests/deno/a.ts", "test-d/a.ts", "src/MyApp.UnitTests/A.cs", "MyApp.Tests/A.cs", "IntegrationTests/A.cs", "AppUITests/A.swift", "http/src/jvmTest/kotlin/A.kt", "src/TestApp/Program.cs", "dts-test/a.ts", "src/__tests__/a.ts", "a/b.test.ts", "test/a.js"];
+  const tests = ["runtime-tests/deno/a.ts", "test-d/a.ts", "src/MyApp.UnitTests/A.cs", "MyApp.Tests/A.cs", "IntegrationTests/A.cs", "AppUITests/A.swift", "http/src/jvmTest/kotlin/A.kt", "src/test/java/org/shop/A.java", "app/src/testDemo/kotlin/A.kt", "app/src/androidTestDebug/kotlin/A.kt", "src/TestApp/Program.cs", "dts-test/a.ts", "src/__tests__/a.ts", "a/b.test.ts", "test/a.js"];
   for (const path of tests) assert.ok(isTest(path) && isSupporting(path), `${path} is a test`);
-  for (const path of ["packages/bench/a.ts", "benchsuite/a.py", "src/__benchmarks__/a.ts", "docs-v3/a.md", "docs_CN/a.md", "api-docs/a.html", "react-examples/a.js", "Shop-Demo/A.swift", "Demo/A.swift", "playgrounds/run.js"]) {
+  for (const path of ["packages/bench/a.ts", "benchsuite/a.py", "src/__benchmarks__/a.ts", "docs-v3/a.md", "docs_CN/a.md", "api-docs/a.html", "react-examples/a.js", "Example-iOS/A.swift", "Shop-Demo/A.swift", "Demo/A.swift", "playgrounds/run.js"]) {
     assert.ok(isSupporting(path) && !isTest(path), `${path} is beside the code, and no test`);
   }
-  const own = ["src/latest/a.ts", "contest/a.ts", "mockwebserver/A.kt", "src/Testimonials/A.tsx", "packages/test-runner/a.ts", "apps/api/src/demo/a.ts", "src/testing.py", "src/doctor/a.ts", ".env.example", "src/workbench/a.ts"];
+  const own = ["src/latest/a.ts", "contest/a.ts", "mockwebserver/A.kt", "src/Testimonials/A.tsx", "packages/test-runner/a.ts", "apps/api/src/demo/a.ts", "src/testing.py", "src/doctor/a.ts", ".env.example", "src/workbench/a.ts", "app/src/main/kotlin/com/google/samples/apps/A.kt", "src/main/java/org/test/docs/A.java"];
   for (const path of own) assert.ok(!isSupporting(path), `${path} is the project's own`);
 });

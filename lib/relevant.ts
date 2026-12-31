@@ -59,7 +59,7 @@ function stem(written: string): string {
 
 /** Code of an example app, without its own tests, documents and settings. */
 const isExample = ({ path, parsedBy }: RepoFile) =>
-  parsedBy !== "none" && /(^|\/)(examples?|samples?)\//i.test(path) && !isSupporting(path.replace(/(^|\/)(examples?|samples?)(?=\/)/gi, "$1"));
+  parsedBy !== "none" && isSupporting(path) && /(^|\/)(examples?|samples?)\//i.test(path) && !isSupporting(path.replace(/(^|\/)(examples?|samples?)(?=\/)/gi, "$1"));
 /** The AI reads 6 files, so with 3 examples there's always room for the project's own code. */
 const MOST_EXAMPLES = 3;
 

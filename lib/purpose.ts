@@ -294,6 +294,8 @@ function whatItTests(base: string, to: RepoFile[]): RepoFile | undefined {
 }
 
 const STARTS = /^(main|index|app|server|cli|__main__|program|start|run)$/i;
+/** The names that Spring, Android and Apple's apps start with: "PetClinicApplication.java", "MainActivity.kt", "ShopApp.swift". */
+export const OPENS_AN_APP = /^(\w*Application\.(java|kt|groovy)|MainActivity\.(java|kt)|AppDelegate\.(swift|m)|\w+App\.swift)$/;
 const HELPERS = /^(utils?|helpers?|common|shared|misc|tools?)$/i;
 /** What any program or class can have. Such a name says nothing about the file it's in. */
 const EMPTY_NAMES: Partial<Record<CodeSymbol["kind"], RegExp>> = {
@@ -314,7 +316,7 @@ function byContents(file: RepoFile, { to, from }: Around): string {
   /** What it's about, by its name. A file that's called "index" or "utils" is about its folder. */
   const topic = wordsOf(/^(index|mod|lib|main|__init__|__main__|types?|constants?|utils?|helpers?)$/i.test(base) && folder ? folder : base) || nameOfFile(file.path);
 
-  if (STARTS.test(base) && !from.length && leads.length) return `Where the program starts. It leads to ${listed(leads, 3)}.`;
+  if ((STARTS.test(base) || OPENS_AN_APP.test(nameOfFile(file.path))) && !from.length && leads.length) return `Where the program starts. It leads to ${listed(leads, 3)}.`;
   if (base === "__init__") return leads.length ? `The front door of the folder ${folder}. Behind it: ${listed(leads)}.` : `Makes the folder ${folder || "it's in"} a package that other Python code can use.`;
   if (!outer.length && everything.length) return `The code for ${topic}.`;
   if (!outer.length) {

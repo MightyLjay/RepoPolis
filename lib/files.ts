@@ -101,21 +101,30 @@ const SAMPLES = /(^|\/)(__)?(fixtures?|snapshots?|testdata|test-data|test_data|b
 // "latest" and "mockwebserver" are something else. In front, as in "test-d", it only counts for a folder at the top:
 // "packages/test-runner" can be what the project makes.
 const TEST_FOLDER = /(^|\/)([^/]*[-_. ])?tests?_*\/|^tests?[-_][^/]*\//i;
-const TEST_FOLDER_IN_ONE_WORD = /([a-z0-9.]|UI|OS)Tests\/|(^|[/.])Test[A-Z]\w*\/|(^|\/)src\/[a-z]\w*Test\//;
+const TEST_FOLDER_IN_ONE_WORD = /([a-z0-9.]|UI|OS)Tests\/|(^|[/.])Test[A-Z]\w*\/|(^|\/)src\/(test|[a-z]\w*Test)([A-Z]\w*)?\//;
 const TEST_FILE = /(^|\/)(tests?|specs?)(\/|$)|[._-](test|spec)\.\w+$|(^|\/)test_[^/]+$/i;
-const AROUND_THE_CODE = /(^|\/)([^/]*[-_. ])?(e2e|fixtures?|testdata|examples?|samples?|playgrounds?|bench(es|suite|marks?|marking)?|docs?|documentation)_*\/|(^|\/)docs[-_][^/]*\/|^demos?\/|(^|\/)[^/]*[-_. ]demos?\/|(^|\/)(examples?|docs?)$/i;
+const AROUND_THE_CODE = /(^|\/)([^/]*[-_. ])?(e2e|fixtures?|testdata|examples?|samples?|playgrounds?|bench(es|suite|marks?|marking)?|docs?|documentation)_*\/|(^|\/)docs[-_][^/]*\/|^(examples?|samples?|demos?)[-_][^/]*\/|^demos?\/|(^|\/)[^/]*[-_. ]demos?\/|(^|\/)(examples?|docs?)$/i;
+
+/**
+ * "src/main/java/org/springframework/samples/petclinic/Owner.java" → "src/main/java/Owner.java". In Java and its
+ * relatives the rest is the name of a package. Without this, all code of Spring's best-known app passed for examples.
+ */
+const withoutPackage = (path: string) => path.replace(/((^|\/)src\/(\w+\/)?(java|kotlin|scala|groovy)\/).*\//, "$1");
 
 /** True for everything in a folder with tests, also for what only helps them. */
-export const isInTests = (path: string) => TEST_FOLDER.test(path) || TEST_FOLDER_IN_ONE_WORD.test(path);
+export function isInTests(path: string): boolean {
+  const kind = withoutPackage(path);
+  return TEST_FOLDER.test(kind) || TEST_FOLDER_IN_ONE_WORD.test(kind);
+}
 
 /** A test, or something in a folder with tests. */
-export const isTest = (path: string) => isInTests(path) || TEST_FILE.test(path);
+export const isTest = (path: string) => isInTests(path) || TEST_FILE.test(withoutPackage(path));
 
 /**
  * Tests, examples and documents: they talk about the code, but aren't how it works. A folder's path ends in "/".
  * A folder "demo" inside the code is often the project's own demo mode, so only one at the top counts.
  */
-export const isSupporting = (path: string) => isTest(path) || AROUND_THE_CODE.test(path);
+export const isSupporting = (path: string) => isTest(path) || AROUND_THE_CODE.test(withoutPackage(path));
 
 const WEBSITE = /^(website|site|www|homepage)\//i;
 /** "immutable-js" and "src/Immutable.js" → "immutable" */
@@ -150,7 +159,7 @@ export function mostTelling<T extends { path: string; size: number }>(files: T[]
 }
 
 /** 0 for a project's own files, 1 for tests, examples and documents, 2 for sample files for tests. Lower says more. */
-export const groupOf = (path: string) => (SAMPLES.test(path) ? 2 : isSupporting(path) || /(^|\/)demos?\//i.test(path) ? 1 : 0);
+export const groupOf = (path: string) => (SAMPLES.test(withoutPackage(path)) ? 2 : isSupporting(path) || /(^|\/)demos?\//i.test(path) ? 1 : 0);
 
 function best<T extends { path: string; size: number }>(files: T[], most: number): T[] {
   const inFolder = new Map<string, number>();
