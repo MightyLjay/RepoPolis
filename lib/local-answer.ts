@@ -15,7 +15,7 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
   if (!good.length && isGeneral(question)) return { ...highlightsTour(map), question };
   // What the question calls by its name comes first. That's what someone wants to see.
   const called = good.filter((m) => m.called);
-  const middle = called.length ? undefined : inBetween(map, good.map((m) => m.file));
+  const middle = called.length ? undefined : (inBetween(map, good.map((m) => m.file)) ?? onTheServer(map, good));
   const ordered = [...called.map((m) => m.file), ...inOrderOfUse(map, [...good.filter((m) => !m.called).map((m) => m.file), ...(middle ? [middle.file] : [])])];
   const wordsOf = new Map(good.map((m) => [m.file.path, m.words]));
   const names = namesOfFiles(ordered.map((f) => f.path), map.files);
@@ -28,7 +28,7 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
       : stops.length === 1
       ? "One file matches your question by name."
       : stops.length
-      ? `${count(good.length, "file")} match your question by name${middle ? `, and ${names.get(middle.file.path)} connects the page with the server` : ""}. Each one comes before the files it uses.`
+      ? `${count(good.length, "file")} match your question by name${middle ? `, and ${names.get(middle.file.path)} ${middle.does ?? "connects the page with the server"}` : ""}. Each one comes before the files it uses.`
       : "No file or function name matches your question. Try the word a programmer would use, such as \"auth\" for logging in.",
     stops,
     diagram: diagramOf(stops, map),
@@ -36,11 +36,19 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
   };
 }
 
+/** A file that no word of the question led to, and why it's in the answer all the same. */
+interface Added {
+  file: RepoFile;
+  why: (nameOf: (file: RepoFile) => string) => string;
+  /** What it does for the others, when that's something else than connecting them. */
+  does?: string;
+}
+
 /**
  * The file between a page and the code that does the work. "How does login work?" finds "userActions.js" in the browser and
  * "userController.js" on the server by their names, but not "userRoutes.js", which the first one asks and which leads to the second.
  */
-function inBetween(map: RepoMap, found: RepoFile[]): { file: RepoFile; why: (nameOf: (file: RepoFile) => string) => string } | undefined {
+function inBetween(map: RepoMap, found: RepoFile[]): Added | undefined {
   const inside = new Map(found.map((f) => [f.path, f])), asked = new Map<string, RepoFile>(), asking = new Map<string, Set<string>>();
   for (const e of map.edges) {
     if (!e.asks) continue;
@@ -71,6 +79,20 @@ function inBetween(map: RepoMap, found: RepoFile[]): { file: RepoFile; why: (nam
   const own = all.filter((f) => !/middleware|guard/i.test(f.path)), helps = (f: RepoFile) => leads.some((e) => e.to === f.path && all.some((g) => g.path === e.from));
   const does = own.find((f) => !helps(f)) ?? own[0] ?? all[0];
   return { file, why: (nameOf) => `${nameOf(asked.get(path)!)} asks the server here, and ${nameOf(does)} does the work.` };
+}
+
+/**
+ * The file of the server that answers, when nothing on the server fits the question by name. "How is a comment created?" finds
+ * "CommentForm.js" and "actions/post.js", and the server keeps comments in "api/posts.js".
+ */
+function onTheServer(map: RepoMap, found: Match[]): Added | undefined {
+  const { sideOf } = wordIndex(map);
+  if (!sideOf || found.some((m) => sideOf(m.file) === "server")) return undefined;
+  // Pages that fit as well as the best one. "loadUser" isn't about how comments are loaded.
+  const pages = new Map(found.filter((m) => sideOf(m.file) === "browser" && m.words.includes(found[0].words[0])).map((m) => [m.file.path, m.file]));
+  const asks = map.edges.filter((e) => e.asks && pages.has(e.from)), [first] = asks;
+  const file = first && asks.every((e) => e.to === first.to) ? map.files.find((f) => f.path === first.to) : undefined;
+  return file && { file, why: (nameOf) => `${nameOf(pages.get(first.from)!)} asks the server here.`, does: "answers on the server" };
 }
 
 /** '"useCart" is in useCart.ts. 2 other files match your question by name.' */

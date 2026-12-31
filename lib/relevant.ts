@@ -91,9 +91,41 @@ const SIDES = {
   browser: /^((apps|packages)\/)?(front-?end|client|web|webapp|mobile)\/|^(src\/)?(app|pages|components)\/.+\.[jt]sx?$/i,
 };
 type Side = keyof typeof SIDES;
-const sideOf = ({ path }: RepoFile): Side | undefined => (SIDES.server.test(path) ? "server" : SIDES.browser.test(path) ? "browser" : undefined);
-/** "packages/shared/src/api/help.ts" is about both sides: it says what they send each other. */
-const isShared = (file: RepoFile) => !sideOf(file) && file.parsedBy !== "none" && /(^|\/)(shared|common)\//i.test(file.path);
+const sideByFolder = (path: string): Side | undefined => (SIDES.server.test(path) ? "server" : SIDES.browser.test(path) ? "browser" : undefined);
+
+/**
+ * Many projects keep their server in "routes/" or "leads/", which says nothing about sides. The requests do: what a page asks is
+ * the server, and so is all that leads to it or that it uses. The asking page has the browser's side around it in the same way.
+ */
+function sidesByRequests(map: RepoMap) {
+  // "cypress.config.ts" asks the server as well, but it's no page.
+  const asks = map.edges.filter((e) => e.asks && !isTest(e.from) && !/[.]config[.]\w+$/.test(e.from));
+  const uses = new Map<string, string[]>(), usedBy = new Map<string, string[]>(), both = new Map<string, string[]>();
+  const add = (roads: Map<string, string[]>, from: string, to: string) => void (roads.get(from)?.push(to) ?? roads.set(from, [to]));
+  const addBoth = (from: string, to: string) => (add(both, from, to), add(both, to, from));
+  if (asks.length) for (const { from, to, type } of map.edges) {
+    if (type !== "import" || isTest(from) || isTest(to)) continue;
+    add(uses, from, to);
+    add(usedBy, to, from);
+    addBoth(from, to);
+  }
+  for (const { from, to } of asks) addBoth(from, to);
+  const follow = (starts: Iterable<string>, roads: Map<string, string[]>) => {
+    const all = new Set(starts);
+    for (const path of all) for (const next of roads.get(path) ?? []) all.add(next); // a Set also visits what's added on the way
+    return all;
+  };
+  const around = (starts: string[]) => follow(follow(starts, usedBy), uses);
+  const browser = around(asks.map((e) => e.from)), server = around(asks.map((e) => e.to));
+  // What both of them use, such as "utils.ts", is on neither side.
+  const sides = new Map<string, Side>();
+  for (const path of browser) if (!server.has(path)) sides.set(path, "browser");
+  for (const path of server) if (!browser.has(path)) sides.set(path, "server");
+  // In a collection of lessons, the page of one has nothing to do with the server of another.
+  const programs = new Map<string, number>();
+  for (const [i, { from }] of asks.entries()) if (!programs.has(from)) for (const path of follow([from], both)) programs.set(path, i);
+  return { sides, isTogether: (one: RepoFile, other: RepoFile) => programs.get(one.path) === programs.get(other.path) };
+}
 /** "Which pages are there?" and "What does the server do?" are about one side. */
 const ABOUT_ONE_SIDE = /\b(back-?end|server|api|database|front-?end|client|browser|page|screen|button|style|colou?r|theme)s?\b/i;
 /** The browser only sends a request. How it's handled is up to the server. */
@@ -186,8 +218,10 @@ export interface WordIndex {
   known: { file: RepoFile; name: Set<string>; title: string; folder: string; folders: Set<string>; inside: Map<string, number> }[];
   /** How many files each word is in. */
   common: Map<string, number>;
-  /** The project has code for the browser and for the server, each in a folder of its own. */
-  hasTwoSides: boolean;
+  /** In a project with code for the browser and code for the server: which of them a file belongs to. */
+  sideOf?: (file: RepoFile) => Side | undefined;
+  /** Whether two files are parts of one website. */
+  isTogether?: (one: RepoFile, other: RepoFile) => boolean;
 }
 const indexes = new WeakMap<RepoMap, WordIndex>();
 const IN_THE_DATABASE = { "adds to": "add", changes: "update", "deletes from": "delete" };
@@ -219,9 +253,7 @@ export function wordIndex(map: RepoMap): WordIndex {
   // A word that's everywhere says little: "flask" in the flask project, for example.
   const common = new Map<string, number>();
   for (const k of known) for (const w of new Set([...k.name, ...k.folders, ...k.inside.keys()])) common.set(w, (common.get(w) ?? 0) + 1);
-  const code = files.filter((f) => f.parsedBy !== "none" && !isSupporting(f.path)).map(sideOf);
-  const hasTwoSides = (["server", "browser"] as const).every((side) => code.filter((s) => s === side).length >= 3);
-  const index = { files, known, common, hasTwoSides };
+  const index: WordIndex = { files, known, common, ...sidesOf(map, files.filter((f) => f.parsedBy !== "none" && !isSupporting(f.path))) };
   indexes.set(map, index);
   return index;
 }
@@ -269,14 +301,30 @@ export function goodMatches(map: RepoMap, question: string): Match[] {
   return matches.filter((m) => good.includes(m) || other.includes(m));
 }
 
+function sidesOf(map: RepoMap, code: RepoFile[]): Pick<WordIndex, "sideOf" | "isTogether"> {
+  const hasBoth = (sideOf: (file: RepoFile) => Side | undefined, enough: number) => (["server", "browser"] as const).every((side) => code.filter((f) => sideOf(f) === side).length >= enough);
+  const byFolder = ({ path }: RepoFile) => sideByFolder(path);
+  if (hasBoth(byFolder, 3)) return { sideOf: byFolder };
+  const { sides, isTogether } = sidesByRequests(map), byRequests = ({ path }: RepoFile) => sides.get(path);
+  return hasBoth(byRequests, 1) ? { sideOf: byRequests, isTogether } : {};
+}
+
 /** The best files of the side that `shown` has fewer than `enough` of, in a project with two sides. Empty when that side has hardly anything to say. */
 function otherSide(map: RepoMap, question: string, shown: Match[], all: Match[], enough = 1): Match[] {
-  if (!wordIndex(map).hasTwoSides || !shown.length || shown.some((m) => m.called || isShared(m.file)) || ABOUT_ONE_SIDE.test(question)) return [];
+  const { sideOf, isTogether = () => true } = wordIndex(map);
+  // "packages/shared/src/api/help.ts" is about both sides: it says what they send each other.
+  const isShared = (file: RepoFile) => !sideOf?.(file) && file.parsedBy !== "none" && /(^|\/)(shared|common)\//i.test(file.path);
+  if (!sideOf || !shown.length || shown.some((m) => m.called || isShared(m.file)) || ABOUT_ONE_SIDE.test(question)) return [];
   const has = (side: Side) => shown.filter((m) => sideOf(m.file) === side).length;
   const side = has("server") < has("browser") ? "server" : "browser";
   if (has("server") === has("browser") || has(side) >= enough || (side === "browser" && ABOUT_REQUESTS.test(question))) return [];
   // "How is a user created?" isn't about "goalService.js", where a goal is created.
-  const there = all.filter((m) => sideOf(m.file) === side && m.words.some((w) => shown[0].words.includes(w)));
+  // Most of the files say what it's about. In "How are products loaded?" the best one can be "Loader.js".
+  const times = new Map<string, number>();
+  for (const w of shown.flatMap((m) => m.words)) times.set(w, (times.get(w) ?? 0) + 1);
+  const things = [...times.keys()].filter((w) => !DOING.has(stem(w))), words = things.length ? things : [...times.keys()];
+  const most = Math.max(...words.map((w) => times.get(w)!)), about = words.filter((w) => times.get(w)! >= most / 2);
+  const there = all.filter((m) => sideOf(m.file) === side && m.words.some((w) => about.includes(w)) && isTogether(shown[0].file, m.file));
   if (!there.length || there[0].score < all[0].score * 0.2) return [];
   return there.filter((m) => m.score >= there[0].score * 0.3);
 }
@@ -396,7 +444,7 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
   const shown = ordered.slice(0, SHOWN), other = otherSide(map, question, shown, main).slice(0, FOR_OTHER_SIDE);
   if (!other.length) return ordered.slice(0, limit);
   // What makes room for them is never the only file of its own side.
-  const first = shown.slice(0, SHOWN - other.length), own = shown.find((m) => sideOf(m.file))!;
+  const first = shown.slice(0, SHOWN - other.length), own = shown.find((m) => wordIndex(map).sideOf?.(m.file))!;
   if (!first.includes(own)) first.splice(-1, 1, own);
   return [...new Set([...first, ...other, ...ordered])].slice(0, limit);
 }

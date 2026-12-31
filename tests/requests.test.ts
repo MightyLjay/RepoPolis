@@ -204,3 +204,45 @@ test("hostile files don't slow it down", () => {
     assert.ok(time < 400, `${Math.round(time)} ms for ${JSON.stringify(text.slice(0, 20))}`);
   }
 });
+
+test("an answer shows the browser and the server, also when no folder is called that", async () => {
+  // Express keeps its server in "routes/" here, and Django would have it in "leads/".
+  const page = (name: string, more = "") => `${more}import { login } from "../actions/auth";\nexport const ${name} = () => login();\n`;
+  const site = {
+    "server.js": 'const express = require("express");\nconst app = express();\napp.use("/api/auth", require("./routes/api/auth"));\napp.use("/api/posts", require("./routes/api/posts"));\napp.listen(5000);\n',
+    "routes/api/auth.js": 'const router = require("express").Router();\nconst User = require("../../models/User");\nrouter.post("/", async (req, res) => res.json(await User.findOne()));\nmodule.exports = router;\n',
+    "routes/api/posts.js": 'const router = require("express").Router();\nrouter.post("/", (req, res) => res.json({}));\nrouter.post("/comment/:id", (req, res) => res.json({}));\nmodule.exports = router;\n',
+    "models/User.js": 'module.exports = require("mongoose").model("user", {});\n',
+    "site/src/actions/auth.js": 'export const login = (data) => axios.post("/api/auth", data);\n',
+    "site/src/actions/post.js": 'export const addPost = (data) => axios.post("/api/posts", data);\nexport const addComment = (id, data) => axios.post(`/api/posts/comment/${id}`, data);\n',
+    "site/src/post/CommentForm.js": 'import { addComment } from "../actions/post";\nexport const CommentForm = () => addComment(1, {});\n',
+    ...Object.fromEntries(["Login", "LoginForm", "LoginButton", "LoginPage", "LoginHeader", "LoginFooter"].map((name) => [`site/src/login/${name}.js`, page(name)])),
+  };
+  const map = await mapOf(site), shown = (question: string, on = map) => answerBySearch(on, question).stops.map((s) => s.path);
+  assert.ok(shown("How does login work?").includes("routes/api/auth.js"), "the password is checked on the server");
+  assert.ok(shown("How does login work?").some((p) => p.startsWith("site/src/login/")));
+  assert.ok(!shown("Which login pages are there?").includes("routes/api/auth.js"), "this is about one side");
+  // Nothing on the server is called "comment", but the pages about comments all ask the same file.
+  const { stops, text } = answerBySearch(map, "How is a comment created?");
+  assert.deepEqual(stops.map((s) => s.path), ["site/src/post/CommentForm.js", "site/src/actions/post.js", "routes/api/posts.js"]);
+  assert.match(stops[2].caption, /^post\.js asks the server here\. /);
+  assert.match(text, /^2 files match your question by name, and posts\.js answers on the server\. /);
+
+  // In a collection of lessons, the server of one has nothing to do with the pages of another.
+  const lesson = Object.fromEntries(Object.entries(site).map(([path, code]) => [`02-shop/${path}`, code.replaceAll("login", "order").replaceAll("Login", "Order")]));
+  const alone = Object.fromEntries(["Login", "LoginForm", "LoginButton", "LoginPage", "LoginHeader", "LoginFooter"].map((name) => [`03-login/${name}.js`, `export const ${name} = () => null;\n`]));
+  assert.deepEqual(shown("How does login work?", await mapOf({ ...lesson, ...alone })).filter((p) => p.startsWith("02-shop/")), []);
+});
+
+test("the side that's missing is about the same thing, not only about the same verb", async () => {
+  const names = ["ProductCarousel", "ProductEdit", "ProductList", "ProductScreen", "ProductCard", "ProductPrice"];
+  const map = await mapOf({
+    "frontend/src/Loader.js": "export const Loader = () => null;\nexport const loadedLoader = () => null;\n",
+    ...Object.fromEntries(names.map((name) => [`frontend/src/${name}.js`, `import { Loader } from "./Loader";\nexport const ${name} = () => Loader();\n`])),
+    "backend/productController.js": "export const getProducts = () => [];\n",
+    "backend/orderController.js": "export const loadedOrders = () => [];\n",
+    "backend/db.js": "export const connect = () => null;\n",
+  });
+  const paths = answerBySearch(map, "How are products loaded?").stops.map((s) => s.path);
+  assert.ok(paths.includes("backend/productController.js") && !paths.includes("backend/orderController.js"), paths.join());
+});
