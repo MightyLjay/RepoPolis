@@ -12,7 +12,8 @@ import { plainFolderName } from "../lib/city/signs.ts";
 import { foldersToRead } from "../lib/purpose.ts";
 import { searchMap } from "../lib/search.ts";
 import { hideSecrets, isSecretFile } from "../lib/secrets.ts";
-import { checkAnswer, diagramOf, stopOf, toMermaid, type Answer } from "../lib/tour.ts";
+import { onLines } from "../lib/long-names.ts";
+import { checkAnswer, diagramOf, stopOf, toMermaid, wordOfAll, type Answer } from "../lib/tour.ts";
 import type { RepoMap } from "../lib/types.ts";
 import { mapOf } from "./helpers.ts";
 
@@ -586,4 +587,17 @@ test("the search list finds a name the way people paste or say it", async () => 
   assert.equal(first("help request"), "help-requests.ts");
   assert.deepEqual(searchMap(map, "how is the cart used?"), []);
   assert.deepEqual(searchMap(map, "()"), []);
+});
+
+test("a diagram that doesn't fit gets its long names on several lines, split between words", () => {
+  for (const [name, lines] of [
+    ["SessionDelegate.swift", ["Session", "Delegate.swift"]], ["ApplicationServiceExtensions.cs", ["Application", "Service", "Extensions.cs"]],
+    ["use-help-requests.ts", ["use-help-", "requests.ts"]], ["URLRequest+Encoding.swift", ["URLRequest+", "Encoding.swift"]], ["help.ts", ["help.ts"]], ["jquery.ui.js", ["jquery.ui.js"]], ["Characterization.swift", ["Characterization.swift"]], ["", [""]],
+  ] as const) assert.deepEqual(onLines(name, 12), lines, name);
+
+  const diagram = { boxes: [{ id: "a", label: "SessionDelegate.swift" }, { id: "b", label: "a<br/>b" }], arrows: [{ from: "a", to: "b", label: "uses" }] };
+  assert.equal(toMermaid(diagram), 'flowchart TD\n  n0["SessionDelegate.swift"]\n  n1["a br/ b"]\n  n0 -->|"uses"| n1');
+  assert.equal(toMermaid(diagram, { direction: "LR", narrow: true, bare: true }), 'flowchart LR\n  n0["Session<br/>Delegate.swift"]\n  n1["a br/ b"]\n  n0 --> n1');
+  assert.equal(wordOfAll(diagram), "uses");
+  assert.equal(wordOfAll({ ...diagram, arrows: [...diagram.arrows, { from: "b", to: "a", label: "shows" }] }), "", "then every arrow keeps its own word");
 });

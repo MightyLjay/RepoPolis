@@ -219,7 +219,9 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
 .explanation dl { display: grid; gap: 8px; margin-top: 2px; font-size: 15px; }
 .explanation dt { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .diagram { margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
-.diagram > div { overflow-x: auto; }
+/* When there's more to the side, that side has a shadow. It lies still, and a cover in the panel's own colour moves over it at the end. */
+.diagram > div { overflow-x: auto; background: linear-gradient(to right, var(--paper) 40%, transparent) left / 28px 100% local, linear-gradient(to left, var(--paper) 40%, transparent) right / 28px 100% local, linear-gradient(to right, color-mix(in srgb, var(--ink) 35%, transparent), transparent) left / 14px 100% scroll, linear-gradient(to left, color-mix(in srgb, var(--ink) 35%, transparent), transparent) right / 14px 100% scroll; background-repeat: no-repeat; }
+.diagram figcaption { margin-top: 8px; color: var(--muted); font-size: 13px; text-align: center; }
 .diagram .node rect { rx: 5px; }
 .diagram .edgeLabel rect { opacity: 1 !important; fill: var(--paper) !important; } /* the arrow stops at its text: Mermaid lets it shine through */
 .diagram svg { display: block; margin: 0 auto; max-width: 100%; height: auto; max-height: 600px; }
@@ -449,6 +451,7 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
   /* Here the colour says something, so it stays: a language, a kind of road, a green sign for a folder. */
   .swatch, .language-bar, .road-line, .building, .signs, .floor button::before { forced-color-adjust: none; }
   .swatch { outline: 1px solid CanvasText; }
+  .diagram > div { background: none; }
 
   /* What is chosen, or where you are. */
   .layers label.on, .code-line.marked .line-number { forced-color-adjust: none; color: HighlightText; background: Highlight; }

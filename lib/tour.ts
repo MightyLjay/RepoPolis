@@ -1,4 +1,5 @@
 // What an answer looks like, whoever made it: some text, stops to visit in the city, and a diagram.
+import { onLines } from "./long-names.ts";
 import type { Edge } from "./types.ts";
 import { namesOfFiles } from "./words.ts";
 
@@ -78,18 +79,31 @@ function checkDiagram(raw: unknown, onMap: (path: string) => boolean): Diagram |
   return boxes.length > 1 && arrows.length ? { boxes, arrows } : null;
 }
 
+/** How to draw a diagram: from the top or from the left, long names on several lines, and with or without words on its arrows. */
+export interface Drawing {
+  direction?: "TD" | "LR";
+  narrow?: boolean;
+  bare?: boolean;
+}
+
 /**
  * Writes the diagram in Mermaid's language. We build it ourselves from checked parts, so a strange
  * label can't break the drawing or sneak anything into the page.
  */
-export function toMermaid({ boxes, arrows }: Diagram, direction: "TD" | "LR" = "TD"): string {
+export function toMermaid({ boxes, arrows }: Diagram, { direction = "TD", narrow, bare }: Drawing = {}): string {
   const name = (id: string) => `n${boxes.findIndex((b) => b.id === id)}`;
   const safe = (text: string) => text.replace(/[^\p{L}\p{N} .,:;!?'()/_+&-]/gu, " ").replace(/\s+/g, " ").trim() || "?";
   return [
     `flowchart ${direction}`,
-    ...boxes.map((b) => `  ${name(b.id)}["${safe(b.label)}"]`),
-    ...arrows.map((a) => `  ${name(a.from)} -->${a.label ? `|"${safe(a.label)}"|` : ""} ${name(a.to)}`),
+    ...boxes.map((b) => `  ${name(b.id)}["${narrow ? onLines(safe(b.label), 12).join("<br/>") : safe(b.label)}"]`),
+    ...arrows.map((a) => `  ${name(a.from)} -->${a.label && !bare ? `|"${safe(a.label)}"|` : ""} ${name(a.to)}`),
   ].join("\n");
+}
+
+/** What every arrow says, when they all say the same. */
+export function wordOfAll({ arrows }: Diagram): string {
+  const words = new Set(arrows.map((a) => a.label));
+  return words.size === 1 ? [...words][0] : "";
 }
 
 const VERBS: Record<Edge["type"], string> = { import: "uses", link: "links to", media: "shows" };

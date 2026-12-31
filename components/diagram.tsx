@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { toMermaid, type Diagram } from "../lib/tour.ts";
+import { toMermaid, wordOfAll, type Diagram, type Drawing } from "../lib/tour.ts";
 
 const FONT_SIZE = 15;
-/** In a narrow panel a wide diagram shrinks, but its letters never get smaller than this. From there it scrolls sideways. */
+/** In a narrow panel a wide diagram shrinks, but its letters never get smaller than this. If nothing else helps, it scrolls sideways. */
 const SMALLEST = 11;
 
 interface Props {
@@ -18,6 +18,7 @@ export function DiagramView({ diagram, night, onGo }: Props) {
   const holder = useRef<HTMLDivElement>(null);
   const id = `diagram${useId().replace(/\W/g, "")}`;
   const [failed, setFailed] = useState(false);
+  const [below, setBelow] = useState("");
   const go = useRef(onGo);
   go.current = onGo;
 
@@ -40,18 +41,27 @@ export function DiagramView({ diagram, night, onGo }: Props) {
         themeVariables: { primaryColor: paper, primaryTextColor: ink, primaryBorderColor: line, lineColor: line, fontFamily: "inherit", fontSize: `${FONT_SIZE}px` },
         flowchart: { curve: "basis", nodeSpacing: 14, rankSpacing: 24, padding: 7, minNodeWidth: 1, wrappingWidth: roomForNames(diagram) },
       });
-      let { svg } = await mermaid.render(id, toMermaid(diagram));
-      if (!current || !holder.current) return;
-      if (widthOf(svg) > holder.current.clientWidth) {
+      const word = wordOfAll(diagram);
+      const least = (svg: string) => Math.floor((widthOf(svg) * SMALLEST) / FONT_SIZE);
+      // The plain drawing first. When part of it would be out of sight: long names on several lines, and then the
+      // word on every arrow only once, below the drawing.
+      const ways: Drawing[] = [{}, { narrow: true }, ...(word ? [{ narrow: true, bare: true }] : [])];
+      let svg = "", bare = false;
+      for (const way of ways) {
         // One file that uses many others is narrower from left to right.
-        const { svg: sideways } = await mermaid.render(id, toMermaid(diagram, "LR"));
-        if (widthOf(sideways) < widthOf(svg)) svg = sideways;
-        if (!current || !holder.current) return;
+        for (const direction of ["TD", "LR"] as const) {
+          const { svg: drawn } = await mermaid.render(id, toMermaid(diagram, { ...way, direction }));
+          if (!current || !holder.current) return;
+          if (!svg || widthOf(drawn) < widthOf(svg)) [svg, bare] = [drawn, !!way.bare];
+          if (widthOf(svg) <= holder.current.clientWidth) break;
+        }
+        if (least(svg) <= holder.current!.clientWidth) break;
       }
-      holder.current.innerHTML = svg;
-      holder.current.querySelector("svg")!.style.minWidth = `${Math.floor((widthOf(svg) * SMALLEST) / FONT_SIZE)}px`;
+      holder.current!.innerHTML = svg;
+      holder.current!.querySelector("svg")!.style.minWidth = `${least(svg)}px`;
+      setBelow(bare ? word : "");
       // Boxes that stand for a file fly there when clicked. The numbers come from toMermaid().
-      holder.current.querySelectorAll<SVGGElement>("g.node").forEach((node) => {
+      holder.current!.querySelectorAll<SVGGElement>("g.node").forEach((node) => {
         const path = diagram.boxes[Number(/-n(\d+)-/.exec(node.id)?.[1])]?.path;
         if (!path) return;
         node.classList.add("goes-somewhere");
@@ -68,6 +78,7 @@ export function DiagramView({ diagram, night, onGo }: Props) {
   return (
     <figure className="diagram">
       {!failed && <div ref={holder} aria-hidden tabIndex={-1} />}
+      {!failed && below && <figcaption aria-hidden>Every arrow means “{below}”.</figcaption>}
       {/* The same steps as text, for screen readers and for when the drawing fails. */}
       <ol className={failed ? undefined : "visually-hidden"}>
         {diagram.arrows.map((a, i) => <li key={i}>{nameOf(a.from)} {a.label || "leads to"}: {nameOf(a.to)}</li>)}

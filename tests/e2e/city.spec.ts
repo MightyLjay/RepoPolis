@@ -65,6 +65,34 @@ test("a diagram keeps every name whole, in letters you can read", async ({ page 
   expect(seen.sticksOut).toBeLessThanOrEqual(0);
 });
 
+for (const [device, width, height] of [["a phone", 412, 839], ["a laptop", 1366, 768]] as const) {
+  test(`on ${device}, a diagram with long names that use each other isn't cut off`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height });
+    const uses: Record<string, string[]> = {
+      Controller: ["Repository", "Presenter", "Validator", "Notifier"], Presenter: ["Formatter", "Repository"], Notifier: ["Formatter", "Repository"], Validator: ["Repository"], Formatter: [], Repository: [],
+    };
+    const project = Object.fromEntries(Object.entries(uses).map(([name, others]) => [
+      `src/OrderHistory${name}.ts`, `${others.map((other) => `import { make${other} } from "./OrderHistory${other}";\n`).join("")}export function make${name}() {\n  return [${others.map((other) => `make${other}()`).join(", ")}];\n}\n`,
+    ]));
+    await pickFolder(page, info.outputPath("orders"), project);
+    await expectCity(page);
+    await ask(page, "How does the order history work?");
+    const drawing = page.locator("figure.diagram svg");
+    await expect(drawing).toBeVisible();
+    const seen = await drawing.evaluate((svg: SVGSVGElement) => ({
+      names: [...svg.querySelectorAll("g.node")].map((box) => [...box.querySelectorAll(".text-outer-tspan")].map((line) => line.textContent).join("")).sort(),
+      letters: (parseFloat(getComputedStyle(svg.querySelector("g.node text")!).fontSize) * svg.getBoundingClientRect().width) / svg.viewBox.baseVal.width,
+      outOfSight: svg.parentElement!.scrollWidth - svg.parentElement!.clientWidth,
+      words: [...svg.querySelectorAll(".edgeLabel text")].filter((text) => text.textContent).length,
+    }));
+    expect(seen.outOfSight, "part of the drawing that's out of sight").toBeLessThanOrEqual(0);
+    expect(seen.names).toEqual(Object.keys(uses).map((name) => `OrderHistory${name}.ts`).sort());
+    expect(seen.letters, "height of the letters in pixels").toBeGreaterThanOrEqual(10.9);
+    // What the arrows mean is on every arrow, or once below the drawing.
+    await expect(page.getByText("Every arrow means “uses”.")).toHaveCount(seen.words ? 0 : 1);
+  });
+}
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 412, height: 839 } });
 
