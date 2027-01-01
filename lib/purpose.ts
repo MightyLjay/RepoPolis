@@ -1,7 +1,7 @@
 // One plain sentence for every file: what is it for? Made from the map alone, so it's there at once, for every
 // project, without AI. Famous names come first, then the author's own words, then what the file's name, its
 // contents and its roads say.
-import { DOCUMENTS, FAMOUS, FROM_FRAMEWORKS, TOOLS } from "./famous-files.ts";
+import { DOCUMENTS, FAMOUS, FROM_FRAMEWORKS, toolOf, TOOLS } from "./famous-files.ts";
 import { besideTheCode, FILLED_IN, isDrawing, isInTests, isPageAboutTests, isStillWithoutTests, isSupporting, isTestsInOneFile, isUnread, mediaKind, pageRole, withoutPackage } from "./files.ts";
 import { filesByUse } from "./city/floors.ts";
 import { mainSymbol, outerSymbols, withOwners } from "./opening.ts";
@@ -170,8 +170,8 @@ function byName({ path, language }: RepoFile): string | undefined {
   const isDocument = ["markdown", "text", "html", "other"].includes(language);
   if (isDocument && /^readme/.test(name)) return path.includes("/") ? "Introduces this folder: what's in it and how to use it." : "Introduces the project: what it is and how to run it. Start here.";
   if (WORKFLOW.test(path)) return undefined; // "playwright.yml" there runs the tests, it doesn't hold their settings
-  const tool = /^\.?([a-z]+)(?:\.\w+)?(?:\.(?:config|preset)(?:\.(?!test|spec)\w+){1,2}|rc(?:\.\w+)?|\.ya?ml)$/.exec(name)?.[1] ?? "";
-  if (Object.hasOwn(TOOLS, tool)) return `Settings for ${TOOLS[tool]}.`;
+  const tool = toolOf(name);
+  if (tool) return `Settings for ${TOOLS[tool]}.`;
   return [...(isDocument ? DOCUMENTS : []), ...FAMOUS].find(([pattern]) => pattern.test(name))?.[1];
 }
 

@@ -122,6 +122,12 @@ export const TOOLS: Record<string, string> = {
   mkdocs: "MkDocs, which builds the documentation", readthedocs: "Read the Docs, which puts the documentation online", codecov: "Codecov, which shows how much of the code the tests run", golangci: "golangci-lint, which finds mistakes in the code",
 };
 
+/** The tool that a file has settings for: "eslint" for "eslint.config.mjs" and "babel" for ".babelrc". */
+export function toolOf(fileName: string): string | undefined {
+  const tool = /^\.?([a-z]+)(?:\.\w+)?(?:\.(?:config|preset)(?:\.(?!test|spec)\w+){1,2}|rc(?:\.\w+)?|\.ya?ml)$/.exec(fileName.toLowerCase())?.[1] ?? "";
+  return Object.hasOwn(TOOLS, tool) ? tool : undefined;
+}
+
 /** The same for files that a framework puts in every project, which are only known by their folder. They count when no functions are in them. */
 export const FROM_FRAMEWORKS: [RegExp, string][] = [
   [/(^|\/)routes\/console\.php$/, "Commands for this site that people run by hand, or that run at set times."],

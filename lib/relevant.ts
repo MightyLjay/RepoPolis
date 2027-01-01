@@ -4,6 +4,7 @@ import { type Answering, answeringFiles } from "./answering.ts";
 import { besideTheCode, isDrawing, isSupporting, isTest, isUnread } from "./files.ts";
 import { type Saving, savingFiles } from "./saving.ts";
 import { isSecretFile } from "./secrets.ts";
+import { toolOf } from "./famous-files.ts";
 import { behindThePages, isNoPage, showingOf } from "./showing.ts";
 import type { CodeSymbol, RepoFile, RepoMap } from "./types.ts";
 import { cutAtCapitals, cutNamesIn, nameOfFile, writtenAs } from "./words.ts";
@@ -148,10 +149,24 @@ const ONLY_SAVING = new Set(["data", "information", "database", "db", "save", "s
 /** "How are pages shown?" and "Which screens are there?" ask for what people see. */
 const ABOUT_PAGES = new Set(["page", "screen", "view", "template", "layout", "website", "site"].map((w) => stem(w)));
 
+/** "Where are the settings?" asks for the project's own, and not for those of the tools that check, test or pack its code. What builds the whole site says a bit more about it. */
+const ABOUT_SETTINGS = new Set(["setting", "config", "configuration", "configure", "option", "preference", "environment", "env"].map((w) => stem(w)));
+const BUILDS_THE_SITE = /^(next|nuxt|astro|svelte|gatsby|remix|angular|vue|eleventy|docusaurus|vitepress|ember|quasar|nitro)$/;
+const OF_A_TOOL = /^settings\.gradle|^(ts|js)config\b|[-.]config\.cmake|^(release-drafter|dependabot|renovate)|^\.(pre-commit|golangci)|^\.editorconfig$/i;
+/** ".vscode/settings.json" and ".github/labels.yml" are for the people who work on the project, and what they use. */
+const FOR_THE_MAKERS = /(^|\/)\.(vscode|idea|github|gitlab|circleci|devcontainer|husky|storybook|claude|gemini|cursor)\//i;
+
 /** An answer shows this many files, and the AI reads as many. */
 const SHOWN = 6;
 /** So many of those are kept for the side that would be missing. */
 const FOR_OTHER_SIDE = 2;
+
+/** How much settings tell about the project itself. */
+function forATool(path: string): number {
+  // "postcss-config.js" is the same as "postcss.config.js".
+  const name = nameOfFile(path), tool = toolOf(name.replace(/-(?=config\.)/, "."));
+  return tool ? (BUILDS_THE_SITE.test(tool) ? 0.5 : 0.1) : OF_A_TOOL.test(name) || FOR_THE_MAKERS.test(path) ? 0.1 : 1;
+}
 
 export interface Match {
   file: RepoFile;
@@ -385,6 +400,7 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
   const aboutPasswords = asked.some((w) => /^passw/.test(w)), aboutLooks = asked.some((w) => ABOUT_LOOKS.has(stem(w)));
   const aboutRequests = ABOUT_REQUESTS.test(question) && answering.size > 0 && asked.every((w) => ONLY_REQUESTS.has(stem(w)));
   const aboutSaving = ABOUT_SAVING.test(question) && saving.size > 0 && asked.length > 0 && asked.every((w) => ONLY_SAVING.has(stem(w)));
+  const aboutSettings = asked.length > 0 && asked.every((w) => ABOUT_SETTINGS.has(stem(w)));
   const aboutPages = asked.length > 0 && asked.every((w) => ABOUT_PAGES.has(stem(w)));
   const isBehind = aboutPages ? behindThePages(map, (file) => !isSupporting(file.path)) : () => false;
   const hasThing = wanted.some(({ word, same }) => !isDoing(word) && [...same.keys()].some((w) => common.has(w)));
@@ -418,6 +434,7 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
     }
     if (!score) continue;
     if (aboutSaving && !answers) score *= 0.15;
+    if (aboutSettings) score *= forATool(k.file.path);
     if (aboutPages && isNoPage(k.file)) score *= 0.05;
     else if (isBehind(k.file)) score *= 0.4;
     if (hasThing && words.every(isDoing) && !(aboutUsers && NEW_USER.some((w) => k.name.has(w)))) score *= 0.2;
