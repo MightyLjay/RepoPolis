@@ -56,7 +56,7 @@ export function firstInExamples(readme: string, files: RepoFile[], project: stri
 }
 
 /** "python3 -u src/train.py", "streamlit run app.py" and "node server.js". Of "python -m shop.cart" and "uvicorn shop.main:app" it gives the module. */
-const RUNS = /(?:^|[\s`$>(])(?:(?:python[\d.]{0,4}|py|streamlit run|node|nodemon|ruby|php|bun|deno run|ts-node|tsx)\s+(?:-(?!m\b)[\w-]{1,30}\s+){0,5}([\w./\\-]{1,200}\.[a-z]{2,4})(?![\w./\\-])|python[\d.]{0,4}\s+-m\s+([\w.]{1,200})|(?:uvicorn|gunicorn|hypercorn)\s+([\w.]{1,200}):\w)/gi;
+const RUNS = /(?:^|[\s`$>(=!]|[\\/](?:bin|scripts)[\\/])(?:(?:python[\d.]{0,4}(?:\.exe)?|py|(?:uv|streamlit|chainlit|flet) run|fastapi (?:dev|run)|node|nodemon|ruby|php|bun|deno run|ts-node|tsx)\s+(?:-(?!m\b)[\w-]{1,30}\s+){0,5}([\w./\\-]{1,200}\.[a-z]{2,4})(?![\w./\\-])|python[\d.]{0,4}(?:\.exe)?\s+-m\s+(?!(?:uvicorn|gunicorn|hypercorn|streamlit|chainlit|flet|fastapi)\s)([\w.]{1,200})|(?:uvicorn|gunicorn|hypercorn)\s+([\w.]{1,200}):\w)/gi;
 
 /** What comes with a project to work on it, such as "node loadtest/run.mjs". */
 const TOOLS = /(^|\/)(scripts?|tools?|load[-_]?tests?|bench(marks?)?)\/|(^|\/)setup\.py$/i;

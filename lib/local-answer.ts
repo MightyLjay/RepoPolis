@@ -458,6 +458,7 @@ function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, numbe
   // Flask's "__init__.py" only passes on the names of other files. The readme's first name leads to "app.py", with Flask itself.
   if (other && stem(other) === "__init__" && shown && isInOwn(shown, map)) return { file: shown, why: IN_README };
   if (other) return { file: other, why: "Tests and examples use the project through this file, so that's where other people's code comes in." };
+  const run = map.files.filter((f) => f.runs && isOwnReadme(f, map)).sort((a, b) => depth(a) - depth(b))[0]?.runs, told = code.find((f) => f.path === run);
   // A project can be a collection of small programs, like one for every algorithm. None of them starts all the others.
   // A script in "bin" or "scripts" is a tool that comes with it.
   // Rust runs a "build.rs" before it makes the program.
@@ -465,8 +466,9 @@ function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, numbe
   const kinds = new Set(programs.map((f) => f.language));
   const leadsFar = named && !alone.includes(named) && programs.includes(named) && (depth(named) <= 2 || isInOwn(named, map)) && reach(named) > 3; // the tool that checks all those small programs
   if (!leadsFar && alone.length >= 10 && alone.length * 5 >= code.filter((f) => kinds.has(f.language)).length) {
-    const one = named && alone.includes(named) ? named : first(alone)!;
-    return { file: one, isGuess: true, why: `The project holds ${count(alone.length, "separate program")}. This one is a place to begin.` };
+    const one = named && alone.includes(named) ? named : first(alone)!, holds = `The project holds ${count(alone.length, "separate program")}.`;
+    if (told && one !== named && alone.includes(told)) return { file: told, why: `${holds} This is the one that the readme says to run.` };
+    return { file: one, isGuess: true, why: `${holds} This one is a place to begin.` };
   }
   const sketches = code.filter(isSketch).length > 1 ? map.files.filter(isSketch).length : 1;
   if (named && !isBetter && isSketch(named) && sketches > 1) return { file: named, isGuess: true, why: `The project holds ${sketches} separate programs for an electronics board. This one is a place to begin.` };
@@ -474,7 +476,6 @@ function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, numbe
   if (named && kind === "page" && isHome(folders)) return { file: named, why: "The first page people see." };
   if (named && kind === "layout" && isHome(folders) && !folders?.includes("(")) return { file: named, why: AROUND_EVERY_PAGE };
   if (named && !isBetter) return { file: named, why: isProgram(named) ? whyFirst(named) : isSketch(named) ? "The board starts here: it runs setup once, and then loop again and again." : named.web?.is === "page" && isFirst(named) ? "The first page visitors see." : isFirst(named) ? "Judging by its name, the project starts here." : "It has the name of the project itself, so that's most likely where it starts." };
-  const run = map.files.filter((f) => f.runs && isOwnReadme(f, map)).sort((a, b) => depth(a) - depth(b))[0]?.runs, told = code.find((f) => f.path === run);
   if (told) return { file: told, why: "The readme says to run this file." };
   const pack = first(code.filter((f) => stem(f) === "__init__" && f.path.includes("/")));
   if (pack) return { file: pack, why: `Python opens this file first when other code asks for "${pack.path.split("/").at(-2)}".` };
