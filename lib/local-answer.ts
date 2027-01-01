@@ -6,7 +6,7 @@ import { ownQuestions } from "./own-questions.ts";
 import { thePart, whatItShows } from "./page-parts.ts";
 import { dirOf } from "./paths.ts";
 import { jobOf } from "./jobs.ts";
-import { authorsWords, filesWithTests, isProgram, isSketch, OPENS_AN_APP, purposesOf, roleOf } from "./purpose.ts";
+import { authorsWords, filesWithTests, isSketch, purposesOf, roleOf } from "./purpose.ts";
 import { filesToRead, type Reading, readingStops } from "./reading.ts";
 import { askedPieces, asksForLogin, asksForTests, goodMatches, isGeneral, relevantFiles, type Match, wordIndex, wordsIn } from "./relevant.ts";
 import { isSecretFile } from "./secrets.ts";
@@ -15,7 +15,7 @@ import { asksForStart } from "./starting.ts";
 import { diagramOf, type Answer, type Stop } from "./tour.ts";
 import type { CodeSymbol, RepoFile, RepoMap } from "./types.ts";
 import { howUsed, usageOf } from "./usage.ts";
-import { count, isInFolder, isReadme, nameOfFile, namesOfFiles } from "./words.ts";
+import { count, isReadme, nameOfFile, namesOfFiles } from "./words.ts";
 
 const ABOUT_TESTING = /\b(unit|e2e)?(test|spec)(s|ed|ing)?\b/i;
 

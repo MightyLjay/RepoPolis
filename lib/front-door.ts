@@ -1,7 +1,6 @@
 // Finds where a project starts: the file that opens all the others, by the rules of its language or toolkit, or by its name.
 import { isFrame } from "./file-routes.ts";
 import { besideTheCode, isSupporting, isTest, isUnread, pageRole } from "./files.ts";
-import { dirOf } from "./paths.ts";
 import { isProgram, isSketch, OPENS_AN_APP } from "./purpose.ts";
 import type { RepoFile, RepoMap } from "./types.ts";
 import { count, isInFolder, nameOfFile } from "./words.ts";
