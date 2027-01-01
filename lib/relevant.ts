@@ -1,7 +1,8 @@
 // Finds the files a question is about, by comparing its words with file, folder and function names.
 // No AI involved. It picks what the AI gets to read, and answers by itself when there is no AI.
 import { type Answering, answeringFiles } from "./answering.ts";
-import { besideTheCode, isDrawing, isSupporting, isTest, isUnread, measuresSpeed } from "./files.ts";
+import { besideTheCode, isDrawing, isStillWithoutTests, isSupporting, isTest, isUnread, measuresSpeed } from "./files.ts";
+import { filesWithTests } from "./purpose.ts";
 import { type Saving, savingFiles } from "./saving.ts";
 import { isSecretFile } from "./secrets.ts";
 import { toolOf } from "./famous-files.ts";
@@ -247,6 +248,8 @@ function isCalled(piece: CodeSymbol, name: string): boolean {
 }
 
 /** True for questions about the whole project, such as "How does this work?" */
+/** "How is it tested?" and "Where are the tests?", but not "How is the cart tested?" */
+export const asksForTests = (question: string) => askedWords(question).length > 0 && askedWords(question).every((word) => stem(word) === "test");
 export const isGeneral = (question: string) => askedWords(question).length === 0;
 
 export interface WordIndex {
@@ -390,7 +393,7 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
   const rarity = (w: string) => Math.log(1 + files.length / (1 + (common.get(w) ?? 0)));
 
   const aboutTests = asked.some((w) => BESIDE_THE_CODE.has(stem(w)));
-  const howTested = asked.some((w) => stem(w) === "test");
+  const tests = asked.some((w) => stem(w) === "test") ? new Set(filesWithTests(map)) : undefined;
   const aboutGitHub = asked.some((w) => ABOUT_GITHUB.has(stem(w)));
   const aboutDatabase = asked.some((w) => /^(migrat|database|db$|schema|table|column)/.test(w));
   // "AddUserCommand.php" says nothing about how a comment is added.
@@ -453,7 +456,14 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
     if (k.file.parsedBy === "none" && !aboutTests) score *= 0.6;
     if (!aboutGitHub && FORM_ON_GITHUB.test(k.file.path)) score *= 0.1;
     // "verify-commit.js" checks something too, and an example can have tests, but the project's own tests show how it's tested.
-    if (howTested && (!isTest(k.file.path) || /(^|\/)(examples?|samples?|docs?)\//i.test(k.file.path) || measuresSpeed(k.file.path))) score *= 0.5;
+    // What helps those, or what they compare with, says less than the tests themselves, so these come a little forward.
+    if (tests) {
+      const isBeside = !isTest(k.file.path) || /(^|\/)(examples?|samples?|docs?)\//i.test(k.file.path) || measuresSpeed(k.file.path);
+      if (tests.size) score *= tests.has(k.file) ? 1.1 : isBeside ? 0.3 : 0.4;
+      else if (isBeside) score *= 0.5;
+    }
+    // Django writes an empty "tests.py" for every new app.
+    if (tests && isStillWithoutTests(k.file)) continue;
     // A tool wrote "user_service.pb.go" from what people wrote in "user_service.proto", and the work is done in "user_service.go".
     if (k.file.made) score *= 0.4;
     // "add_submitter_to_stories.rb" once changed the database. How a story is submitted is in the code that does it.

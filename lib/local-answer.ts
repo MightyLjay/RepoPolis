@@ -3,7 +3,7 @@ import { isFrame } from "./file-routes.ts";
 import { besideTheCode, isPageAboutTests, isStillWithoutTests, isSupporting, isTest, isUnread, pageRole, pluginsIn } from "./files.ts";
 import { ownQuestions } from "./own-questions.ts";
 import { authorsWords, filesWithTests, isProgram, isSketch, OPENS_AN_APP, roleOf } from "./purpose.ts";
-import { askedPieces, goodMatches, isGeneral, relevantFiles, type Match, wordIndex, wordsIn } from "./relevant.ts";
+import { askedPieces, asksForTests, goodMatches, isGeneral, relevantFiles, type Match, wordIndex, wordsIn } from "./relevant.ts";
 import { isSecretFile } from "./secrets.ts";
 import { isNoPage } from "./showing.ts";
 import { diagramOf, type Answer, type Stop } from "./tour.ts";
@@ -16,6 +16,10 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
   // Guzzle keeps its tests out of its downloads. Files with "test" somewhere in them would be a wrong answer then.
   if (/\btest(s|ed|ing)?\b/i.test(question) && map.stats.keptOut?.some((path) => isTest(`${path}/`)) && !good.some((m) => m.called || isTest(m.file.path))) {
     return { question, text: "The project has tests, but keeps them out of its downloads. So they can't be on this map.", stops: [], diagram: null, by: "search" };
+  }
+  if (!good.length && asksForTests(question)) {
+    const text = map.files.some(isStillWithoutTests) ? "This project has files for tests, but there are none in them yet." : "There are no tests on this map.";
+    return { question, text, stops: [], diagram: null, by: "search" };
   }
   // "How does this work?" names nothing in particular, so show the most important places.
   if (!good.length && isGeneral(question)) return { ...highlightsTour(map), question };
@@ -475,10 +479,13 @@ export function highlightsTour(map: RepoMap): Answer {
   }
 
   // CodeIgniter's own files are long because they come with explanations. Nobody of the project wrote those.
-  const written = start && CODEIGNITER_ROUTES.test(start.path) ? byHand.filter((f) => !WITH_CODEIGNITER.test(f.path)) : byHand;
+  const written = start && CODEIGNITER_ROUTES.test(start.path) ? byHand.filter((f) => !WITH_CODEIGNITER.test(f.path) || /(^|\/)views\/(?!errors\/|welcome_message)/.test(f.path)) : byHand;
   const biggest = [...(written.length ? written : byHand)].sort((a, b) => b.lines - a.lines)[0];
-  const isLongest = !code.some((f) => f.made && f.lines > biggest.lines);
-  if (biggest) add(biggest, "The tallest tower", `The longest piece of code${isLongest ? "" : " that people wrote themselves"}, with ${count(biggest.lines, "line")}.${facts(biggest, map).replace(/^It has [\d,]+ lines?\./, "").replace(/^(?=\S)/, " ")}`);
+  // In the city a test or an example can be the tallest, and then this tower isn't.
+  const has = (fits: (f: RepoFile) => boolean) => map.files.some((f) => f.lines > (biggest?.lines ?? 0) && fits(f));
+  const whose = has((f) => f.parsedBy !== "none" && !f.made && (beside(f.path) || isSupporting(f.path)) && !isTest(f.path)) ? "the project's own code" : "code";
+  const byOthers = has((f) => !!f.made && code.includes(f)) ? " that people wrote themselves" : "", butTests = has((f) => isTestCode(f) && !f.made) ? ", apart from the tests" : "";
+  if (biggest) add(biggest, "The tallest tower", `The longest piece of ${whose}${byOthers}${butTests}, with ${count(biggest.lines, "line")}.${facts(biggest, map).replace(/^It has [\d,]+ lines?\./, "").replace(/^(?=\S)/, " ")}`);
 
   const tests = filesWithTests(map).filter((f) => !isPlugin(f.path)).sort((a, b) => b.lines - a.lines)[0];
   add(tests, "The inspector", "The biggest test file. Tests show how each piece is meant to be used, which makes them good reading.");

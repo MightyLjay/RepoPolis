@@ -230,13 +230,18 @@ const helpsByName = (path: string) => nameOfFile(path).startsWith("__init__.") |
 const RUNS_TESTS = /(^|[/_-])(qunit|mocha|jasmine|chai)([/.-]|$)/i;
 const isTestPage = ({ path, language, imports, external }: RepoFile) => language === "html" && isInTests(path) && [...imports, ...external].some((name) => RUNS_TESTS.test(name));
 
+/** Tests in languages that we don't read, by their names: "cart_test.exs", "init_spec.lua", "profiles.test.sql", "Login.feature". */
+const TEST_NOT_READ = /(^|\/)test[-_][^/]+\.(lua|r|jl|coffee)$|[._-](test|spec)s?\.(exs|lua|r|jl|coffee|sql|sh|bats|ps1)$|[a-z]Tests?\.mm?$|\.(feature|bats)$/i;
+const SCRIPT = /\.(sh|bash|zsh|fish|bat|cmd|ps1)$/i, CODE_NOT_READ = /\.(exs?|erl|lua|r|jl|coffee|mm?|hs|clj|pl|nim|zig)$/i;
+const isTestNotRead = ({ path, parsedBy }: RepoFile) => parsedBy === "none" && TEST_NOT_READ.test(path) && (SCRIPT.test(path) ? isInTests(path) : isTest(path)); // "rename_test.sh" renames tests
+
 /** The files that hold tests: not what helps those, what they're tried on, or what measures speed. */
 export function filesWithTests(map: RepoMap): RepoFile[] {
   const haveNames = namedTests(map.files), used = new Set(map.edges.filter((e) => e.type === "import").map((e) => e.to));
   return map.files.filter((f) => {
     const { path } = f;
-    if (f.parsedBy === "none" || !isTest(path) || f.made || f.library || isSketch(f) || isStillWithoutTests(f) || measuresSpeed(path) || isSample(path, haveNames(path))) return false;
-    if (isTestPage(f) || isTestFile(path)) return true;
+    if ((f.parsedBy === "none" && !isTestNotRead(f)) || !isTest(path) || f.made || f.library || isSketch(f) || isStillWithoutTests(f) || measuresSpeed(path) || isSample(path, haveNames(path))) return false;
+    if (isTestPage(f) || isTestFile(path) || isTestNotRead(f)) return true;
     return !isStyle(f) && f.language !== "html" && !used.has(path) && !PREPARES_TESTS.test(path) && !PREPARES_NEARBY.test(path) && !HELPS_TESTS.test(path) && !helpsByName(path);
   });
 }
@@ -313,6 +318,8 @@ const inAGame = (path: string, kinds: [RegExp, string][] = []) => withName(kinds
 const withName = (what: string | undefined, path: string) => (!what || what.endsWith(".") ? what : `${what}: ${wordsOf(baseOf(path))}.`);
 
 /** What the folder and the kind of file say. */
+const aDocument = ({ path, about }: RepoFile) => (about ? `A document: "${about}".` : `A document, judging by its name about: ${wordsOf(baseOf(path))}.`);
+
 function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames, sharesTitle }: Around): string | undefined {
   const { path, language } = file;
   const base = baseOf(path);
@@ -342,6 +349,14 @@ function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames, s
   if (PREPARES_TESTS.test(path)) return "Gets everything ready before the tests run.";
   if (isInTests(path) || FOR_TESTS.test(path) || amongSpecs) {
     if (isTestPage(file)) return `A page that runs tests in the browser${/^tests?\.\w+$/i.test(nameOfFile(path)) ? "" : `: ${wordsOf(base.replace(/^tests?[-_.]|[-_]?tests?$/i, ""))}`}.`;
+    if (language === "markdown" && /^[A-Z][A-Z_-]+$/.test(base)) return aDocument(file); // "test/TESTING.md"
+    if (file.parsedBy === "none" && !isSample(path, testsHaveNames)) {
+      const name = wordsOf(base);
+      if (/\.feature$/i.test(path)) return `Says step by step what should work, and the tests try it: ${name}.`;
+      if (isTestNotRead(file)) return `Checks that this works: ${testedBy(path) || name}.`;
+      if (SCRIPT.test(path)) return `A script that helps with the tests: ${name}.`;
+      if (CODE_NOT_READ.test(path) || (language === "other" && !nameOfFile(path).includes("."))) return `Part of the tests: ${name}.`;
+    }
     if (isData || isPage || file.parsedBy === "none" || isSample(path, testsHaveNames)) return "Sample data for the tests.";
     if (PREPARES_NEARBY.test(path)) return "Gets everything ready before the tests run.";
     if (/(^|\/)(global[-_.]?)?teardown\.\w+$/i.test(path)) return "Cleans up after the tests.";
@@ -369,7 +384,7 @@ function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames, s
   const inPhp = language === "php" && !file.symbols?.length ? /(?:^|\/)lang\/([a-z]{2}(?:[-_]\w{2,4})?\/.+)$|(?:^|\/)language\/([a-z-]+)\/(\w+)_lang\.php$/i.exec(path) : null;
   if (inPhp) return inPhp[1] ? textsIn(inPhp[1]) : textsIn(`${inPhp[3]}.php`, inPhp[2]);
   if (TEXTS.test(path)) return textsIn(nameOfFile(path).replace(/^messages_/, "messages."), /(?:^|\/)(?!Base\.)([\w-]+)\.lproj\//.exec(path)?.[1] ?? /\/values-([\w-]+)\//.exec(path)?.[1]);
-  if (language === "markdown") return file.about ? `A document: "${file.about}".` : `A document, judging by its name about: ${wordsOf(base)}.`;
+  if (language === "markdown") return aDocument(file);
   if (language === "notebook") return file.about ? `A notebook, with text and code: "${file.about}".` : `A notebook, with text and code, judging by its name about: ${wordsOf(base)}.`;
   // CodeIgniter puts this one in every folder.
   if (base === "index" && file.about === "403 Forbidden") return "Keeps visitors from looking into this folder.";
