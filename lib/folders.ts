@@ -5,6 +5,7 @@ import { isCopiedLibrary } from "./copied-libraries.ts";
 import { isUnityNote } from "./games.ts";
 import { LIMITS, canBeLinked, groupOf, isOnlyABuild, mediaKind, mostTelling, skipsFile, type LeftOut } from "./files.ts";
 import { dirOf, joinPath, nameOf } from "./paths.ts";
+import { holdsReferencePages } from "./reference-pages.ts";
 
 /** Read the files, remember only their names (a page may link to them), or stay out. */
 export type FolderRule = "read" | "names" | "never";
@@ -81,7 +82,7 @@ export function folderRule(name: string, { parent, beside, inside, namesIn }: Su
     case "vendor":
       return OWN_VENDOR.test(parent) ? "read" : "names";
     default:
-      return (parent && COPIED_FOR_PHP.test(name)) || isCopiedLibrary(name, parent, inside) ? "names" : "read";
+      return (parent && COPIED_FOR_PHP.test(name)) || isCopiedLibrary(name, parent, inside) || (!built && holdsReferencePages(inside)) ? "names" : "read";
   }
 }
 
@@ -127,6 +128,8 @@ export interface Found {
   size: number;
   /** True when we looked inside and it isn't text. */
   binary?: boolean;
+  /** True for a file that only counts by its name. `walk` knows that from everything in a folder, also from what it didn't open. */
+  byName?: boolean;
 }
 
 export interface Chosen<T> {
@@ -150,7 +153,7 @@ function choose<T extends Found>(found: T[], project: Project): Chosen<T> {
   const readable: T[] = [];
   const leftOut: LeftOut[] = [];
   for (const file of usable) {
-    const rule = ruleOf(dirOf(file.path));
+    const rule = file.byName && !project.built ? "names" : ruleOf(dirOf(file.path));
     if (rule === "read" && !file.binary && !skipsFile(file.path, file.size)) readable.push(file);
     else if (rule !== "never" && canBeLinked(file.path) && leftOut.length < LIMITS.maxLeftOut) leftOut.push({ path: file.path, size: file.size });
   }
@@ -246,20 +249,20 @@ export async function walk<F extends { size: number }>(root: Folder<F>): Promise
 
   const opened: { order: number; found: Found & { file: F } }[] = [];
   /** Opens files from `from` on, until `enough` of them have opened. A file that can't be opened gives its place to the next. */
-  const openSome = async (files: Waiting<F>[], from: number, enough: number): Promise<number> => {
+  const openSome = async (files: Waiting<F>[], from: number, enough: number, byName?: true): Promise<number> => {
     let i = from;
     for (let count = 0; i < files.length && count < enough; i++) {
       const file = await orNull(files[i].open());
       if (!file) unopened++;
       else {
-        opened.push({ order: files[i].order, found: { path: files[i].path, size: file.size, file } });
+        opened.push({ order: files[i].order, found: { path: files[i].path, size: file.size, file, ...(byName && { byName }) } });
         count++;
       }
     }
     return i;
   };
   const room = () => LIMITS.maxFound - opened.length;
-  await openSome(byName, 0, room());
+  await openSome(byName, 0, room(), true);
   const bestMedia = media.best();
   let mediaTried = await openSome(bestMedia, 0, Math.min(LIMITS.maxMediaFiles, room()));
   const codeTried = await openSome(code.best(), 0, room());

@@ -36,9 +36,9 @@ export const canBeLinked = (path: string) => LINKABLE.test(path) || mediaKind(pa
 
 const CODE = /\.(html?|jsp|phtml|cshtml|razor|aspx|erb|s?css|less|[cm]?[jt]sx?|vue|svelte|astro|py|go|java|kts?|scala|rs|rb|cs?|h|cpp|cc|ino|php|swift|dart|gd)$/i;
 
-/** Some repos hold only a finished website, in a folder like "dist". Leaving that out would leave an empty map. */
+/** Some repos hold only a finished website, in a folder like "dist" or "docs/api". Leaving that out would leave an empty map. */
 export function isOnlyABuild(files: { path: string }[], leftOut: LeftOut[]): boolean {
-  return leftOut.some((f) => /^(dist|build|out)\/index\.html?$/i.test(f.path)) && !files.some((f) => CODE.test(f.path));
+  return leftOut.some((f) => /\/index\.html?$/i.test(f.path)) && !files.some((f) => CODE.test(f.path));
 }
 
 const SKIP_FILES = new Set([
