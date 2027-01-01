@@ -147,7 +147,9 @@ test.describe("when only the first part of the start page arrives", () => {
   test.use({ expected: /Failed to load resource|Failed to load chunk|ChunkLoadError/ });
   test("the form works, and a folder says what to do", async ({ page }, info) => {
     const first = await firstScripts(page);
-    await page.route("**/_next/static/**/*.js", (route) => (first.includes(new URL(route.request().url()).pathname) ? route.fallback() : route.abort("internetdisconnected")));
+    // Taking this rule away again would trip over a request that's still on its way.
+    let online = false;
+    await page.route("**/_next/static/**/*.js", (route) => (online || first.includes(new URL(route.request().url()).pathname) ? route.fallback() : route.abort("internetdisconnected")));
     await page.goto("/");
     await page.getByRole("textbox", { name: "GitHub link" }).fill("https://example.com/nothing");
     await page.getByRole("button", { name: "Build the city" }).click();
@@ -161,7 +163,7 @@ test.describe("when only the first part of the start page arrives", () => {
     await expect(page.getByRole("button", { name: "Pick a folder" })).toBeEnabled();
 
     // And that's all you have to do.
-    await page.unroute("**/_next/static/**/*.js");
+    online = true;
     await page.locator("input[type=file]").setInputFiles(folder);
     await expect(page).toHaveURL("/folder", { timeout: 30_000 });
   });

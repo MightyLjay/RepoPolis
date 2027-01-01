@@ -533,15 +533,39 @@ const says = ({ name, kind }: CodeSymbol) => !EMPTY_NAMES[kind]?.test(name) && !
 /** Puts "_names" last. In Python they're helpers that only the file itself uses. */
 const publicFirst = (a: CodeSymbol, b: CodeSymbol) => Number(a.name.startsWith("_")) - Number(b.name.startsWith("_"));
 
-/** The jobs that files have in most small websites, by their folder or the end of their name. */
-const ROLES: [RegExp, string][] = [
+/** Whether a file uses one of these packages by other people. */
+const uses = (packages: RegExp) => ({ external }: RepoFile) => external.some((name) => packages.test(name));
+const onServer = uses(/^(express|koa|@koa\/.+|fastify|hono|restify|polka|@hapi\/hapi)$/);
+const usesOthers = ({ imports, external }: RepoFile) => imports.length > 0 && !external.some((name) => name.startsWith("@hotwired/"));
+
+/** The jobs that files have in most small websites, by their folder or the end of their name. A name that can mean more needs something in the file that proves it. */
+const ROLES: [RegExp, string, ((file: RepoFile) => boolean)?][] = [
+  [/\.d\.[cm]?ts$/, "Tells TypeScript what other code looks like"],
   [/(^|\/)models\/[^/]+$|[.-]model\.\w+$|[a-z]Model\.\w+$/, "Describes what the data looks like"],
   [/(^|\/)routes\/(api\/|v\d+\/)*[^/]+$|[.-]routes?\.\w+$|[a-z]Routes?\.\w+$/, "Says which address leads to which code"],
   [/(^|\/)slices\/[^/]*[aA]pi[^/]*$|[a-z]ApiSlice\.\w+$/, "Gets data from the server, and sends it"],
   [/(^|\/)slices\/[^/]+$|[a-z]Slice\.\w+$/, "Keeps what the app remembers"],
-  [/(^|\/)constants\/[^/]+$|[.-]constants\.\w+$|[a-z]Constants\.\w+$/, "Holds fixed values"],
+  [/(^|\/)constants\/[^/]+$|[.-]constants\.\w+$|[a-z]Constants\.\w+$|(^|\/)actions\/(action)?types\.\w+$/i, "Holds fixed values"],
+  [/(^|\/)routers?\/[^/]+$|(^|\/)router\.\w+$|[.-]router\.\w+$|[a-z]Router\.\w+$/, "Answers what the pages ask the server", ({ imports }) => imports.some((name) => /(^@|\/)trpc(\/|\.js$|$)/.test(name))],
+  [/(^|\/)routers\/[^/]+$|(^|\/)router\.\w+$|[.-]router\.\w+$|[a-z]Router\.\w+$/, "Says which address leads to which code", usesOthers],
+  [/(^|\/)controllers?\/[^/]+$|[.-]controller\.\w+$|[a-z]Controller\.\w+$/, "Answers requests to the server", usesOthers],
+  [/(^|\/)(pages|server)\/api\/|(^|\/)handlers\/[^/]+$/, "Answers requests to the server", (file) => !/(^|\/)handlers\//.test(file.path) || onServer(file)],
+  [/(^|\/)reducers\/[^/]+$|[.-]reducers?\.\w+$|[a-z]Reducers?\.\w+$/, "Keeps what the app remembers"],
+  [/(^|\/)(stores\/[^/]+|store\.\w+)$|[a-z]Store\.\w+$/, "Keeps what the app remembers", (file) => usesOthers(file) && (!/(^|\/)store\.\w+$/.test(file.path) || uses(/^(redux|@reduxjs\/toolkit|vuex|pinia|zustand|jotai|mobx|recoil|effector|nanostores)$/)(file))],
+  [/(^|\/)(schemas?\/[^/]+|schema\.\w+)$|[.-]schema\.\w+$|[a-z]Schema\.\w+$/, "Describes what the data looks like", uses(/^(mongoose|zod|yup|joi|valibot|sequelize|typeorm|drizzle-orm|superstruct)$/)],
+  [/(^|\/)validat(ions?|ors?)\/[^/]+$|[.-]validat(ion|or)s?\.\w+$|[a-z]Validat(ion|or)s?\.\w+$/, "Says which input is allowed", uses(/^(joi|@hapi\/joi|zod|yup|valibot|ajv|express-validator|validator|celebrate)$/)],
+  [/(^|\/)middlewares?\/[^/]+$|[.-]middleware\.\w+$|[a-z]Middleware\.\w+$/, "Runs before a request is answered", uses(/^(express|koa|helmet|cors|passport|jsonwebtoken|multer|morgan)([-/].*)?$/)],
+  [/(^|\/)app\.\w+$/, "Puts the server together", onServer],
+  [/(^|\/)theme\.\w+$/, "Says which colours, fonts and sizes the app uses"],
+  [/(^|\/)styles?\.\w+$|[.-]styles?\.\w+$|[a-z]Styles?\.\w+$/, "Says how things look"],
 ];
-const ROLE_IN_NAME = /(?:[-_.]|(?<=[a-z]))(models?|routes?|(api)?[-_]?slice|constants?)$/i;
+/** Nothing but values: "data.js", "data/products.js". It uses no other file of the project. */
+const DATA = /(^|\/)data(\.\w+|\/[^/]+)$/;
+const ROLE_IN_NAME = /(?:[-_.]|(?<=[a-z]))(models?|routes?|(api)?[-_]?slice|constants?|router|controller|reducers?|store|schema|validat(ion|or)s?|middleware|styles?)$/i;
+/** A name that says no more than the job itself. The folder can say more: "Form/styles.js". */
+const ONLY_THE_ROLE = /^(routes?|models?|constants?|router|controllers?|reducers?|stores?|schemas?|validat(ion|or)s?|middlewares?|styles?|theme|data|app|global(s|-private)?|env|shims?|internal|public|typings|types|index)$/i;
+/** Folders that are in every project. */
+const SAYS_NOTHING = /^(src|app|lib|client|frontend|backend|server|web|utils?|components?|assets|styles?|setup|final|starter|data|types)?$/i;
 /** What Django makes for every part of a site: "admin.py", "models.py" and "views.py", with only a comment in them. */
 const DJANGO: Record<string, [string, string]> = {
   admin: ["Says what the site's admin pages show.", "Would say what the site's admin pages show"],
@@ -557,10 +581,12 @@ export function roleOf(file: RepoFile, leadsOn: boolean): string | undefined {
     const [full, empty] = DJANGO[base];
     return file.lines <= 5 && !leadsOn ? `${empty}, but there's nothing in it yet.` : full || undefined;
   }
-  if (!["javascript", "typescript"].includes(file.language) || base === "index") return undefined;
+  if (!["javascript", "typescript"].includes(file.language) || (base === "index" && !/\.d\.[cm]?ts$/.test(file.path))) return undefined;
   if (/^(db|database|mongo(db)?|mongoose|prisma)$/i.test(base)) return "Connects the code to the database.";
-  const role = ROLES.find(([where]) => where.test(file.path))?.[1];
-  const about = /^(routes?|models?|constants?)$/i.test(base) ? "" : wordsOf(base.replace(ROLE_IN_NAME, ""));
+  const isData = DATA.test(file.path) && (file.importedBy > 0 || base === "data") && !leadsOn && !/(^|\/)api\//.test(file.path) && !file.external.some((name) => /^(zod|react|vue)$/.test(name));
+  const role = ROLES.find(([where, , proves]) => where.test(file.path) && (!proves || proves(file)))?.[1] ?? (isData ? "Holds data that's written in the code" : undefined);
+  const folder = folderOf(file.path), ofFolder = /^(types|styles?)$/i.test(base) && !SAYS_NOTHING.test(folder) ? `${wordsOf(folder)}${base === "types" ? " types" : ""}`.replace(/^actions types$/, "action types") : "";
+  const about = ONLY_THE_ROLE.test(base) ? ofFolder : wordsOf(base.replace(ROLE_IN_NAME, ""));
   return role && `${role}${about ? `: ${about}` : ""}.`;
 }
 
@@ -636,8 +662,9 @@ function byContents(file: RepoFile, { to, from }: Around): string {
     const does = outer.filter((s) => s.kind === "function" && !s.name.startsWith("_") && playsAPart(s)).map((s) => wordsOf(s.name));
     return `Code of the game, in Godot's own language: ${topic}.${does.length ? ` It can ${listedLoosely(does, does.length)}.` : ""}`;
   }
-  const settings = /(^|\/)(config|configs|initializers)\//i.test(file.path);
-  const starts = (STARTS.test(base) && (base !== "index" || /^(src|server|backend|bot|cli|public)?$/i.test(folder)) || OPENS_AN_APP.test(nameOfFile(file.path))) && !from.length;
+  const isConfig = /[.-]config\.[cm]?[jt]s$|[a-z]Config\.[cm]?[jt]s$/.test(file.path); // "app.config.ts" doesn't start the app
+  const settings = isConfig || /(^|\/)(config|configs|initializers)\//i.test(file.path);
+  const starts = !/\.d\.[cm]?ts$/.test(file.path) && (STARTS.test(base) && (base !== "index" || /^(src|server|backend|bot|cli|public)?$/i.test(folder)) || OPENS_AN_APP.test(nameOfFile(file.path))) && !from.length;
   // Java and C# need a class around it: "class Main" with only a "main" in it.
   const onlyStarts = !outer.length || everything.length === 1 && (file.symbols ?? []).every(({ name }) => /^main$/i.test(name) || name === base);
   if (starts && onlyStarts && file.parsedBy !== "none" && file.bytes && !settings && !isComponent(file) && !FOR_PAGES.test(file.path)) return isProgram(file) ? "The program starts here." : /(^|\/)index\.php$/.test(file.path) ? "The web server opens this file first when someone visits the site." : "Judging by its name, the program starts here.";
@@ -659,8 +686,9 @@ function byContents(file: RepoFile, { to, from }: Around): string {
     if (file.language === "shell") return `A script to run by hand: ${topic}.`;
     if (isComponent(file)) return `Draws a part of the screen: ${topic}.`;
     if (/^(constants?|config|settings|env)$/i.test(base)) return `Fixed values and settings${folder ? ` for ${wordsOf(folder)}` : ""}.`;
-    if (settings) return `Settings: ${topic}.`;
+    if (settings) return `Settings: ${topic.replace(/(?<=.) config$/, "")}.`;
     if (!file.bytes) return "An empty file.";
+    if (HELPERS.test(base) && ["javascript", "typescript"].includes(file.language)) return `Small things that other files share.${leads.length ? ` It leads to ${listed(leads, 3)}.` : ""}`;
     return `Judging by its name, it's about: ${topic}.${leads.length ? ` It leads to ${listed(leads, 3)}.` : ""}`;
   }
   const contents = inside(file);
