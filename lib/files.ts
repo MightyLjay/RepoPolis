@@ -135,7 +135,7 @@ export const isTestsInOneFile = (path: string) => TESTS_IN_ONE_FILE.test(path);
 /** Django writes a "tests.py" for every new app, with only a line that says "Create your tests here". Other toolkits put a sample in it. */
 export const isStillWithoutTests = ({ path, lines, symbols, starter }: { path: string; lines: number; symbols?: unknown[]; starter?: string }) =>
   (/(^|\/)tests\.py$/.test(path) && lines <= 5 && !symbols?.length) || (!!starter && !isReadme({ path }));
-const AROUND_THE_CODE = /(^|\/)([^/]*[-_. ])?(e2e|fixtures?|testdata|examples?|samples?|playgrounds?|bench(es|suite|marks?|marking)?|docs?|documentation)_*\/|(^|\/)docs[-_][^/]*\/|^(examples?|samples?|demos?|e2e)[-_][^/]*\/|^(demos?|perf|profiling)\/|(^|\/)[^/]*[-_. ]demos?\/|(^|\/)(examples?|docs?)$/i;
+const AROUND_THE_CODE = /(^|\/)([^/]*[-_. ])?(e2e|cypress|fixtures?|testdata|examples?|samples?|playgrounds?|bench(es|suite|marks?|marking)?|docs?|documentation)_*\/|(^|\/)docs[-_][^/]*\/|^(examples?|samples?|demos?|e2e)[-_][^/]*\/|^(demos?|perf|profiling)\/|(^|\/)[^/]*[-_. ]demos?\/|(^|\/)(examples?|docs?)$/i;
 
 /**
  * "src/main/java/org/springframework/samples/petclinic/Owner.java" → "src/main/java/Owner.java". In Java and its

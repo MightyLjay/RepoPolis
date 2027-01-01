@@ -5,6 +5,7 @@ import { besideTheCode, onlySoundsLikeATest, isStillWithoutTests, isSupporting, 
 import { ownQuestions } from "./own-questions.ts";
 import { thePart, whatItShows } from "./page-parts.ts";
 import { dirOf } from "./paths.ts";
+import { jobOf } from "./jobs.ts";
 import { authorsWords, filesWithTests, isProgram, isSketch, OPENS_AN_APP, purposesOf, roleOf } from "./purpose.ts";
 import { filesToRead, type Reading, readingStops } from "./reading.ts";
 import { askedPieces, asksForLogin, asksForTests, goodMatches, hasOnlySampleTests, isGeneral, relevantFiles, type Match, wordIndex, wordsIn } from "./relevant.ts";
@@ -47,7 +48,8 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
   const names = namesOfFiles(ordered.map((f) => f.path), map.files);
   // Flask handles no payments, but one of its tests is about an "order". A test only checks what other code does.
   const onlyTests = !called.length && !ABOUT_TESTING.test(question) && good.length > 0 && good.every((m) => isTest(m.file.path));
-  const why = (file: RepoFile) => (file === middle?.file ? middle.why((f) => names.get(f.path)!) : matches.get(file.path)!.does ?? found(matches.get(file.path)!.words));
+  const asking = askingFor(map, ordered), nameOf = (f: RepoFile) => names.get(f.path)!;
+  const why = (file: RepoFile) => (file === middle?.file ? middle.why(nameOf) : matches.get(file.path)!.does ?? asking.get(file)?.(nameOf) ?? found(matches.get(file.path)!.words));
   const captionOf = (file: RepoFile) => {
     const says = facts(file, map, askedPieces(map, question, file), file === middle?.file ? "" : matches.get(file.path)!.does);
     // "It answers requests to the server: orders." says it already.
@@ -71,6 +73,20 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
     diagram: diagramOf(stops, map),
     by: "search",
   };
+}
+
+/** The files that ask the server for a page, when all three are in the answer. That says more about "staff.ts" than the word that led to it. */
+function askingFor(map: RepoMap, shown: RepoFile[]): Map<RepoFile, (nameOf: (file: RepoFile) => string) => string> {
+  // "auth.config.ts" has the addresses in it that others ask.
+  const at = new Map(shown.map((f) => [f.path, f])), asks = map.edges.filter((e) => e.asks && at.has(e.from) && at.has(e.to) && !isTest(e.from) && !/[.]config[.]\w+$/.test(e.from));
+  const says = new Map<RepoFile, (nameOf: (file: RepoFile) => string) => string>();
+  for (const { from, to } of asks) {
+    const page = shown.find((f) => !isTest(f.path) && map.edges.some((e) => e.type === "import" && e.from === f.path && e.to === from));
+    // A page that asks the server itself too has its own road there, and one that asks two parts of it needs a longer story.
+    if (!page || asks.some((e) => e.from === page.path || (e.from === from && e.to !== to))) continue;
+    says.set(at.get(from)!, (nameOf) => `${nameOf(page)} uses it to ask the server, and ${nameOf(at.get(to)!)} answers.`);
+  }
+  return says;
 }
 
 /** A file that no word of the question led to, and why it's in the answer all the same. */
@@ -105,6 +121,8 @@ function inBetween(map: RepoMap, found: RepoFile[]): Added | undefined {
   const leads = map.edges.filter((e) => e.type === "import" && inside.has(e.to) && e.from !== e.to);
   const works = new Map<string, RepoFile[]>();
   for (const f of found) {
+    // "LoginVM.java" says what a login looks like, and does nothing itself.
+    if (jobOf(f, f.symbols?.[0])?.says === "Describes what the data looks like") continue;
     // Every part of a server leads to the database. Only what just one of them leads to says that it's the right one.
     const [only, ...others] = leads.filter((e) => e.to === f.path && asked.has(e.from));
     if (only && !others.length && asked.get(only.from) !== f) works.set(only.from, [...(works.get(only.from) ?? []), f]);

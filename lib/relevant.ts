@@ -56,13 +56,15 @@ const DOING = new Set(["add", "change", "create", "delete", "edit", "insert", "r
 /** "CreateAccountForm.tsx" is where a new user comes from, though it doesn't say so. */
 const NEW_USER = ["account", "regist", "signup"];
 
+const LOG_IN = /(?<![a-z])(sign|log)(?:s|(?<=sign)ed|g?ing)?[-_ ](in|up|on(?![-_ ](?!model|user|view|page|form|request|button|control|partial|screen))|out|off)(?![a-z])/g;
+
 /**
- * "parseRequestBody" → "parse request body". GitHub is one word, though it's written like two. "signIn" is another word for
- * "login", but "signedPower" isn't. And a "media query" asks how wide the screen is, and no database.
+ * "parseRequestBody" → "parse request body". GitHub is one word, though it's written like two. "logIn" and "signIn" are about
+ * logging in, but "logInfo", "logOnError" and "signedPower" aren't, and "isLoggedIn" only looks. And a "media query" asks how wide the screen is, and no database.
  */
 const spaced = (name: string) =>
   cutAtCapitals(name.replace(/Git(Hub|Lab)|(Java|Type)Script|YouTube/g, (brand) => brand[0] + brand.slice(1).toLowerCase())).toLowerCase()
-    .replace(/(?<![a-z])sign(?:s|ed|ing)?[-_ ](in|up|on|out|off)(?![a-z])/g, (_, way: string) => `sign${({ on: "in", off: "out" })[way] ?? way}`)
+    .replace(LOG_IN, (_, verb: string, way: string) => `${verb}${({ on: "in", off: "out" })[way] ?? way}`)
     .replace(/\bmedia([-_ ]?)quer(y|ies)\b/g, "media mediaquery");
 
 /** "parseRequestBody" → ["pars", "request", "body"]. Endings go, so "routes" and "routing" are the same word. "PayPal" is "pay", "pal" and "paypal". */
@@ -413,6 +415,18 @@ function otherSide(map: RepoMap, question: string, shown: Match[], all: Match[],
 const ABOUT_LOOKS = new Set(["css", "style", "stylesheet", "scss", "sass", "look", "design", "theme", "colour", "color", "font", "layout", "dark", "light", "animation", "responsive", "button", "spacing"].map(stem));
 /** These can be about logging in, but just as well about an auction, a bank or a connection that stays open. */
 const MAYBE_LOGIN = ["session", "account", "credential"].map(stem);
+/** A function with such a name logs someone in: "login", "signInWithGoogle", "handleLogin". "getLogin" asks for a name, and "isSignedIn" only looks. */
+const LOGS_IN = /^_*((do|post|handle|perform|try|attempt|process|api|user|admin|customer|student)_?)?(log_?(in|on)|sign_?in|authenticate)(_?(user|admin|customer|student|async|action|post|with_?\w{1,40}))?$/i;
+/** Devices and examples have an "authenticate" too, so that one only counts in a file about people or logging in. */
+const ABOUT_PEOPLE = /auth|log_?[io]n|sign_?in|user|account|session|member|passport/i;
+/** All of "UserSignIn.vue" is one part of the screen, and its name is the name of that part. */
+const logsIn = ({ path, symbols = [] }: RepoFile) =>
+  LOGS_IN.test(/([^/.]+)[.](vue|svelte|astro)$/.exec(path)?.[1] ?? "") ||
+  symbols.some((s) => (s.kind === "function" || s.kind === "method") && LOGS_IN.test(s.name) && (!/authenticate/i.test(s.name) || ABOUT_PEOPLE.test(path)));
+const ABOUT_LOGIN = new Set(["login", "logon", "signin", "auth", "authentication", "authenticate"].map(stem));
+/** Of the points of the best match. */
+const FOR_LOGGING_IN = 0.65;
+const SIGNING_UP = /\bsign(s|ed|ing)?[ -]?up\b|\bregist/i;
 const LOGGING_OUT = /\b(log|sign)(g?ing|ged|ned|s)?[ -]?out\b/i;
 
 export function relevantFiles(map: RepoMap, question: string, limit = 8, withTitles = !!wordIndex(map).toRead): Match[] {
@@ -533,6 +547,11 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8, withTit
   const written = new Set(files.filter((f) => f.parsedBy !== "none" && !f.made && !support(f.path)).map((f) => firstName(f.path)));
   const again = new Set(files.filter((f) => (isDrawing(f.path) || /\.designer\.(cs|vb)$/i.test(f.path)) && written.has(firstName(f.path))).map((f) => f.path));
   const beside = (path: string) => again.has(path) || (support(path) && !toRead?.has(path)); // the "docs" of a guide are what it's about
+  // "login()" in "remote_auth_repository.dart" does the work, and "auth_animated_icon.dart" in a folder "auth" only looks nice.
+  if (!goesOut && !SIGNING_UP.test(question) && asked.some((w) => ABOUT_LOGIN.has(stem(w)))) {
+    const most = Math.max(...Array.from(scores.values(), (m) => m.score));
+    for (const m of scores.values()) if (logsIn(m.file) && !beside(m.file.path)) m.score = Math.max(m.score, most * FOR_LOGGING_IN + m.score * 0.1);
+  }
   // All pages are called "page.tsx", or have "page" in their name, so the words don't say which one comes first. Their place in the site does:
   // they keep the same points, and share them out again.
   if (aboutPages) {

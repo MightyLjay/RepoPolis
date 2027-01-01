@@ -1,6 +1,7 @@
 // "How does logging in work?" is about people who log in. A lot of code has "sign" or "session" in it, and no login.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { isSupporting } from "../lib/files.ts";
 import { answerBySearch, suggestQuestions } from "../lib/local-answer.ts";
 import { relevantFiles, wordsIn } from "../lib/relevant.ts";
 import { nameOfFile } from "../lib/words.ts";
@@ -35,8 +36,8 @@ test("signing in is logging in, however it's written", async () => {
     "src/shape.ts": "export function signedPower() {}\nexport const signUpdate = () => 1;\nexport function designInk() {}\n",
   };
   for (const question of [QUESTION, "How do I sign up?", "Where do people sign in?"]) assert.deepEqual(relevantFiles(await mapOf(ways), question).map((m) => m.file.path).sort(), ["src/SignInScreen.tsx", "src/desk.py", "src/door.ts", "src/sign-up.ts"]);
-  for (const [name, word] of [["signIn", "signin"], ["SIGN_UP", "signup"], ["sign-out", "signout"], ["signedIn", "signin"], ["SignOnPage", "signin"], ["userSignsIn", "signin"]]) assert.ok(wordsIn(name).includes(word), name);
-  for (const name of ["signInk", "signUpdate", "designIn", "signOnly"]) assert.ok(!wordsIn(name).some((w) => /^sign(in|up|out)$/.test(w)), name);
+  for (const [name, word] of [["signIn", "signin"], ["SIGN_UP", "signup"], ["sign-out", "signout"], ["signedIn", "signin"], ["SignOnPage", "signin"], ["userSignsIn", "signin"], ["logIn", "login"], ["LogOnModel", "login"], ["LogOn", "login"], ["log_out", "logout"], ["LoggingOut", "logout"]]) assert.ok(wordsIn(name).includes(word), name);
+  for (const name of ["signInk", "signUpdate", "designIn", "signOnly", "logInfo", "log_input", "catalogIn", "logOutput", "isLoggedIn", "logOnError", "log_on_save"]) assert.ok(!wordsIn(name).some((w) => /^(sign|log)(in|up|out)$/.test(w)), name);
 });
 
 test("with a login in the project, a session has to do with it", async () => {
@@ -60,8 +61,43 @@ test("a question about a session, an account or a signature gets its own answer"
   assert.ok((await names(game, "How is a number signed?")).includes("shape.py"));
 });
 
+// Parts of a page that only look nice, in a folder for logging in and named after it.
+const nice = Object.fromEntries(["Icon", "Title", "Badge", "Field", "Banner", "Button"].map((part) => [`web/auth/Auth${part}.tsx`, `export function Auth${part}() {\n  return <b />;\n}\nexport const auth${part}Size = () => 1;\n`]));
+
+test("the function that logs someone in is in the answer, whatever its file is called", async () => {
+  for (const name of ["login", "logIn", "signIn", "sign_in", "authenticate", "handleLogin", "postLogin", "loginUser", "signInWithGoogle", "Login"]) {
+    const shown = await names({ ...nice, "web/auth/LoginPage.tsx": "export function LoginPage() {\n  return <form />;\n}\n", "server/users.ts": `export function ${name}() {}\nexport function nothing() {}\n` });
+    assert.ok(shown.includes("LoginPage.tsx") && shown.includes("users.ts"), `${name}: ${shown}`);
+  }
+});
+
+test("a part of the screen in Vue counts by its name, and \"authenticate\" only in a file about people", async () => {
+  const page = { ...nice, "web/auth/LoginPage.tsx": "export function LoginPage() {\n  return <form />;\n}\n" }, code = "export function authenticate() {}\n";
+  assert.ok((await names({ ...page, "web/people/UserSignIn.vue": "<template><form /></template>\n<script setup>\nconst server = 1\n</script>\n" })).includes("UserSignIn.vue"));
+  assert.ok((await names({ ...page, "server/users.ts": code })).includes("users.ts"));
+  const shown = await names({ ...page, "server/mqtt.ts": code });
+  assert.ok(!shown.includes("mqtt.ts"), String(shown));
+});
+
+test("a function that only looks who is logged in, or that logs out, doesn't come forward", async () => {
+  for (const name of ["isSignedIn", "getLogin", "loginCount", "logout", "signInk"]) {
+    const shown = await names({ ...nice, "web/auth/LoginPage.tsx": "export function LoginPage() {\n  return <form />;\n}\n", "server/people.ts": `export function ${name}() {}\nexport function nothing() {}\n` });
+    assert.ok(!shown.includes("people.ts"), `${name}: ${shown}`);
+  }
+  // Signing up is something else than signing in.
+  const shop = { "web/SignUpPage.tsx": "export function SignUpPage() {\n  return <form />;\n}\n", "server/people.ts": "export function login() {}\n", "server/members.ts": "export function signUp() {}\n" };
+  const [first] = relevantFiles(await mapOf(shop), "How does signing up work?");
+  assert.equal(first.file.path, "web/SignUpPage.tsx");
+});
+
+test("what helps Cypress to test a page is no login, and doesn't save anything", async () => {
+  const site = { "app/login.ts": "export function login() {}\n", "app/people.server.ts": "export function savePerson() {}\n", "cypress/support/commands.ts": "export function login() {}\n", "cypress/support/delete-user.ts": "export function savePerson() {}\n" };
+  assert.deepEqual(await names(site), ["login.ts"]);
+  assert.ok(isSupporting("cypress/support/commands.ts") && !isSupporting("src/cypressRunner.ts"));
+});
+
 test("finding such words stays quick with strange names", () => {
-  for (const name of ["sign".repeat(5000), "sign-".repeat(4000), "signed_".repeat(3000), "SignIn".repeat(3000)]) {
+  for (const name of ["sign".repeat(5000), "sign-".repeat(4000), "signed_".repeat(3000), "log_on_".repeat(3000), "SignIn".repeat(3000)]) {
     const time = quickest(150, () => () => wordsIn(name));
     assert.ok(time < 150, `${name.slice(0, 12)} ${time} ms`);
   }

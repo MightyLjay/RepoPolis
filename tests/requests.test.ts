@@ -79,6 +79,25 @@ test("a page is connected to the code of the server that answers it", async () =
   assert.deepEqual(highlightsTour(map).stops.map((s) => s.path), highlightsTour({ ...map, edges: map.edges.filter((e) => !e.asks) }).stops.map((s) => s.path));
 });
 
+test("a file that only says what data looks like, or only holds addresses, isn't said to do any work", async () => {
+  const java = "server/src/main/java/com/shop/", client = 'import { login } from "./api";\nexport const Login = () => login();\n';
+  const server = {
+    [`${java}TokenController.java`]: 'package com.shop;\n\nimport org.springframework.web.bind.annotation.*;\n\n@RestController\n@RequestMapping("/api")\npublic class TokenController {\n  @PostMapping("/login")\n  public String token(@RequestBody LoginVM who) { return ""; }\n}\n',
+    [`${java}LoginVM.java`]: "package com.shop;\n\npublic class LoginVM {\n  private String name;\n  public String getName() { return name; }\n  public void setName(String name) { this.name = name; }\n}\n",
+  };
+  const asked = answerBySearch(await mapOf({ ...server, "client/src/Login.js": client, "client/src/api.js": 'export const login = () => axios.post("/api/login", {});\n' }), "How does login work?");
+  assert.ok(asked.stops.some((s) => s.title === "LoginVM.java"));
+  for (const { title, caption } of asked.stops) assert.doesNotMatch(caption, /LoginVM\.java does the work/, title);
+
+  // "pages: { signIn: … }" in "login.config.js" tells others where to ask.
+  const answerWith = async (name: string) => answerBySearch(await mapOf({
+    "server/login.js": 'import express from "express";\nconst app = express();\nfunction login(req, res) {\n  res.json({});\n}\napp.post("/api/users/login", login);\n',
+    "web/LoginPage.js": `import { login } from "./${name}";\nexport const LoginPage = () => login;\n`,
+    [`web/${name}.js`]: 'export const login = { page: "/api/users/login" };\n',
+  }), "How does login work?").stops.map((s) => s.caption).filter((caption) => /uses it to ask the server/.test(caption)).length;
+  assert.deepEqual([await answerWith("login.config"), await answerWith("loginApi")], [0, 1]);
+});
+
 test("an answer shows the file between a page and the code that does the work", async () => {
   const project = {
     "backend/server.js": SHOP["backend/server.js"],

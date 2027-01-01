@@ -31,10 +31,15 @@ test("a page is connected to a server made with Spring", async () => {
   assert.ok(answerBySearch(map, "How does login work?").diagram?.arrows.some((a) => a.label === "asks" && a.from === "client/src/Login.js" && a.to.endsWith("AuthController.java")));
 
   // Often the page leaves the asking to a file with a name that fits no question. The answer shows that one too.
-  const { stops, text } = answerBySearch(await mapOf({ ...server, "client/src/Login.js": 'import { signin } from "./APIUtils";\nexport const Login = () => signin();\n', "client/src/APIUtils.js": 'export const signin = () => fetch("/api/auth/signin");\n' }), "How does login work?");
-  assert.deepEqual(stops.map((s) => s.title), ["Login.js", "APIUtils.js", "AuthController.java"]);
-  assert.match(stops[1].caption, /^Login\.js uses it to ask the server, and AuthController\.java answers\. /);
+  const through = async (name: string) => answerBySearch(await mapOf({ ...server, "client/src/Login.js": `import { ${name} } from "./APIUtils";\nexport const Login = () => ${name}();\n`, "client/src/APIUtils.js": `export const ${name} = () => fetch("/api/auth/signin");\n` }), "How does login work?");
+  const { text } = await through("send");
   assert.match(text, /^2 files match your question by name, and APIUtils\.js connects the page with the server\. /);
+  // It says the same about a file with a function that does fit, and that's more than the word that led to it.
+  assert.match((await through("signin")).text, /^3 files match your question by name\. /);
+  for (const { stops } of [await through("send"), await through("signin")]) {
+    assert.deepEqual(stops.map((s) => s.title), ["Login.js", "APIUtils.js", "AuthController.java"]);
+    assert.match(stops[1].caption, /^Login\.js uses it to ask the server, and AuthController\.java answers\. /);
+  }
 
   assert.deepEqual(taken("java", server[`${JAVA}OrderController.java`]), ["get orders", "get orders/*"]);
   assert.deepEqual(taken("kotlin", '@RestController\n@RequestMapping("/orders")\nclass OrderController {\n  @RequestMapping(value = ["/new", "/add"], method = [RequestMethod.POST])\n  fun add() {}\n  // @GetMapping("/old")\n}\n'), ["post orders/new", "post orders/add"]);
