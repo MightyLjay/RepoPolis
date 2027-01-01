@@ -286,9 +286,21 @@ const TELLS_A_SECRET = /\b(pass(word|wd|phrase|code)?|pwd|secret|token|(api|acce
 /** Nothing rather than half a password: this sentence is shown, and the AI may read it. */
 const tellsASecret = (text: string) => TELLS_A_SECRET.test(text) || hideSecrets(text) !== text;
 
+const LABEL = /^(title|name|file ?name|file|module|project|author|date|created|version|description|purpose|summary) ?: ?(?=\S)/i;
+/** "Title: Fixture sets", "Author: Kim" and "Description: Which samples belong together." Of a list like that, only the description counts, or else the title. */
+function belowLabels(lines: string[]): string[] {
+  const first = lines.findIndex((l) => /[\p{L}\p{N}]/u.test(l));
+  if (first < 0 || !LABEL.test(lines[first])) return lines;
+  let end = first;
+  while (end < lines.length && LABEL.test(lines[end])) end++;
+  const labelled = lines.slice(first, end), told = labelled.findIndex((l) => /^(description|purpose|summary)/i.test(l)), at = told < 0 ? labelled.findIndex((l) => /^title/i.test(l)) : told;
+  return at < 0 ? lines : [labelled[at].replace(LABEL, ""), ...(at === labelled.length - 1 ? [] : [""]), ...lines.slice(end)];
+}
+
 /** The first sentence that says something, from the lines of one comment. */
 function firstSentence(comment: string[], name: string): string | undefined {
-  const written = comment.map((l) => l.slice(0, 1000).trim().replace(/^\*+(?!\*)\s?/, "").replace(/^\|(?=\s)/, "").trim()); // Laravel draws a line of "|" in front
+  const unframed = comment.map((l) => l.slice(0, 1000).trim().replace(/^\*(?=[^\s*])([^*]+)(?<![\s/])\*$/, "$1").replace(/^\*+(?!\*)\s?/, "").replace(/\s\*+$/, "").replace(/^\|(?=\s)/, "").trim()); // Laravel draws a line of "|" in front
+  const written = belowLabels(unframed);
   const isTemplate = written.some((l) => TEMPLATE.test(l));
   if (isTemplate) for (const [i, l] of written.entries()) if (TEMPLATE.test(l) || TEMPLATE_FACT.test(l)) written[i] = "";
   if (written.some((l) => SMALL_PRINT.test(l) || /^<reference\b/.test(l))) return undefined;

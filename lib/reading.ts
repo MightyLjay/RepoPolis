@@ -1,7 +1,7 @@
 // Stops for a project that people read instead of run: a book, a guide, a list of links. And for one in a language that
 // RepoPolis doesn't read, such as Lua. "You Don't Know JS" is a book in 50 documents, so its first tour shouldn't end at the readme.
 import { plainFolderName } from "./city/signs.ts";
-import { isSupporting, isUnread } from "./files.ts";
+import { isForATool, isSupporting, isUnread } from "./files.ts";
 import { isAnyTitle } from "./opening.ts";
 import { dirOf } from "./paths.ts";
 import { hasFixedJob } from "./purpose.ts";
@@ -20,7 +20,7 @@ export interface Reading {
 const ENOUGH = 3;
 const MOST_FOLDERS = 3;
 /** Forms and settings of tools, what came with a library, and what a tool wrote. The ".vim" folder in someone's own settings is what the project is about. */
-const NOT_ITS_OWN = /(^|\/)(_?vendor|node_modules|third[-_]party)\/|(^|\/)\.(github|gitlab|circleci|husky|vscode|idea|agents|claude|cursor|changeset|devcontainer)\/|(^|\/)\.(git(ignore|attributes|modules|keep)|editorconfig|\w+ignore|npmrc|nvmrc|mailmap|all-contributorsrc)$|(^|[/._-])generated[._-]/i;
+const NOT_ITS_OWN = /(^|\/)(_?vendor|node_modules|third[-_]party)\/|(^|\/)\.(github|gitlab|circleci|husky|vscode|idea|changeset|devcontainer)\/|(^|\/)\.(git(ignore|attributes|modules|keep)|editorconfig|\w+ignore|npmrc|nvmrc|mailmap|all-contributorsrc)$|(^|[/._-])generated[._-]/i;
 /** Code in languages that RepoPolis doesn't read. */
 const UNREAD_CODE = /\.(luau?|tf|hcl|vim|el|lisp|scm|rkt|cljs?|hs|mli?|exs?|erl|jl|r|rmd|pl|pm|tcl|coffee|zig|nim|nix|cr|d|sol|f|f90|for|asm|s|v|sv|vhdl?|pas|dpr|cob|groovy|mm?|fsx?|ps1|bat|cmd|fish|zsh|ksh|awk|scad)$/i;
 /** Other things that people write, such as LaTeX, and settings like ".vimrc". */
@@ -35,7 +35,7 @@ const linesOf = (files: RepoFile[]) => files.reduce((sum, f) => sum + f.lines, 0
 /** What someone would read in a project with hardly any code of its own. Nothing when the code is what it's about. */
 export function filesToRead(map: RepoMap, code: RepoFile[]): Reading | undefined {
   const translations = translationsIn(map);
-  const own = map.files.filter((f) => f.parsedBy === "none" && f.lines > 0 && !f.made && !isUnread(f) && !NOT_ITS_OWN.test(f.path) && (isReadme(f) ? f.path.includes("/") : !hasFixedJob(f)));
+  const own = map.files.filter((f) => f.parsedBy === "none" && f.lines > 0 && !f.made && !isUnread(f) && !NOT_ITS_OWN.test(f.path) && !isForATool(f.path) && (isReadme(f) ? f.path.includes("/") : !hasFixedJob(f)));
   const inEveryLanguage = own.filter((f) => f.language === "markdown"), documents = inEveryLanguage.filter((f) => !translations.has(f.path));
   if (code.length) {
     // The header and the footer around the pages of a course say nothing about it. Nor does a script that checks its links.

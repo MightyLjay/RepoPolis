@@ -140,7 +140,10 @@ export const withoutPackage = (path: string) => path.replace(/((^|\/)src\/(\w+\/
 
 /** Libraries by other people that a project in C or C++ builds itself: the "deps" of Redis and Node. Hugo's "deps/deps.go" is its own. */
 const BORROWED = /^(deps|third[-_]?party|3rd[-_]?party|externals?|extern)\/[^/]+\//i;
-export const isBorrowed = (path: string) => BORROWED.test(path);
+/** What coding assistants and the package manager Yarn keep in a project. People install most of it, such as ".agents/skills/<name>/scripts/search.py". */
+const FOR_A_TOOL = /(^|\/)\.(agents?|claude|codex|cursor|gemini|windsurf|opencode|kiro|roo|junie|trae|factory|yarn|github\/(skills|agents|prompts))\//i;
+export const isForATool = (path: string) => FOR_A_TOOL.test(path);
+export const isBorrowed = (path: string) => BORROWED.test(path) || isForATool(path);
 
 /** True for everything in a folder with tests, also for what only helps them. */
 export function isInTests(path: string): boolean {

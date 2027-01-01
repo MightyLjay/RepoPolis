@@ -260,10 +260,18 @@ function orderOf(map: RepoMap, ordered: RepoFile[]): string {
 }
 
 const FIRST_NAMES = /^(main|index|app|server|cli|__main__|manage|program|lib|mod|start|run)(\.[^.]+)?$|^(page|layout)\.[jt]sx?$/i; // "page.tsx" opens a Next.js app, "page.html" is just a page
-/** "mocks/index.js" starts a pretend server, for trying things out without the real one. */
 /** "config/app.php" has the settings of the app, and "config/mail.php" those for its emails. Neither does the work. */
 const IN_CONFIG = /(^|\/)config\/[^/]+$/i;
+/** "mocks/index.js" starts a pretend server, for trying things out without the real one. */
 const STANDS_IN = /(^|\/)(__)?(mocks?|msw|fakes?)(__)?\//i;
+/** In Next.js, "src/app/(app)/progress/page.tsx" opens only its own address. A folder in round brackets isn't in the address, and "[locale]" is the language. */
+const IN_NEXT = /^((?:.*\/)?app\/)(.+\/)?(page|layout)\.[jt]sx?$/;
+const isHome = (folders = "") => /^(\([^/]+\)\/|\[+(locale|lang|lng)\]+\/)*$/.test(folders);
+/** The page "/" of the same site. */
+function homeInNext(file: RepoFile, code: RepoFile[]): RepoFile {
+  const [, app, folders] = IN_NEXT.exec(file.path) ?? [];
+  return (!isHome(folders) && code.find((f) => { const [, its, inside, kind] = IN_NEXT.exec(f.path) ?? []; return its === app && kind === "page" && isHome(inside); })) || file;
+}
 /** Where every visit to a site starts, by the rules of Ruby on Rails, of CodeIgniter, and of Laravel and Symfony. No other name comes before these. */
 const ADDRESSES = "This file says which code answers which address, so every visit to the site starts here.";
 const FIRST_OF_A_SITE = new Map([
@@ -272,6 +280,7 @@ const FIRST_OF_A_SITE = new Map([
 ]);
 const CODEIGNITER_ROUTES = /(^|\/)(application\/config\/routes|app\/Config\/Routes)\.php$/;
 const WITH_CODEIGNITER = /(^|\/)((application\/config|app\/Config)\/\w+|(errors|public)\/.+|index|welcome_message)\.php$/;
+const AROUND_EVERY_PAGE = "This file goes around every page, so you see it wherever you are.";
 const IN_README = "It's the first file that the examples in the readme use, so that's where people start with this project.";
 const RUNS_FIRST = "The program starts here: this file holds main, which runs first.";
 const SAYS_SO_ITSELF = "The program starts here: this file says itself what to do when you run it.";
@@ -392,7 +401,7 @@ function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, numbe
   const around = layoutOfAll(allCode);
   if (around) return { file: around, why: "This layout goes around the pages of the site, so you see it wherever you are." };
   const frame = frameOf(allCode);
-  if (frame) return { file: frame, why: "This file goes around every page, so you see it wherever you are." };
+  if (frame) return { file: frame, why: AROUND_EVERY_PAGE };
   const addresses = addressesOfDjango(map, allCode);
   if (addresses) return { file: addresses, why: ADDRESSES };
   const stem = (f: RepoFile) => nameOfFile(f.path).replace(/\.[^.]+$/, "");
@@ -434,7 +443,8 @@ function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, numbe
   const saysFirst = (f: RepoFile) => f.language === "visual_basic" && !!f.starts, isSaid = code.some(saysFirst);
   const withName = code.filter((f) => !STANDS_IN.test(f.path)).filter((f) => isSaid && f.language === "visual_basic" ? saysFirst(f) : isFirst(f) || isNamesake(f) || [project, plain].includes(stem(f).toLowerCase()));
   const written = withName.filter((f) => !/(^|\/)dist\//.test(f.path) && !IN_CONFIG.test(f.path)); // a tool made what's in "dist", and "config/app.php" has settings
-  const named = first(written.length ? written : withName);
+  const isNext = map.files.some((f) => /(^|\/)next\.config\.\w+$/.test(f.path)), likely = first(written.length ? written : withName);
+  const named = isNext && likely ? homeInNext(likely, code) : likely;
   const inExample = map.files.filter((f) => f.begins && isOwnReadme(f, map)).sort((a, b) => depth(a) - depth(b))[0]?.begins;
   const shown = code.find((f) => f.path === inExample);
   // "Moya.h" has nothing in it and leads nowhere, and "okcurl" is only a tool that comes with OkHttp.
@@ -458,6 +468,9 @@ function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, numbe
   }
   const sketches = code.filter(isSketch).length > 1 ? map.files.filter(isSketch).length : 1;
   if (named && !isBetter && isSketch(named) && sketches > 1) return { file: named, isGuess: true, why: `The project holds ${sketches} separate programs for an electronics board. This one is a place to begin.` };
+  const [, , folders, kind] = (isNext && !isBetter && named && IN_NEXT.exec(named.path)) || [];
+  if (named && kind === "page" && isHome(folders)) return { file: named, why: "The first page people see." };
+  if (named && kind === "layout" && isHome(folders) && !folders?.includes("(")) return { file: named, why: AROUND_EVERY_PAGE };
   if (named && !isBetter) return { file: named, why: isProgram(named) ? whyFirst(named) : isSketch(named) ? "The board starts here: it runs setup once, and then loop again and again." : named.web?.is === "page" && isFirst(named) ? "The first page visitors see." : isFirst(named) ? "Judging by its name, the project starts here." : "It has the name of the project itself, so that's most likely where it starts." };
   const run = map.files.filter((f) => f.runs && isOwnReadme(f, map)).sort((a, b) => depth(a) - depth(b))[0]?.runs, told = code.find((f) => f.path === run);
   if (told) return { file: told, why: "The readme says to run this file." };

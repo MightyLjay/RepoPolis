@@ -2,7 +2,7 @@
 // No AI involved. It picks what the AI gets to read, and answers by itself when there is no AI.
 import { type Answering, answeringFiles } from "./answering.ts";
 import { withoutCopies } from "./copies.ts";
-import { besideTheCode, isDrawing, isStillWithoutTests, isSupporting, isTest, isUnread, measuresSpeed } from "./files.ts";
+import { besideTheCode, isBorrowed, isDrawing, isForATool, isStillWithoutTests, isSupporting, isTest, isUnread, measuresSpeed } from "./files.ts";
 import { isAnyTitle } from "./opening.ts";
 import { filesWithTests, hasFixedJob } from "./purpose.ts";
 import { filesToRead } from "./reading.ts";
@@ -160,7 +160,7 @@ const ABOUT_SETTINGS = new Set(["setting", "config", "configuration", "configure
 const BUILDS_THE_SITE = /^(next|nuxt|astro|svelte|gatsby|remix|angular|vue|eleventy|docusaurus|vitepress|ember|quasar|nitro)$/;
 const OF_A_TOOL = /^settings\.gradle|^(ts|js)config\b|[-.]config\.cmake|^(release-drafter|dependabot|renovate)|^\.(pre-commit|golangci)|^\.editorconfig$/i;
 /** ".vscode/settings.json" and ".github/labels.yml" are for the people who work on the project, and what they use. */
-const FOR_THE_MAKERS = /(^|\/)\.(vscode|idea|github|gitlab|circleci|devcontainer|husky|storybook|claude|gemini|cursor)\//i;
+const FOR_THE_MAKERS = /(^|\/)\.(vscode|idea|github|gitlab|circleci|devcontainer|husky|storybook)\//i;
 
 /** An answer shows this many files, and the AI reads as many. */
 const SHOWN = 6;
@@ -172,7 +172,7 @@ function aboutTheProject({ path, language, symbols }: RepoFile): number {
   // "postcss-config.js" is the same as "postcss.config.js".
   const name = nameOfFile(path), tool = toolOf(name.replace(/-(?=config\.)/, "."));
   if (tool) return BUILDS_THE_SITE.test(tool) ? 0.5 : 0.1;
-  if (OF_A_TOOL.test(name) || FOR_THE_MAKERS.test(path)) return 0.1;
+  if (OF_A_TOOL.test(name) || FOR_THE_MAKERS.test(path) || isForATool(path)) return 0.1;
   // "setting-dates-via-git-hooks.md" is a story on a blog, and "env.d.ts" only tells TypeScript what there is.
   if (/^(markdown|mdx)$/.test(language) || /\.d\.[cm]?ts$/.test(name)) return 0.3;
   // "types/config.ts" says what settings look like, and "config.ts" what they are.
@@ -551,8 +551,9 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8, withTit
   const once = (matches: Match[]) => (names.length ? matches : withoutCopies(map, inOneLanguage(map, matches), (m) => m.file));
   // Next to code, the title of a document only counts when no name fits the question.
   if (!sorted.length && !withTitles) return relevantFiles(map, question, limit, true);
-  const main = once(sorted.filter((m) => m.called || aboutTests || !beside(m.file.path)));
-  if (!main.length) return once(sorted).slice(0, limit);
+  const main = once(sorted.filter((m) => m.called || !(aboutTests ? isBorrowed : beside)(m.file.path)));
+  // A project without tests has none, also when a tool it uses brought some.
+  if (!main.length) return once(tests ? sorted.filter((m) => !isForATool(m.file.path)) : sorted).slice(0, limit);
   // Flask itself has sessions but no login. The app in its tutorial has one, and that's what someone asking about it wants to see.
   const examples = main.some((m) => m.exact) ? [] : sorted.filter((m) => m.exact && isExample(m.file)).slice(0, MOST_EXAMPLES);
   const ordered = [main[0], ...examples, ...main.slice(1)];
