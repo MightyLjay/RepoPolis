@@ -7,6 +7,7 @@ import type { FolderEntry } from "../lib/city/floors.ts";
 import { plainFolderName } from "../lib/city/signs.ts";
 import { isUnread, mediaKind } from "../lib/files.ts";
 import type { Purpose } from "../lib/purpose.ts";
+import { knowsUsers } from "../lib/reading.ts";
 import { rawFileUrl, type ProjectSource } from "../lib/source.ts";
 import type { CodeSymbol, Edge, RepoFile, RepoMap } from "../lib/types.ts";
 import { howUsed, usageOf } from "../lib/usage.ts";
@@ -109,7 +110,7 @@ export function FilePanel({ map, file, purpose, source, focus, explanation, floo
       <p>
         {file.unread && !media ? `${file.language === "document" ? "Document" : `${languageName(file.language)} file`}, ${fileSize(file.bytes)}. A page links to it, so it's on the map, but RepoPolis doesn't read it.`
           : media ? `${languageName(file.language).replace(/s$/, "")} file, ${fileSize(file.bytes)}.` : `${languageName(file.language)}, ${count(file.lines, "line")}.`}{" "}
-        {howUsed(usageOf(map).get(file.path)) || "No other file in this project uses it directly."}
+        {howUsed(usageOf(map).get(file.path)) || (knowsUsers(file) ? "No other file in this project uses it directly." : file.language !== "markdown" && "RepoPolis doesn't read this kind of file, so it can't tell what uses it.")}
       </p>
       {explanation}
       {media === "image" && source.kind === "github" && map.repo.owner && (

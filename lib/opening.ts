@@ -430,24 +430,33 @@ function titleOfNotebook(content: string): string | undefined {
   }
 }
 
+/** The name of a part that many documents have. The file's own name says more: "accordion.md" starts with "Usage". */
+export const isAnyTitle = (title: string) => /^((table of )?contents?|index|(basic |example )?usage|overview|examples?|input|output|description|summary|introduction|(bug )?fixes|(minor |major |patch )?changes|features|title( here)?|process|how-to at a glance|notes?)[:.!]?$/i.test(title);
+
 function titleOfDocument(top: string): string | undefined {
   const lines = top.replace(/^\uFEFF/, "").split("\n").map((l) => l.trim().slice(0, 1000));
   let i = 0;
-  let inFront = "";
+  let inFront: string | undefined;
   if (lines[0] === "---") {
-    for (i = 1; i < lines.length && lines[i] !== "---"; i++) inFront ||= /^title: *(\S.*)$/.exec(lines[i])?.[1].replace(/^["']|["']$/g, "") ?? "";
-    i++;
+    i = lines.indexOf("---", 1) + 1 || lines.length;
+    // Only the document's own description: one with spaces before it belongs to something else, like a link.
+    const own = top.split("\n").slice(1, i).find((l) => l.startsWith("description: ")), title = lines.slice(1, i).find((l) => /^title: *\S/.test(l));
+    const written = (setting = "") => titleFrom(setting.slice(setting.indexOf(":") + 1).trim().replace(/^["']|["']$/g, ""));
+    const called = written(title), says = written(own);
+    inFront = called && !(says && isAnyTitle(called)) ? called : says;
   }
   let isCode = false;
   for (; i < lines.length; i++) {
     if (/^(```|~~~)/.test(lines[i])) isCode = !isCode;
     if (isCode) continue;
-    if (inFront && !/^(#\s|<h1\b)/i.test(lines[i])) continue; // the title at the top says more than a heading halfway
+    if (inFront && !/^(#\s|<h1\b)/i.test(lines[i])) continue; // what stands at the top says more than a heading halfway
     const heading = /^#{1,3}\s+(\S.*)$/.exec(lines[i])?.[1] ?? (/^<h1\b/i.test(lines[i]) ? lines[i] : /^(={4,}|~{4,})$/.test(lines[i + 1] ?? "") ? lines[i] : "");
     const title = titleFrom(heading.replace(/\s#+$/, ""));
-    if (title) return title;
+    // Every chapter of "You Don't Know JS" has the name of the book on its first line, and its own on the second.
+    const chapter = /^#\s/.test(lines[i]) && /^#\s/.test(lines[i + 1] ?? "") ? titleFrom(lines[i + 1].replace(/^#\s+|\s#+$/g, "")) : undefined;
+    if (title) return chapter ?? title;
   }
-  return titleFrom(inFront);
+  return inFront;
 }
 
 const titleFrom = (written: string) => {

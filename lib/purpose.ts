@@ -6,7 +6,7 @@ import { isBorrowed, besideTheCode, FILLED_IN, isDrawing, isEmail, isInTests, is
 import { filesByUse } from "./city/floors.ts";
 import { pageByFile, pageByFolder } from "./file-routes.ts";
 import { fixedJobOf, jobInDjango, jobOf } from "./jobs.ts";
-import { mainSymbol, outerSymbols, withOwners } from "./opening.ts";
+import { isAnyTitle, mainSymbol, outerSymbols, withOwners } from "./opening.ts";
 import { isSecretFile } from "./secrets.ts";
 import type { Saves } from "./sql.ts";
 import type { CodeSymbol, RepoFile, RepoMap } from "./types.ts";
@@ -326,7 +326,10 @@ const inAGame = (path: string, kinds: [RegExp, string][] = []) => withName(kinds
 const withName = (what: string | undefined, path: string) => (!what || what.endsWith(".") ? what : `${what}: ${wordsOf(baseOf(path))}.`);
 
 /** What the folder and the kind of file say. */
-const aDocument = ({ path, about }: RepoFile) => (about ? `A document: "${about}".` : `A document, judging by its name about: ${wordsOf(baseOf(path))}.`);
+function aDocument({ path, about }: RepoFile): string {
+  const name = wordsOf(baseOf(path)), saysMore = !/^(index|readme)?$/i.test(name) && name.toLowerCase() !== about?.toLowerCase();
+  return about && !(isAnyTitle(about) && saysMore) ? `A document: "${about.replace(/(?<=[^.])\.$/, "")}".` : `A document, judging by its name about: ${name}.`;
+}
 
 function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames, sharesTitle }: Around): string | undefined {
   const { path, language } = file;

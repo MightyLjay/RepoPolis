@@ -39,6 +39,31 @@ test("a folder with only pictures gets a city, but no tour", async ({ page }, in
   await expect(panel(page, "How does this work?")).toContainText("there's no tour");
 });
 
+test("a file in a language that isn't read doesn't claim that nothing uses it", async ({ page }, info) => {
+  await pickFolder(page, info.outputPath("plugin"), { "README.md": "# My plugin", "init.lua": 'local text = require("text")\n', "text.lua": "return {}\n", "settings.json": "{}\n" });
+  await expectCity(page);
+  const open = async (name: string) => {
+    await searchBox(page).fill(name);
+    await page.getByRole("option", { name }).first().click();
+    await expect(panel(page, name)).toContainText("1 line.");
+    return panel(page, name);
+  };
+  const nobody = "No other file in this project uses it directly.";
+  await expect(await open("text.lua")).toContainText("RepoPolis doesn't read this kind of file, so it can't tell what uses it.");
+  await expect(panel(page, "text.lua")).not.toContainText(nobody);
+  await expect(await open("README.md")).not.toContainText(nobody); // another document can have a link to it
+  await expect(await open("settings.json")).toContainText(nobody);
+
+  // Nor does the list, where the arrow keys go from file to file.
+  await page.getByRole("button", { name: "List" }).click();
+  const said: string[] = [];
+  for (let i = 0; i < 4; i++) {
+    await page.getByRole("group", { name: /^Files in / }).press("ArrowRight");
+    said.push((await page.locator(".district .details").innerText()).replace(/\s+/g, " "));
+  }
+  expect(said.sort()).toEqual(["README.md 1 line", "init.lua 1 line", "settings.json 1 line, used by 0 files", "text.lua 1 line"]);
+});
+
 test("a reload forgets the folder, and says why", async ({ page }) => {
   await page.goto("/folder");
   await expect(page.getByRole("heading", { name: "No folder open" })).toBeVisible();

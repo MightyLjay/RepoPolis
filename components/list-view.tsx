@@ -5,6 +5,7 @@ import { colorOf } from "../lib/city/colors.ts";
 import { plainFolderName } from "../lib/city/signs.ts";
 import { isUnread, mediaKind } from "../lib/files.ts";
 import type { Purpose } from "../lib/purpose.ts";
+import { knowsUsers } from "../lib/reading.ts";
 import type { District, RepoFile, RepoMap } from "../lib/types.ts";
 import { howUsedShort, usageOf } from "../lib/usage.ts";
 import { count, fileSize, notInDownload, partOnly } from "../lib/words.ts";
@@ -214,7 +215,7 @@ function DistrictCard({ map, district, label, files, maxLines }: { map: RepoMap;
           <>
             <code>{file.path}</code>
             <span className="muted">
-              {isUnread(file) ? fileSize(file.bytes) : count(file.lines, "line")}, {howUsedShort(usageOf(map).get(file.path))}
+              {isUnread(file) ? fileSize(file.bytes) : count(file.lines, "line")}{(usageOf(map).has(file.path) || knowsUsers(file)) && `, ${howUsedShort(usageOf(map).get(file.path))}`}
               {file.parsedBy === "regex" && ". Its roads are estimates."}
             </span>
           </>

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { hasFirstTour, highlightsTour } from "../lib/local-answer.ts";
+import { purposesOf } from "../lib/purpose.ts";
+import { knowsUsers } from "../lib/reading.ts";
 import { mapOf } from "./helpers.ts";
 
 const text = (title: string, lines = 3) => `# ${title}\n${"One more line to read.\n".repeat(lines)}`;
@@ -88,4 +90,39 @@ test("a program with many documents is still about its code", async () => {
   const program = await tour({ "README.md": text("A shop"), "index.js": `import { price } from "./price.js";\n${"console.log(price);\n".repeat(60)}`, "price.js": "export const price = 3;\n", ...documents });
   assert.deepEqual(short(program).slice(0, 2), ["The welcome sign: README.md", "The front door: index.js"]);
   assert.ok(!program.stops.some((s) => s.path.startsWith("docs/")));
+});
+
+test("a document is called by its own name, and not by the name of the book or a heading that every page has", async () => {
+  const map = await mapOf({
+    "book/ch1.md": "# My Book: 2nd Edition\n# Chapter 1: What's the Scope?\n\nText.\n",
+    "book/ch2.md": "# My Book: 2nd Edition #\n# Chapter 2: Closures #\n",
+    "book/toc.md": "# My Book: 2nd Edition\n\n# Table of Contents\n",
+    "docs/accordion.md": "---\nlinks:\n  - label: GitHub\n    description: Where the code is\ndescription: 'Panels that open and close.'\n---\n\n## Usage\n",
+    "docs/slider.md": "---\ndescription: An input to pick a value.\n---\n\n# Slider\n",
+    "docs/intro.md": "---\ntitle: Introduction\ndescription: What this library can do\n---\n",
+    "docs/colour-mode.md": "## Usage\n\nText.\n",
+    "docs/usage.md": "# Usage\n",
+    "docs/index.md": "# Overview\n",
+    "docs/template.md": "---\ntitle: '{{ title }}'\n---\n\n## Your first page\n",
+    "docs/broken.md": "---\ntitle: Never closed\n\n# A heading\n",
+  });
+  const is = Object.fromEntries([...purposesOf(map)].map(([path, { text }]) => [path, text]));
+  assert.deepEqual(is, {
+    "book/ch1.md": `A document: "Chapter 1: What's the Scope?".`,
+    "book/ch2.md": 'A document: "Chapter 2: Closures".',
+    "book/toc.md": 'A document: "My Book: 2nd Edition".',
+    "docs/accordion.md": 'A document: "Panels that open and close".',
+    "docs/slider.md": 'A document: "Slider".',
+    "docs/intro.md": 'A document: "What this library can do".',
+    "docs/colour-mode.md": "A document, judging by its name about: colour mode.",
+    "docs/usage.md": 'A document: "Usage".',
+    "docs/index.md": 'A document: "Overview".',
+    "docs/template.md": 'A document: "Your first page".',
+    "docs/broken.md": 'A document: "Never closed".',
+  });
+});
+
+test("RepoPolis knows for which files it can't tell who uses them", async () => {
+  const map = await mapOf({ "a.ts": "export const a = 1;\n", "styles.css": "a { color: red }\n", "settings.json": "{}\n", "init.lua": "return {}\n", "build.sh": "echo hi\n", "main.tf": "variable \"a\" {}\n", "README.md": "# Hello\n", ".vimrc": "set nu\n" });
+  assert.deepEqual(map.files.filter((f) => !knowsUsers(f)).map((f) => f.path).sort(), ["README.md", "build.sh", "init.lua", "main.tf"]);
 });

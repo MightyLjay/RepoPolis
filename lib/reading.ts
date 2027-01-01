@@ -2,6 +2,7 @@
 // RepoPolis doesn't read, such as Lua. "You Don't Know JS" is a book in 50 documents, so its first tour shouldn't end at the readme.
 import { plainFolderName } from "./city/signs.ts";
 import { isSupporting, isUnread } from "./files.ts";
+import { isAnyTitle } from "./opening.ts";
 import { dirOf } from "./paths.ts";
 import { hasFixedJob } from "./purpose.ts";
 import type { RepoFile, RepoMap } from "./types.ts";
@@ -17,8 +18,14 @@ const ENOUGH = 3;
 const MOST_FOLDERS = 3;
 /** Forms and settings of tools, what came with a library, and what a tool wrote. The ".vim" folder in someone's own settings is what the project is about. */
 const NOT_ITS_OWN = /(^|\/)(_?vendor|node_modules|third[-_]party)\/|(^|\/)\.(github|gitlab|circleci|husky|vscode|idea|agents|claude|cursor|changeset|devcontainer)\/|(^|\/)\.(git(ignore|attributes|modules|keep)|editorconfig|\w+ignore|npmrc|nvmrc|mailmap|all-contributorsrc)$|(^|[/._-])generated[._-]/i;
-/** Files that people write in languages that RepoPolis doesn't read, and settings like ".vimrc". */
-const WRITTEN = /\.(luau?|tf|hcl|vim|el|lisp|scm|rkt|cljs?|hs|mli?|exs?|erl|jl|r|rmd|pl|pm|tcl|coffee|zig|nim|nix|cr|d|sol|f|f90|for|asm|s|v|sv|vhdl?|pas|dpr|cob|groovy|mm?|fsx?|ps1|bat|fish|zsh|ksh|awk|tex|typ|org|scad|gitignore)$|(^|\/)\.[\w-]+$/i;
+/** Code in languages that RepoPolis doesn't read. */
+const UNREAD_CODE = /\.(luau?|tf|hcl|vim|el|lisp|scm|rkt|cljs?|hs|mli?|exs?|erl|jl|r|rmd|pl|pm|tcl|coffee|zig|nim|nix|cr|d|sol|f|f90|for|asm|s|v|sv|vhdl?|pas|dpr|cob|groovy|mm?|fsx?|ps1|bat|cmd|fish|zsh|ksh|awk|scad)$/i;
+/** Other things that people write, such as LaTeX, and settings like ".vimrc". */
+const WRITTEN = /\.(tex|typ|org|gitignore)$|(^|\/)\.[\w-]+$/i;
+const isUnreadCode = (f: RepoFile) => f.parsedBy === "none" && (f.language === "shell" || (f.language === "other" && UNREAD_CODE.test(f.path)));
+
+/** False when "no other file uses it" could be wrong: a Lua file can be used by another one, and a document can have links to it. */
+export const knowsUsers = (f: RepoFile) => f.language !== "markdown" && !isUnreadCode(f);
 
 const OF_A_TRANSLATION = /(^|\/)(translations?|i18n|l10n|locales?)\//i;
 /** "README-zh-Hans.md", "intro_pt-BR.md" and "intro.french.md", next to the same document without that. */
@@ -44,7 +51,7 @@ export function filesToRead(map: RepoMap, code: RepoFile[]): Reading | undefined
     const pieces = code.filter((f) => f.language !== "html").length;
     return documents.length >= ENOUGH && documents.length > pieces * 5 && linesOf(documents) > linesOf(code) * 10 ? { files: documents, kind: "document" } : undefined;
   }
-  const written = own.filter((f) => (f.language === "shell" || (f.language === "other" && WRITTEN.test(f.path))) && !isSupporting(f.path));
+  const written = own.filter((f) => (isUnreadCode(f) || (f.language === "other" && WRITTEN.test(f.path))) && !isSupporting(f.path));
   if (written.length >= ENOUGH && written.length > documents.length) return { files: written, kind: "file" };
   return documents.length >= ENOUGH ? { files: documents, kind: "document" } : undefined;
 }
@@ -55,8 +62,7 @@ function placeInBook(file: RepoFile): number | undefined {
   return number === undefined ? undefined : Number(number);
 }
 
-/** Many documents are only called "Index". */
-const titled = ({ language, about }: RepoFile) => (language === "markdown" && about && !/^(index|readme|contents|table of contents)$/i.test(about) ? ` It's called "${about.replaceAll('"', "'")}".` : "");
+const titled = ({ language, about }: RepoFile) => (language === "markdown" && about && !isAnyTitle(about) ? ` It's called "${about.replaceAll('"', "'")}".` : "");
 
 const longest = (files: RepoFile[]) => files.reduce((a, b) => (b.lines > a.lines ? b : a));
 
