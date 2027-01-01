@@ -7,7 +7,7 @@ import { isUnread, mediaKind } from "../lib/files.ts";
 import type { Purpose } from "../lib/purpose.ts";
 import type { District, RepoFile, RepoMap } from "../lib/types.ts";
 import { howUsedShort, usageOf } from "../lib/usage.ts";
-import { count, fileSize, partOnly } from "../lib/words.ts";
+import { count, fileSize, notInDownload, partOnly } from "../lib/words.ts";
 import { FileGuide } from "./file-guide.tsx";
 import { LongName } from "./long-name.tsx";
 
@@ -98,12 +98,13 @@ export function ListView({ map, labels, purposes, atGuide, explainFolder, onGo }
         <Stat label="Roads" value={s.edges} detail={roadKinds.join(", ")} />
       </div>
 
-      {(roads.estimated > 0 || s.truncated || s.parserNote) && (
+      {(roads.estimated > 0 || s.truncated || s.parserNote || s.keptOut) && (
         <p className="note">
           {s.parserNote ??
             (roads.estimated > 0 &&
               `${roads.estimated.toLocaleString()} of ${count(s.edges, "road")} ${roads.estimated === 1 ? "is an estimate" : "are estimates"}, found by searching the text, so double-check before relying on ${roads.estimated === 1 ? "it" : "them"}.`)}
           {s.truncated && ` ${partOnly(s)}`}
+          {s.keptOut && ` ${notInDownload(s.keptOut)}`}
         </p>
       )}
 

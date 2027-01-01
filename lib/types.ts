@@ -127,6 +127,8 @@ export interface RepoMap {
     truncated: boolean;
     /** How many files that is. */
     notMapped?: number;
+    /** Folders and files that the project keeps out of its downloads, so we never saw them. "*" when that's nearly everything. */
+    keptOut?: string[];
     parserNote?: string;
   };
   districts: District[];

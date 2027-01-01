@@ -12,10 +12,10 @@ const READING_MS = { least: 5_000, most: 25_000 };
 export async function mapGitHubRepo(ref: RepoRef, newest?: boolean): Promise<{ map: RepoMap; repo: FetchedRepo }> {
   const start = Date.now();
   const repo = await fetchGitHubRepo(ref, newest);
-  const { owner, name, commit, files, skipped, tooMany, leftOut, codes } = repo;
+  const { owner, name, commit, files, skipped, tooMany, leftOut, keptOut, codes } = repo;
   const left = TOTAL_MS - (Date.now() - start);
   const map = await buildRepoMap(
-    { repo: { source: "github", owner, name, ref: repo.ref, commit, url: `https://github.com/${owner}/${name}` }, files, skipped, tooMany, leftOut, codes },
+    { repo: { source: "github", owner, name, ref: repo.ref, commit, url: `https://github.com/${owner}/${name}` }, files, skipped, tooMany, leftOut, keptOut, codes },
     nodeParser,
     Math.min(READING_MS.most, Math.max(READING_MS.least, left)),
   );

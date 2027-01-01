@@ -4,6 +4,7 @@ import { FIRST_BYTES, LIMITS, looksBinary, mediaKind, skipsFile, toSourceFiles, 
 import { chooseFiles, type Found } from "./folders.ts";
 import { isUnityNote, NOTE_BYTES, readUnityNote, type UnityCodes } from "./games.ts";
 import { possibleRefs, type RepoRef } from "./github-url.ts";
+import { ATTRIBUTES, findKeptOut, LONGEST_ATTRIBUTES } from "./kept-out.ts";
 import { Problem } from "./problem.ts";
 import type { SourceFile } from "./types.ts";
 
@@ -15,6 +16,8 @@ export interface FetchedRepo extends RepoRef {
   skipped: number;
   tooMany: number;
   leftOut: LeftOut[];
+  /** What the project keeps out of its downloads, and we couldn't get another way. */
+  keptOut: string[];
   codes: UnityCodes;
 }
 
@@ -105,18 +108,23 @@ export async function fetchGitHubRepo(repo: RepoRef, newest = !repo.ref, token =
   // Then the files we chose. This way a repo of 600 MB never sits in memory as a whole.
   const list: Found[] = [];
   const codes: UnityCodes = new Map();
+  let attributes: string | undefined;
   const unread = (path: string, size: number) => skipsFile(path, size) || mediaKind(path) !== undefined;
   const { commit } = await readTarGz(gz, {
-    want: (path, size) => (isUnityNote(path) ? NOTE_BYTES : unread(path, size) ? 0 : FIRST_BYTES),
+    want: (path, size) => (isUnityNote(path) ? NOTE_BYTES : path === ATTRIBUTES ? LONGEST_ATTRIBUTES : unread(path, size) ? 0 : FIRST_BYTES),
     found: (path, size, start) => {
       list.push({ path, size, binary: looksBinary(start) });
       if (isUnityNote(path)) readUnityNote(path, start.toString("latin1"), codes);
+      if (path === ATTRIBUTES) attributes = start.toString("utf8");
     },
   });
+  const late = await findKeptOut({ ...repo, source: "github", ref: ref || "HEAD", commit }, attributes, list.map((f) => f.path));
+  list.push(...late.files.map(({ path, size, data }) => ({ path, size, binary: looksBinary(data) })));
   const { files: chosen, ...rest } = chooseFiles(list, true);
 
   const wanted = new Set(chosen.filter((f) => !mediaKind(f.path)).map((f) => f.path));
   const entries: RawFile[] = chosen.filter((f) => mediaKind(f.path)).map((f) => ({ path: f.path, size: f.size, data: new Uint8Array() }));
+  entries.push(...late.files.filter((f) => wanted.delete(f.path)));
   await readTarGz(gz, {
     want: (path, size) => (wanted.has(path) ? size : 0),
     found: (path, size, data) => wanted.delete(path) && entries.push({ path, size, data: Buffer.from(data) }),
@@ -124,5 +132,5 @@ export async function fetchGitHubRepo(repo: RepoRef, newest = !repo.ref, token =
   const { files } = toSourceFiles(entries);
   // Only lockfiles, binary files or files too big to read. An empty city wouldn't say why.
   if (!files.length) throw new Problem(`There's nothing to map in ${repo.owner}/${repo.name}. It has no code, web pages or pictures that RepoPolis can read.`, 422);
-  return { ...repo, ref: ref || "default branch", commit, files, codes, ...rest };
+  return { ...repo, ref: ref || "default branch", commit, files, codes, keptOut: late.missing, ...rest };
 }

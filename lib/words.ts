@@ -30,6 +30,15 @@ export function namesOfFiles(paths: string[], files: { path: string }[]): Map<st
 export const partOnly = ({ notMapped }: { notMapped?: number }) =>
   `This project is very big, so ${notMapped ? count(notMapped, "file") : "a part of it"} ${notMapped && notMapped > 1 ? "aren't" : "isn't"} on the map. Sample files and tests were left out first.`;
 
+const MOST_NAMES = 4;
+/** What a visitor should know about a project that keeps a part of itself out of its downloads (see kept-out.ts). */
+export function notInDownload(names: string[]): string {
+  if (names.includes("*")) return "The project puts only a part of its files in its downloads, so the rest can't be on this map.";
+  const shown = names.slice(0, names.length > MOST_NAMES + 1 ? MOST_NAMES : names.length), more = names.length - shown.length;
+  const all = more ? [...shown, `${more} more`] : shown;
+  return `The project keeps ${all.length > 1 ? `${all.slice(0, -1).join(", ")} and ${all.at(-1)}` : all[0]} out of its downloads, so ${names.length > 1 ? "they" : "it"} can't be on this map.`;
+}
+
 export const nameOfFile = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 export const isReadme = ({ path }: { path: string }) => /^readme/i.test(nameOfFile(path));
 /** True in a folder with the name of the project itself, such as "packages/zod" in Zod. */

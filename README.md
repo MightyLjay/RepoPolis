@@ -69,6 +69,7 @@ Each run saves `maps/<owner>-<repo>.json`.
 | `lib/branches.ts` | Asks GitHub which commit a branch is at, so a map we made before doesn't have to be made again |
 | `lib/map-github.ts` | From a GitHub link to a finished map, within the time a server gets |
 | `lib/github.ts` | Downloads the whole repo as one `.tar.gz` (one request, not one per file) |
+| `lib/kept-out.ts` | Finds what a project keeps out of its downloads with `export-ignore`, fetches the files it can, and tells about the rest |
 | `lib/tar.ts` | Unpacks it a little at a time, with no extra packages, so a big repo never fills the memory |
 | `lib/folders.ts` | Tells the folders that tools made, like `node_modules`, from a project's own folders with the same name. Keeps the names of libraries, built files and PDFs in case a page links to them |
 | `lib/copied-libraries.ts` | Tells a copy of a library, such as jQuery or CKEditor, from a project's own files for the browser |

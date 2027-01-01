@@ -12,6 +12,10 @@ import { count, isInFolder, isReadme, nameOfFile, namesOfFiles } from "./words.t
 
 export function answerBySearch(map: RepoMap, question: string): Answer {
   const good = goodMatches(map, question);
+  // Guzzle keeps its tests out of its downloads. Files with "test" somewhere in them would be a wrong answer then.
+  if (/\btest(s|ed|ing)?\b/i.test(question) && map.stats.keptOut?.some((path) => isTest(`${path}/`)) && !good.some((m) => m.called || isTest(m.file.path))) {
+    return { question, text: "The project has tests, but keeps them out of its downloads. So they can't be on this map.", stops: [], diagram: null, by: "search" };
+  }
   // "How does this work?" names nothing in particular, so show the most important places.
   if (!good.length && isGeneral(question)) return { ...highlightsTour(map), question };
   // What the question calls by its name comes first. That's what someone wants to see.

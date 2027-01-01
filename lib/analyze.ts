@@ -30,6 +30,8 @@ export interface AnalyzeInput {
   tooMany?: number;
   /** Files that weren't read. The ones a page links to still get a building. */
   leftOut?: LeftOut[];
+  /** What the project keeps out of its downloads (see kept-out.ts). */
+  keptOut?: string[];
   /** In a game made with Unity, the files by the code that its scenes use for them. */
   codes?: UnityCodes;
 }
@@ -183,6 +185,7 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
       languages: sortCounts(languages),
       truncated: (input.tooMany ?? 0) > 0,
       ...(input.tooMany ? { notMapped: input.tooMany } : {}),
+      ...(input.keptOut?.length ? { keptOut: input.keptOut } : {}),
       ...(hurried || unopened ? { hurried: hurried + unopened } : {}),
       parserNote: [parser.note(), tooBig, tooLate].filter(Boolean).join(" ") || undefined,
     },

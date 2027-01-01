@@ -4,7 +4,7 @@ import { memo, useEffect, useRef, useState, type RefObject } from "react";
 import { legendKey } from "../lib/city/legend.ts";
 import { MOST_ROADS } from "../lib/city/roads.ts";
 import type { RepoMap } from "../lib/types.ts";
-import { count, partOnly } from "../lib/words.ts";
+import { count, notInDownload, partOnly } from "../lib/words.ts";
 import type { CameraHandle } from "./city/camera.tsx";
 import { useMedia } from "./use-media.ts";
 
@@ -83,8 +83,8 @@ export const Legend = memo(function Legend({ map, layer, onLayer, camera, quiet 
               {types.has("media") && <li><span className="road-line road-media" aria-hidden />shows an image or font</li>}
               {estimated > 0 && <li><span className="road-line estimated" aria-hidden />estimated, {count(estimated, "road")}</li>}
             </ul>
-            {(map.stats.truncated || map.stats.parserNote) && (
-              <p className="muted small">{map.stats.parserNote} {map.stats.truncated && partOnly(map.stats)}</p>
+            {(map.stats.truncated || map.stats.parserNote || map.stats.keptOut) && (
+              <p className="muted small">{map.stats.parserNote} {map.stats.truncated && partOnly(map.stats)} {map.stats.keptOut && notInDownload(map.stats.keptOut)}</p>
             )}
           </div>
         )}
