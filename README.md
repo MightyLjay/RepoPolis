@@ -129,6 +129,7 @@ Questions, explanations and tours:
 | `lib/famous-files.ts` | The names that mean the same in every project, such as `package.json` or `App.config`, with a sentence for each |
 | `components/file-guide.tsx`, `components/explain-folder.tsx` | The list of all files with their purpose, and the button that lets the AI explain a folder |
 | `lib/copies.ts` | Knows which files are the same in more than one folder, so that a tour shows such a file once |
+| `lib/reading.ts` | Chooses the stops of a first tour for a project that people read, such as a book or a guide |
 | `lib/relevant.ts`, `lib/local-answer.ts` | Find the files a question is about, and answer from the map alone when there's no AI |
 | `lib/own-questions.ts` | Makes example questions out of the names in a project: `add_patient` gives "How is a patient added?" |
 | `lib/ai/context.ts` | Picks the few parts of the code the AI gets to see. For a picked folder this runs in the browser |

@@ -164,6 +164,9 @@ function purposeOf(file: RepoFile, roads: Around): Purpose {
 /** What the author wrote about a file. The title of a page or a document isn't a sentence, so that one gets a sentence around it. */
 export const authorsWords = (file: RepoFile) => ((["markdown", "html", "notebook"].includes(file.language) && pageRole(file.path) !== "part") || file.library || byName(file) ? undefined : file.about);
 
+/** True for a file with a name that means the same in every project, such as a licence or the settings of a tool. */
+export const hasFixedJob = (file: RepoFile) => !!byName(file);
+
 function byName({ path, language }: RepoFile): string | undefined {
   const name = nameOfFile(path).toLowerCase();
   if (isSecretFile(path)) return "Settings that can hold passwords or keys. RepoPolis never sends it to the AI.";

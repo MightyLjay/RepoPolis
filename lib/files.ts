@@ -194,7 +194,7 @@ export function besideTheCode({ repo, files }: Pick<RepoMap, "repo" | "files">):
   if (!files.some((f) => WEBSITE.test(f.path))) return isSupporting;
   // import { initTRPC } from "@trpc/server", in "examples/minimal/server/index.ts"
   const isOwn = (taken: string) => taken.split("/", 2).some((part, i) => (i === 0 || taken.startsWith("@")) && plainName(part) === name);
-  const isAbout = files.some(({ path, parsedBy, imports }) => /^examples?\//i.test(path) && !!name && imports.some((i) => !i.startsWith(".") && isOwn(i))) || files.some(({ path, parsedBy }) =>
+  const isAbout = files.some(({ path, imports }) => /^examples?\//i.test(path) && !!name && imports.some((i) => !i.startsWith(".") && isOwn(i))) || files.some(({ path, parsedBy }) =>
     WEBSITE.test(path) ? /^[^/]+\/docusaurus\.config\.\w+$/.test(path) : parsedBy !== "none" && !isSupporting(path) && plainName(path.replace(/\.[^./]+$/, "")) === name);
   return isAbout ? (path) => isSupporting(path) || WEBSITE.test(path) : isSupporting;
 }
