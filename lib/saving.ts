@@ -50,6 +50,14 @@ const TABLES = /(^|\/)(schema\.(prisma|sql|rb)|structure\.sql)$/;
 const NOW_AND_THEN = /(^|[/_.-])(migrations?|migrate|migrator|seeds?|seeders?|fixtures?|concerns|mocks?|fakes?|populate\w*)([/_.-]|$)|(seed|seeder|initiali[sz]er|exception|error)\.\w+$|(^|\/)(Test|Mock)[A-Z]/i;
 /** "db.ts" and "dbConnection.js" are about the database, when other files show that there is one. */
 const NAMED_SO = /^(db|database|mongo|mongodb|mongoose|prisma|sql)$|^(db|database)[-_ ]?(conn|con|connect|connection|config|helper|util|utils|manager|handler|context)$|^connect\b.*\b(db|database|mongo)$/;
+/** Small projects often keep everything in a file. What's called a database does that when it uses these, and nothing that could send the data somewhere else. */
+const IN_A_FILE: Record<string, [writes: RegExp, tools: RegExp]> = {
+  javascript: [/^(node:)?fs(\/promises|-extra)?$|^lowdb\b/, /^(node:)?(fs|path|url|os|util|crypto|events)(\/promises|-extra)?$|^lowdb\b|^(uuid|nanoid|lodash)$/],
+  python: [/^(json|pickle|csv|shelve|tinydb)\b/, /^(json|pickle|csv|shelve|tinydb|os|sys|io|re|pathlib|shutil|tempfile|datetime|time|uuid|typing|dataclasses|collections|threading|logging|copy|hashlib|random|functools|contextlib|enum|abc|__future__)\b/],
+  java: [/^java\.(io|nio)\b/, /^java\.(io|nio|util|time|text|math|lang)\b/],
+};
+/** Someone runs these once, or to see if it works. */
+const ONCE = /(^|\/)scripts?\/[^/]+\.(py|[cm]?[jt]s|rb)$|(^|\/)((test|debug|backfill|dump|fix)[-_]|(check|count|show|drop|clear|reset)[-_]?(db|database|conn(ection)?|tables?|schema|columns?)(?![a-z]))[^/]*$/;
 
 /** In Java a class with these describes what's saved: an owner, a pet. Unless its name says that it does something. */
 const ENTITY = /^((jakarta|javax)\.persistence|org\.hibernate|androidx\.room)\b/m;
@@ -81,12 +89,19 @@ export function savingFiles(map: RepoMap): Map<string, Saving> {
     else if (web?.is === "connection") add(CONNECTS, 1.3);
     else if ((packages && file.external.some((name) => packages.test(name) && !(name === "java.sql" && hasOnlyItsTypes(file)))) || (language === "javascript" && file.imports.some((name) => DATABASES_OF_FIREBASE.test(name))) || (/^(c_sharp|visual_basic)$/.test(language) && file.imports.some((name) => DATABASES_OF_NET.test(name))) || BY_PLACE[language]?.test(path)) {
       const does = [name, path.split("/").at(-2) ?? ""].map((word) => JOBS.find(([job]) => job.test(lastWord(word)))?.[1]).find(Boolean)
-        ?? (isNamedSo ? CONNECTS : saves ? writes(saves) : ENTITY.test(file.external.join("\n")) && !WORKS_FOR.test(name) ? DESCRIBES : WORKS);
+        ?? (isNamedSo || lastWord(name) === "database" ? CONNECTS : saves ? writes(saves) : ENTITY.test(file.external.join("\n")) && !WORKS_FOR.test(name) ? DESCRIBES : WORKS);
       add(does, does === WORKS ? 0.8 : does === DESCRIBES ? 0.9 : does === CONNECTS ? 1.3 : 1);
     } else if (saves) add(writes(saves), 0.8);
   }
   if (saving.size) for (const file of map.files) {
     if (!saving.has(file.path) && file.parsedBy !== "none" && file.bytes && !file.made && !file.library && isCalledDatabase(nameOfFile(file.path).replace(/\.\w+$/, "")) && !isSupporting(file.path) && !isTest(file.path)) saving.set(file.path, { does: WORKS, tells: 1.1 });
   }
+  if (!saving.size) for (const file of map.files) {
+    const [writes, tools] = IN_A_FILE[languageOf(file)] ?? [];
+    if (writes && file.external.every((name) => tools!.test(name)) && !file.made && !file.library && isCalledDatabase(nameOfFile(file.path).replace(/\.\w+$/, "")) && !isSupporting(file.path) && !isTest(file.path) && !ONCE.test(file.path) && file.external.some((name) => writes.test(name))) saving.set(file.path, { does: "It keeps the data in a file.", tells: 1.3 });
+  }
+  // A screen shows what "db/category.dart" got for it, and a script changes the data once. The files that do the saving every day say more.
+  const isBeside = ({ path, onScreen }: RepoFile) => onScreen === "window" || onScreen === "screen" || ONCE.test(path), savers = map.files.filter((f) => saving.has(f.path));
+  if (savers.some((f) => !isBeside(f) && saving.get(f.path)!.tells > 0.5)) for (const f of savers) if (isBeside(f)) saving.get(f.path)!.tells *= 0.4;
   return saving;
 }

@@ -81,6 +81,48 @@ test("a question about one thing that's saved is about that thing", async () => 
   assert.doesNotMatch(text, /saving data/);
 });
 
+test("in an app, the files that do the saving come before the screens that show it", async () => {
+  const screen = (name: string) => `import 'package:flutter/material.dart';\nimport 'package:cloud_firestore/cloud_firestore.dart';\n\nclass ${name} extends StatelessWidget {\n  Widget build(BuildContext context) {\n    return Scaffold(body: Text('${name}'));\n  }\n  void saveData() {}\n}\n`;
+  const service = (name: string) => `import 'package:cloud_firestore/cloud_firestore.dart';\n\nclass ${name}Service {\n  void create${name}() {}\n}\n`;
+  const screens = Object.fromEntries(["Cart", "Home", "Saved", "Data", "Detail", "Profile"].map((name) => [`lib/${name.toLowerCase()}_page.dart`, screen(name)]));
+  const db = Object.fromEntries(["Category", "Product", "User"].map((name) => [`lib/db/${name.toLowerCase()}.dart`, service(name)]));
+  const shown = await names({ ...screens, ...db });
+  assert.ok(Object.keys(db).every((path) => shown.includes(path.split("/").pop())), shown.join());
+  // When the screens do it all themselves, they are the answer.
+  assert.equal((await names(screens)).length, 6);
+});
+
+test("a script that someone runs once comes after the code that saves every day", async () => {
+  const bot = { "cogs/points.py": "import sqlite3\n\ndef add_points():\n    pass\n", "scripts/backfill_saved_data.py": "import sqlite3\n\ndef save_data():\n    pass\n", "check_db.py": "import sqlite3\n\ndef data():\n    pass\n" };
+  const saving = savingFiles(await mapOf(bot));
+  assert.ok(saving.get("cogs/points.py")!.tells > saving.get("scripts/backfill_saved_data.py")!.tells);
+  assert.ok(saving.get("cogs/points.py")!.tells > saving.get("check_db.py")!.tells);
+  assert.equal((await names(bot)).includes("points.py"), true);
+  // In plain PHP a form sends its data to "scripts/saveMember.php", and "check_login.php" is part of the site.
+  const php = savingFiles(await mapOf({ "connect.php": '<?php\n$conn = mysqli_connect("localhost", "root", "", "gym");\n', "scripts/saveMember.php": '<?php\ninclude "../connect.php";\n$name = $_POST["name"];\nmysqli_query($conn, "INSERT INTO members (name) VALUES (\'$name\')");\n', "check_login.php": '<?php\ninclude "connect.php";\n$name = $_POST["name"];\nmysqli_query($conn, "INSERT INTO visits (name) VALUES (\'$name\')");\n' }));
+  assert.equal(php.get("scripts/saveMember.php")!.tells, php.get("check_login.php")!.tells);
+  assert.equal(php.get("check_login.php")!.tells, 0.8);
+});
+
+test("a small project can keep its data in a file", async () => {
+  const inFile = { "server/db.js": 'const fs = require("fs");\nconst path = require("path");\nfunction save(data) { fs.writeFileSync(path.join("db.json"), JSON.stringify(data)); }\nmodule.exports = { save };\n', "src/data/films.js": "export const filmData = [];\nexport const savedData = [];\n" };
+  const { stops } = await answer(inFile);
+  assert.deepEqual(stops.map((s) => s.path), ["server/db.js"]);
+  assert.match(stops[0].caption, /^It keeps the data in a file\./);
+  assert.ok(savingFiles(await mapOf({ "database.py": "import json\nimport os\n\ndef save():\n    pass\n" })).has("database.py"));
+  // This one sends it somewhere else, so we can't tell. And with a real database, that's the answer.
+  assert.equal(savingFiles(await mapOf({ "database.py": "import json\nimport requests\n\ndef save():\n    pass\n" })).size, 0);
+  assert.equal(savingFiles(await mapOf({ ...inFile, ...shop })).get("server/db.js")?.does, "It works with the database.");
+});
+
+test("in an app for Android or Flutter, the class called database opens it", async () => {
+  const saving = savingFiles(await mapOf({
+    "app/src/main/java/com/notes/data/AppDatabase.kt": "package com.notes.data\n\nimport androidx.room.Database\nimport androidx.room.RoomDatabase\n\n@Database(entities = [Note::class], version = 1)\nabstract class AppDatabase : RoomDatabase() {\n  abstract fun noteDao(): NoteDao\n}\n",
+    "app/src/main/java/com/notes/data/Note.kt": "package com.notes.data\n\nimport androidx.room.Entity\n\n@Entity\ndata class Note(val id: Int)\n",
+  }));
+  assert.deepEqual([...saving.values()].map((s) => s.does), ["It connects the code to the database.", "It describes what the data looks like."]);
+});
+
 test("finding what saves data stays quick with strange names", async () => {
   const map = await mapOf(shop);
   const file = map.files.find((f) => f.path.endsWith("db.js"))!;
