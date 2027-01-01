@@ -123,10 +123,45 @@ test("in an app for Android or Flutter, the class called database opens it", asy
   assert.deepEqual([...saving.values()].map((s) => s.does), ["It connects the code to the database.", "It describes what the data looks like."]);
 });
 
+test("settings on a phone aren't a database, and come after the real one", async () => {
+  const file = (name: string, tool: string, does: string) => `import 'package:${tool}/${tool}.dart';\n\nclass ${name} {\n  void ${does}() {}\n}\n`;
+  const settings = { "lib/excel_report.dart": file("ExcelReport", "shared_preferences", "saveDataReport"), "lib/language_data.dart": file("LanguageData", "shared_preferences", "saveLanguage"), "lib/theme_data.dart": file("ThemeDataSaver", "get_storage", "saveTheme") };
+  const sqlite = Object.fromEntries(["order", "person", "price", "stock", "visit", "wish"].map((name) => [`lib/data/sqlite_${name}_repository.dart`, file(`Sqlite${name}Repository`, "sqflite_sqlcipher", "save")]));
+  assert.deepEqual(await names({ ...settings, ...sqlite }), Object.keys(sqlite).map((path) => path.split("/").pop()));
+  // In a small app it can be all there is.
+  const { stops } = await answer(settings);
+  assert.equal(stops.length, 3);
+  for (const { caption } of stops) assert.match(caption, /^It works with what's kept on the device itself\. /);
+  // The same in a browser, and in React Native.
+  const js = (tool: string) => `import storage from "${tool}";\nexport const saveData = () => storage;\n`;
+  const saving = savingFiles(await mapOf({ "src/a.ts": js("localforage"), "src/b.ts": js("@react-native-async-storage/async-storage"), "src/c.ts": js("better-sqlite3"), "src/d.ts": js("localforage") + 'import sql from "better-sqlite3";\nexport const both = sql;\n' }));
+  assert.deepEqual([...saving].map(([path, { does }]) => [path, /device/.test(does)]), [["src/a.ts", true], ["src/b.ts", true], ["src/c.ts", false], ["src/d.ts", false]]);
+});
+
+test("a repository counts when it uses the database through another file", async () => {
+  const app = {
+    "lib/core/database.dart": "import 'package:drift/drift.dart';\n\nclass AppDatabase {\n  void open() {}\n}\n",
+    "lib/notes/note_local_datasource.dart": "import '../core/database.dart';\n\nclass NoteLocalDatasource {\n  void saveNote() {}\n}\n",
+    "lib/notes/note_repository_impl.dart": "import 'note_local_datasource.dart';\n\nclass NoteRepositoryImpl {\n  void saveNote() {}\n}\n",
+    // This one asks a server, and this one only passes the others on.
+    "lib/news/news_repository.dart": "import 'package:http/http.dart';\n\nclass NewsRepository {\n  void getNews() {}\n}\n",
+    "lib/notes/repository.dart": "export '../core/database.dart';\nexport 'note_repository_impl.dart';\n",
+  };
+  const saving = savingFiles(await mapOf(app));
+  assert.deepEqual([...saving].map(([path, { does }]) => `${path.split("/").pop()}: ${does}`).sort(), ["database.dart: It connects the code to the database.", "note_local_datasource.dart: It reads and writes the data.", "note_repository_impl.dart: It reads and writes the data."]);
+});
+
+test("what prepares tests, and a script in Dart, comes after the rest", async () => {
+  const js = 'import storage from "better-sqlite3";\nexport const saveData = () => storage;\n', dart = "import 'package:cloud_firestore/cloud_firestore.dart';\n\nvoid saveData() {}\n";
+  const saving = savingFiles(await mapOf({ "src/orders.ts": js, "jest.setup.ts": js, "lib/orders.dart": dart, "scripts/add_test_user.dart": dart }));
+  const tells = (path: string) => saving.get(path)?.tells ?? 0;
+  assert.ok(tells("src/orders.ts") > tells("jest.setup.ts") && tells("lib/orders.dart") > tells("scripts/add_test_user.dart"));
+});
+
 test("finding what saves data stays quick with strange names", async () => {
   const map = await mapOf(shop);
   const file = map.files.find((f) => f.path.endsWith("db.js"))!;
-  const strange = ["connect db ".repeat(9_000), "_populate".repeat(11_000), "Repository".repeat(10_000), "db_".repeat(33_000), "A".repeat(100_000)];
-  const files = ["js", "java", "cs", "py"].flatMap((ending) => strange.map((name) => ({ ...file, path: `${name}.${ending}`, external: [name, `mongoose/${name}`] })));
+  const strange = ["connect db ".repeat(9_000), "_populate".repeat(11_000), "Repository".repeat(10_000), "db_".repeat(33_000), "A".repeat(100_000), "data_source_impl_".repeat(6_000), "jest-".repeat(20_000)];
+  const files = ["js", "java", "cs", "py", "dart"].flatMap((ending) => strange.map((name) => ({ ...file, path: `${name}.${ending}`, external: [name, `mongoose/${name}`] })));
   assert.ok(quickest(600, () => () => savingFiles({ ...map, files })) < 600);
 });

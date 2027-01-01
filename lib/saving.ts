@@ -12,7 +12,7 @@ export interface Saving {
   does: string;
 }
 
-const CONNECTS = "It connects the code to the database.", DESCRIBES = "It describes what the data looks like.", WORKS = "It works with the database.";
+const CONNECTS = "It connects the code to the database.", DESCRIBES = "It describes what the data looks like.", WORKS = "It works with the database.", ON_DEVICE = "It works with what's kept on the device itself.";
 /** What such a file does, by the last word of its name, or else of the folder it's in. */
 const JOBS: [name: RegExp, does: string][] = [
   [/^(connections?|connect|dbconnect|dbconnection|conn)$/, CONNECTS],
@@ -21,15 +21,17 @@ const JOBS: [name: RegExp, does: string][] = [
 ];
 /** Packages that a file only uses to save something, and to get it back. */
 const DATABASES: Record<string, RegExp> = {
-  javascript: /^(mongoose|mongodb|mysql2?|pg|pg-promise|postgres|sqlite3|better-sqlite3|mssql|oracledb|sequelize|knex|typeorm|objection|@mikro-orm\/.+|@prisma\/client|drizzle-orm|redbean-node|@nestjs\/(typeorm|mongoose|sequelize)|@libsql\/client|@neondatabase\/serverless|@vercel\/postgres|@planetscale\/database|@electric-sql\/pglite|@supabase\/supabase-js|(node-|react-native-)?appwrite|@react-native-firebase\/(firestore|database)|nedb|lowdb|dexie|idb|idb-keyval|localforage|expo-sqlite|@react-native-async-storage\/async-storage)(\/.+)?$/,
-  python: /^(sqlite3|sqlalchemy|flask_sqlalchemy|sqlmodel|pymongo|motor|mongoengine|flask_pymongo|psycopg2?|asyncpg|aiosqlite|aiosql|aiomysql|pymysql|MySQLdb|mysql|flask_mysqldb|peewee|tortoise|pony|supabase)\b/,
+  javascript: /^((node|bun):sqlite|kysely|mongoose|mongodb|mysql2?|pg|pg-promise|postgres|sqlite3|better-sqlite3|mssql|oracledb|sequelize|knex|typeorm|objection|@mikro-orm\/.+|@prisma\/client|drizzle-orm|redbean-node|@nestjs\/(typeorm|mongoose|sequelize)|@libsql\/client|@neondatabase\/serverless|@vercel\/postgres|@planetscale\/database|@electric-sql\/pglite|@supabase\/supabase-js|(node-|react-native-)?appwrite|@react-native-firebase\/(firestore|database)|nedb|lowdb|dexie|idb|idb-keyval|localforage|expo-sqlite|@react-native-async-storage\/async-storage)(\/.+)?$/,
+  python: /^(sqlite3|sqlalchemy|flask_sqlalchemy|sqlmodel|pymongo|motor|mongoengine|flask_pymongo|psycopg2?|asyncpg|aiosqlite|aiosql|aiomysql|pymysql|MySQLdb|mysql|flask_mysqldb|peewee|tortoise|pony|supabase|duckdb)\b/,
   java: /^(java\.sql|javax\.sql|(jakarta|javax)\.persistence|org\.hibernate|org\.jooq|org\.mybatis|com\.mongodb|androidx\.room|android\.database|io\.realm)\b/,
-  go: /^(database\/sql|gorm\.io\/.+|go\.mongodb\.org\/.+|github\.com\/(jinzhu\/gorm|jmoiron\/sqlx|jackc\/pgx|mattn\/go-sqlite3|go-sql-driver\/mysql|lib\/pq|uptrace\/bun)(\/.+)?)$/,
+  go: /^(database\/sql|modernc\.org\/sqlite|gorm\.io\/.+|go\.mongodb\.org\/.+|github\.com\/(jinzhu\/gorm|jmoiron\/sqlx|jackc\/pgx|mattn\/go-sqlite3|go-sql-driver\/mysql|lib\/pq|uptrace\/bun)(\/.+)?)$/,
   rust: /^(diesel|diesel_async|sqlx|sea_orm|rusqlite|mongodb|tokio_postgres|deadpool_postgres|r2d2_\w+)$/,
   c_sharp: /^(Npgsql|Dapper|MongoDB|SQLite|MySql)\b/,
   swift: /^(CoreData|SwiftData|RealmSwift|GRDB|SQLite)$/,
-  dart: /^(sqflite|cloud_firestore|firebase_database|hive|hive_flutter|isar|drift|shared_preferences)$/,
+  dart: /^(sqflite(_\w+)?|sqlite3|sqlite_async|cloud_firestore|firebase_database|hive(_ce)?(_flutter)?|isar(_\w+)?|drift(_flutter)?|moor(_flutter)?|floor|objectbox|realm(_dart)?|sembast(_\w+)?|mongo_dart|postgres|mysql1|mysql_client|supabase(_flutter)?|shared_preferences|get_storage)$/,
 };
+/** These only keep small things under a name, on the phone or in the browser: a few settings, and in a small app all there is. */
+const KEEPS_ON_DEVICE = /^(shared_preferences|get_storage|localforage|idb-keyval|@react-native-async-storage\/async-storage)$/;
 /** Of these only the whole name says it: an app can use Firebase for its database, or only to log people in. */
 const DATABASES_OF_FIREBASE = /^@?firebase\/(firestore|database)(\/|$)/;
 /** An editor adds "import java.sql.Struct" by itself when someone writes "struct", and a date isn't a database yet. */
@@ -49,7 +51,7 @@ const TABLES = /(^|\/)(schema\.(prisma|sql|rb)|structure\.sql)$/;
 /** These fill a database once, or change it step by step, or tell what went wrong. */
 const NOW_AND_THEN = /(^|[/_.-])(migrations?|migrate|migrator|seeds?|seeders?|fixtures?|concerns|mocks?|fakes?|populate\w*)([/_.-]|$)|(seed|seeder|initiali[sz]er|exception|error)\.\w+$|(^|\/)(Test|Mock)[A-Z]/i;
 /** "db.ts" and "dbConnection.js" are about the database, when other files show that there is one. */
-const NAMED_SO = /^(db|database|mongo|mongodb|mongoose|prisma|sql)$|^(db|database)[-_ ]?(conn|con|connect|connection|config|helper|util|utils|manager|handler|context)$|^connect\b.*\b(db|database|mongo)$/;
+const NAMED_SO = /^(db|database|mongo|mongodb|mongoose|prisma|sql)$|^(db|database)[-_ ]?(conn|con|connect|connection|config|helper|util|utils|manager|handler|context|provider|service|client)$|^connect\b.*\b(db|database|mongo)$/;
 /** Small projects often keep everything in a file. What's called a database does that when it uses these, and nothing that could send the data somewhere else. */
 const IN_A_FILE: Record<string, [writes: RegExp, tools: RegExp]> = {
   javascript: [/^(node:)?fs(\/promises|-extra)?$|^lowdb\b/, /^(node:)?(fs|path|url|os|util|crypto|events)(\/promises|-extra)?$|^lowdb\b|^(uuid|nanoid|lodash)$/],
@@ -57,11 +59,14 @@ const IN_A_FILE: Record<string, [writes: RegExp, tools: RegExp]> = {
   java: [/^java\.(io|nio)\b/, /^java\.(io|nio|util|time|text|math|lang)\b/],
 };
 /** Someone runs these once, or to see if it works. */
-const ONCE = /(^|\/)scripts?\/[^/]+\.(py|[cm]?[jt]s|rb)$|(^|\/)((test|debug|backfill|dump|fix)[-_]|(check|count|show|drop|clear|reset)[-_]?(db|database|conn(ection)?|tables?|schema|columns?)(?![a-z]))[^/]*$/;
+const ONCE = /(^|\/)scripts?\/[^/]+\.(py|[cm]?[jt]s|rb|dart)$|(^|\/)(jest|vitest)[.-]setup\.\w+$|(^|\/)((test|debug|backfill|dump|fix)[-_]|(check|count|show|drop|clear|reset)[-_]?(db|database|conn(ection)?|tables?|schema|columns?)(?![a-z]))[^/]*$/;
 
 /** In Java a class with these describes what's saved: an owner, a pet. Unless its name says that it does something. */
 const ENTITY = /^((jakarta|javax)\.persistence|org\.hibernate|androidx\.room)\b/m;
 const WORKS_FOR = /(Service|Servlet|Controller|Config|Configuration|Manager|Util|Utils|Helper|Factory|Listener|Main|App|Application|Test)(Impl)?$/;
+
+/** In "folder_repository_impl.dart" nothing says which database it is, only the "database.dart" that it uses. */
+const NAMED_FOR_DATA = /(repository|repo|dao|data_?source)(_?impl)?$/i;
 
 /** "It adds to the table scores." */
 const writes = ({ how, tables }: Saves) =>
@@ -77,7 +82,7 @@ const languageOf = ({ language }: RepoFile) => ({ typescript: "javascript", tsx:
 
 /** The files that have a part in saving data. Empty for a project that keeps nothing, or that we can't tell it of. */
 export function savingFiles(map: RepoMap): Map<string, Saving> {
-  const saving = new Map<string, Saving>();
+  const saving = new Map<string, Saving>(), onDevice = new Set<string>();
   for (const file of map.files) {
     const { path, web } = file, saves = savesOf(file);
     if (!file.bytes || file.made || file.library || /\.d\.[cm]?ts$/.test(path) || isSupporting(path) || isTest(path)) continue;
@@ -88,20 +93,28 @@ export function savingFiles(map: RepoMap): Map<string, Saving> {
     if (TABLES.test(path)) add("It lists the tables of the database.");
     else if (web?.is === "connection") add(CONNECTS, 1.3);
     else if ((packages && file.external.some((name) => packages.test(name) && !(name === "java.sql" && hasOnlyItsTypes(file)))) || (language === "javascript" && file.imports.some((name) => DATABASES_OF_FIREBASE.test(name))) || (/^(c_sharp|visual_basic)$/.test(language) && file.imports.some((name) => DATABASES_OF_NET.test(name))) || BY_PLACE[language]?.test(path)) {
+      const used = packages ? file.external.filter((name) => packages.test(name)) : [], isOnDevice = used.length > 0 && used.every((name) => KEEPS_ON_DEVICE.test(name)) && !file.imports.some((name) => DATABASES_OF_FIREBASE.test(name));
+      if (isOnDevice) onDevice.add(path);
       const does = [name, path.split("/").at(-2) ?? ""].map((word) => JOBS.find(([job]) => job.test(lastWord(word)))?.[1]).find(Boolean)
-        ?? (isNamedSo || lastWord(name) === "database" ? CONNECTS : saves ? writes(saves) : ENTITY.test(file.external.join("\n")) && !WORKS_FOR.test(name) ? DESCRIBES : WORKS);
-      add(does, does === WORKS ? 0.8 : does === DESCRIBES ? 0.9 : does === CONNECTS ? 1.3 : 1);
+        ?? (isOnDevice ? ON_DEVICE : isNamedSo || lastWord(name) === "database" ? CONNECTS : saves ? writes(saves) : ENTITY.test(file.external.join("\n")) && !WORKS_FOR.test(name) ? DESCRIBES : WORKS);
+      add(does, does === WORKS || does === ON_DEVICE ? 0.8 : does === DESCRIBES ? 0.9 : does === CONNECTS ? 1.3 : 1);
     } else if (saves) add(writes(saves), 0.8);
   }
   if (saving.size) for (const file of map.files) {
     if (!saving.has(file.path) && file.parsedBy !== "none" && file.bytes && !file.made && !file.library && isCalledDatabase(nameOfFile(file.path).replace(/\.\w+$/, "")) && !isSupporting(file.path) && !isTest(file.path)) saving.set(file.path, { does: WORKS, tells: 1.1 });
   }
+  // A repository uses a data source, and that one uses the database. Without a name of its own, a file only passes others on.
+  const named = saving.size ? map.files.filter((f) => !saving.has(f.path) && f.symbols?.length && !f.made && !f.library && NAMED_FOR_DATA.test(nameOfFile(f.path).replace(/\.\w+$/, "")) && !isSupporting(f.path) && !isTest(f.path) && !NOW_AND_THEN.test(f.path)) : [];
+  for (let step = 0; step < 2 && named.length; step++) {
+    const names = new Set(named.map((f) => f.path));
+    for (const path of new Set(map.edges.filter((e) => e.type === "import" && names.has(e.from) && saving.has(e.to) && !onDevice.has(e.to)).map((e) => e.from))) saving.set(path, { does: "It reads and writes the data.", tells: 1 });
+  }
   if (!saving.size) for (const file of map.files) {
     const [writes, tools] = IN_A_FILE[languageOf(file)] ?? [];
     if (writes && file.external.every((name) => tools!.test(name)) && !file.made && !file.library && isCalledDatabase(nameOfFile(file.path).replace(/\.\w+$/, "")) && !isSupporting(file.path) && !isTest(file.path) && !ONCE.test(file.path) && file.external.some((name) => writes.test(name))) saving.set(file.path, { does: "It keeps the data in a file.", tells: 1.3 });
   }
-  // A screen shows what "db/category.dart" got for it, and a script changes the data once. The files that do the saving every day say more.
-  const isBeside = ({ path, onScreen }: RepoFile) => onScreen === "window" || onScreen === "screen" || ONCE.test(path), savers = map.files.filter((f) => saving.has(f.path));
+  // A screen shows what "db/category.dart" got for it, a script changes the data once, and a phone keeps a few settings itself. The files that do the saving every day say more.
+  const isBeside = ({ path, onScreen }: RepoFile) => onScreen === "window" || onScreen === "screen" || ONCE.test(path) || onDevice.has(path), savers = map.files.filter((f) => saving.has(f.path));
   if (savers.some((f) => !isBeside(f) && saving.get(f.path)!.tells > 0.5)) for (const f of savers) if (isBeside(f)) saving.get(f.path)!.tells *= 0.4;
   return saving;
 }
