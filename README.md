@@ -135,6 +135,7 @@ Questions, explanations and tours:
 | `lib/starter-readmes.ts` | Knows the readme that a toolkit such as Vite puts in every new project, which says nothing about the project |
 | `lib/starter-tests.ts` | Knows the sample test that a toolkit such as Laravel or Flutter puts in every new project, which tests nothing of the project |
 | `lib/front-door.ts`, `lib/starting.ts` | Find the file where a project starts, and answer "Where does the app start?" |
+| `lib/running.ts` | Answer "How do I run it?" with the steps, what the project needs and where it starts |
 | `lib/relevant.ts`, `lib/local-answer.ts` | Find the files a question is about, and answer from the map alone when there's no AI |
 | `lib/own-questions.ts` | Makes example questions out of the names in a project: `add_patient` gives "How is a patient added?" |
 | `lib/ai/context.ts` | Picks the few parts of the code the AI gets to see. For a picked folder this runs in the browser |

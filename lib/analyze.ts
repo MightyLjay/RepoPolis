@@ -8,7 +8,7 @@ import { NameIndex, goAliases, type ReadFile, type ImportedFolder } from "./name
 import type { CodeParser } from "./parser.ts";
 import { openingWords } from "./opening.ts";
 import { Games, type UnityCodes } from "./games.ts";
-import { firstInExamples, runInReadme } from "./readme.ts";
+import { firstInExamples, runInReadme, stepsIn } from "./readme.ts";
 import { Requests } from "./requests.ts";
 import { Resolver } from "./resolve.ts";
 import { classesInWebXml, gapsOf, javaOnPage, pagesInWebXml } from "./java-web.ts";
@@ -176,6 +176,7 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
     const begins = firstInExamples(source.content, files, input.repo.name), runs = runInReadme(source.content, source.path.slice(0, source.path.lastIndexOf("/") + 1), files);
     if (begins) byPath.get(source.path)!.begins = begins;
     if (runs) byPath.get(source.path)!.runs = runs;
+    if (stepsIn(source.content) >= 0) byPath.get(source.path)!.setsUp = true;
   }
 
   const districts = assignDistricts(files);

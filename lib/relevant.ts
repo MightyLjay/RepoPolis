@@ -11,6 +11,7 @@ import { isSecretFile } from "./secrets.ts";
 import { toolOf } from "./famous-files.ts";
 import { behindThePages, isDrawn, isNoPage, placeInSite, showingOf } from "./showing.ts";
 import { savesOf } from "./sql.ts";
+import { asksToRun, howToRun, type Step } from "./running.ts";
 import { asksForStart, type Start, whereItStarts } from "./starting.ts";
 import { inOneLanguage, translationsIn } from "./translations.ts";
 import type { CodeSymbol, RepoFile, RepoMap } from "./types.ts";
@@ -205,6 +206,8 @@ export interface Match {
   job?: "answering requests" | "saving data" | "what people see" | "testing";
   /** Set when the project starts in this file. */
   starts?: Pick<Start, "isGuess" | "side">;
+  /** Set when someone wants to run the project: what this file does for that. */
+  helps?: Step["is"];
 }
 
 /** "a user", "the new user", "users" */
@@ -403,7 +406,7 @@ export function goodMatches(map: RepoMap, question: string): Match[] {
   if (asksForTests(question) && hasOnlySampleTests(map)) return [];
   if (asksForTests(question) && !filesWithTests(map).length) return withoutTestFiles(map, question);
   const matches = relevantFiles(map, question, SHOWN);
-  if (matches.some((m) => m.starts)) return matches;
+  if (matches.some((m) => m.starts || m.helps)) return matches;
   const good = matches.filter((m) => m.score >= matches[0].score * 0.3);
   const other = otherSide(map, question, good, matches, FOR_OTHER_SIDE);
   return matches.filter((m) => good.includes(m) || other.includes(m));
@@ -456,6 +459,8 @@ const LOGGING_OUT = /\b(log|sign)(g?ing|ged|ned|s)?[ -]?out\b/i;
 
 export function relevantFiles(map: RepoMap, question: string, limit = 8, withTitles = !!wordIndex(map).toRead): Match[] {
   const { files, known: all, common, inTitles, toRead, answering, saving, sideOf, isTogether } = wordIndex(map);
+  const steps = !toRead && asksToRun(map, question) ? howToRun(map, sideOf, isTogether) : [];
+  if (steps.length) return steps.slice(0, limit).map(({ file, why, is }, i) => ({ file, score: FOR_STARTING - i, words: [], exact: true, does: why, helps: is }));
   const start = toRead ? undefined : asksForStart(map, question);
   // Without one that answers requests, "Where does the server start?" is about something else.
   if (start && !(start.kind === "first" && start.side === "server" && !sideOf && !answering.size)) {

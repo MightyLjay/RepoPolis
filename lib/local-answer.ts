@@ -31,7 +31,7 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
       : empty.length ? "This project has files for tests, but there are none in them yet." : "There are no tests on this map.";
     return { question, text, stops: [], diagram: null, by: "search" };
   }
-  const start = asksForStart(map, question);
+  const toRun = good.some((m) => m.helps), start = toRun ? undefined : asksForStart(map, question);
   // Someone who wants to begin gets a first tour, and so does everyone who asks where a book starts.
   if (start && (start.kind === "reading" || !good.length || wordIndex(map).toRead)) return { ...highlightsTour(map), question };
   if (!good.length && asksForLogin(question)) {
@@ -41,7 +41,7 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
   if (!good.length && isGeneral(question)) return { ...highlightsTour(map), question };
   // What the question calls by its name comes first. That's what someone wants to see.
   const called = good.filter((m) => m.called);
-  const opens = good.some((m) => m.starts), middle = called.length || opens ? undefined : (inBetween(map, good.map((m) => m.file)) ?? onTheServer(map, good));
+  const opens = toRun || good.some((m) => m.starts), middle = called.length || opens ? undefined : (inBetween(map, good.map((m) => m.file)) ?? onTheServer(map, good));
   const others = [...good.filter((m) => !m.called).map((m) => m.file), ...(middle ? [middle.file] : [])], byUse = inOrderOfUse(map, others);
   const matches = new Map(good.map((m) => [m.file.path, m]));
   const bestFirst = !called.length && ASKS_FOR_A_PLACE.test(question) && good[0]?.score > (matches.get(byUse[0]?.path)?.score ?? 0) * CLEARLY_BETTER;
@@ -55,16 +55,20 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
   const asking = askingFor(map, ordered), nameOf = (f: RepoFile) => names.get(f.path)!;
   const why = (file: RepoFile) => (file === middle?.file ? middle.why(nameOf) : matches.get(file.path)!.does ?? asking.get(file)?.(nameOf) ?? found(matches.get(file.path)!.words));
   const captionOf = (file: RepoFile) => {
-    const says = facts(file, map, askedPieces(map, question, file), file === middle?.file ? "" : matches.get(file.path)!.does);
+    const all = facts(file, map, askedPieces(map, question, file), file === middle?.file ? "" : matches.get(file.path)!.does);
+    // How long a list of packages is says nothing to someone who wants to run the project.
+    const says = toRun ? all.replace(/^It has [\d,]+ lines?\.\s*/, "") : all;
     // "It answers requests to the server: orders." says it already.
     if (says.startsWith(why(file).slice(0, -1))) return says;
     const called = why(file) === "It's a page." ? asInTheList(file, map) : undefined; // It's the page "Our pies".
-    return `${called?.startsWith("It's the page \"") ? called : why(file)} ${says}`;
+    return `${called?.startsWith("It's the page \"") ? called : why(file)} ${says}`.trim();
   };
   const stops = ordered.map((file): Stop => ({ path: file.path, title: names.get(file.path)!, caption: [captionOf(file), whereElse(map, file)].filter(Boolean).join(" ") }));
   return {
     question,
-    text: opens
+    text: toRun
+      ? aboutRunning(good, nameOf)
+      : opens
       ? aboutStart(good, nameOf)
       : called.length
       ? whereItIs(called, stops)
@@ -88,6 +92,14 @@ function aboutStart(good: Match[], nameOf: (file: RepoFile) => string): string {
   const where = first[0].starts?.isGuess ? `No single file starts everything here, so begin with ${nameOf(first[0].file)}` : `It starts ${asList(places)}`;
   const rest = good.length - first.length;
   return `${where}.${rest ? ` The other ${rest === 1 ? "stop shows" : "stops show"} what opens after that.` : ""}`;
+}
+
+/** "README.md tells you how. The other stops show what you need for it." */
+function aboutRunning(good: Match[], nameOf: (file: RepoFile) => string): string {
+  const those = (is: Match["helps"]) => good.filter((m) => m.helps === is).map(({ file }) => nameOf(file));
+  const says = those("says"), needs = those("needs"), opens = those("opens");
+  if (says.length) return `${asList(says)} ${says.length > 1 ? "tell" : "tells"} you how.${needs.length ? ` The other stops show what you need for it${opens.length ? " and where it starts" : ""}.` : opens.length ? ` It starts in ${asList(opens)}.` : ""}`;
+  return `No readme here gives the steps. ${needs.length ? `${needs.length > 1 ? "These files show" : "This file shows"} what it needs${opens.length ? `, and it starts in ${asList(opens)}` : ""}.` : `It starts in ${asList(opens)}.`}`;
 }
 
 /** The files that ask the server for a page, when all three are in the answer. That says more about "staff.ts" than the word that led to it. */
@@ -344,7 +356,7 @@ export function highlightsTour(map: RepoMap): Answer {
   // One deep in the project is about its own folder. Without one at the top, GitHub shows the one in "docs".
   const readmes = map.files.filter(isReadme), isAtTop = readmes.some((f) => depth(f) === 1), isAboutAll = (f: RepoFile) => !start || tells(f) > 1 || (!isAtTop && /^(docs|\.github)\/[^/]+$/i.test(f.path));
   const readme = readmes.filter((f) => !f.starter && isAboutAll(f)).sort((a, b) => tells(b) - tells(a) || depth(a) - depth(b) || a.path.length - b.path.length)[0]; // "readme.md" before "readme_zh-CN.md"
-  add(readme, "The welcome sign", "The readme. It says what the project is for and how to run it, so start here.");
+  add(readme, "The welcome sign", `The readme. It says what the project is for${readme?.setsUp ? " and how to run it" : ""}, so start here.`);
 
   const reading = filesToRead(map, code);
   if (reading) {

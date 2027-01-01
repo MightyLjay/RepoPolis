@@ -81,3 +81,26 @@ export function runInReadme(readme: string, folder: string, files: RepoFile[]): 
   }
   return [...times].sort((a, b) => b[1] - a[1])[0]?.[0];
 }
+
+/** Headings such as "Installation", "🚀 Quick Start" and "8. Run FaceAttend". The ones about tests only help when it runs already. */
+const STEPS = /\b(?:install(?:ation|ing)?|set(?:ting)?[- ]?up|get(?:ting)? started|run(?:ning)?|quick[- ]?start|how to (?:start|build|launch|execute)|prerequisites|local development)\b/i;
+const OTHER_STEPS = /\b(?:tests?|testing|uninstall\w*|benchmarks?|lint\w*|status)\b/i;
+/** Commands that install, build or start something. */
+const TO_START = /^(?:[$>%#]\s*)?(?:sudo\s+)?(?:(?:npm|npx|yarn|pnpm|bun|deno|node|pip3?|python[\d.]{0,4}|py|uv|conda|poetry|uvicorn|flask|streamlit|docker|docker-compose|podman|composer|php|mvn|(?:\.[\\/])?(?:mvnw|gradlew)(?:\.\w{3})?|gradle|java|dotnet|go|cargo|flutter|rails|bundle|gem|make|cmake|brew|mix|ng|expo)\s+[\w.@/-]|git clone\s)/;
+
+/** Where a readme begins to say how to install or run the project, as a place in the text. -1 when it doesn't. */
+export function stepsIn(readme: string): number {
+  const lines = readme.slice(0, TOP).split("\n");
+  let at = 0, fence = "", command = -1;
+  for (const [i, line] of lines.entries()) {
+    const text = line.trim(), mark = /^(`{3,}|~{3,})/.exec(text)?.[1];
+    if (mark && (!fence || text.startsWith(fence))) fence = fence ? "" : mark;
+    else if (text.length <= LONGEST_LINE && !OTHER_STEPS.test(text)) {
+      const heading = fence ? undefined : /^(?:#{1,6}|<h[1-6][^>]{0,100}>|\*\*)\s*(.{1,80})/i.exec(text)?.[1] ?? (/^(?:={3,}|-{3,}|~{3,})$/.test(lines[i + 1]?.trim() ?? "") ? text.slice(0, 80) : undefined);
+      if (heading && STEPS.test(heading)) return at;
+      if (command < 0 && (fence || /^[$>]\s/.test(text) ? TO_START.test(text) : [...text.matchAll(/`([^`]{3,120})`/g)].some(([, code]) => TO_START.test(code)))) command = at;
+    }
+    at += line.length + 1;
+  }
+  return command;
+}

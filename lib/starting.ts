@@ -9,7 +9,7 @@ type Side = "server" | "browser";
 export interface Start { file: RepoFile; why: string; isFirst: boolean; isGuess?: boolean; side?: Side }
 
 /** What people call a project when they ask about the whole of it. */
-const WHOLE = "app|application|program|project|code|codebase|repo|repository|software|tool|execution";
+const WHOLE = "app|application|program|project|code|codebase|repo|repository|software|system|tool|execution";
 const SERVER = "server|back[- ]?end|api", BROWSER = "client|front[- ]?end|website|site";
 const DETERMINERS = "(?:(?:the|this|your|its|whole|entire) ){0,2}";
 const WHEN = "(?: (?:when|after|once|if) .{1,80})?";
@@ -17,21 +17,28 @@ const WHEN = "(?: (?:when|after|once|if) .{1,80})?";
 /** `first`: where the program starts. `reading`: where a person should. */
 export type Asked = { kind: "first"; side?: Side } | { kind: "reading" };
 
+/** A question in small letters, without its marks. */
+export const plainly = (question: string) => question.slice(0, 300).toLowerCase().replace(/[’‘]/g, "'").replace(/\bwhat's\b/g, "what is").replace(/\bwhere's\b/g, "where is").replace(/[^\p{L}\p{N}' -]+/gu, " ").replace(/\s+/g, " ").trim();
+/** Everything that a question can call the whole project, or its server or its website. The name of the project itself is one of them. */
+export function whatItIsCalled(map: RepoMap): string {
+  const own = map.repo.name.toLowerCase().replace(/[^\p{L}\p{N}-]+/gu, " ").trim();
+  return `(?:it|this|everything|${DETERMINERS}(?:${WHOLE}|(${SERVER})|(${BROWSER})${own ? `|${own}` : ""})(?: (?:app|code|itself))?)`;
+}
+
 /**
  * "Where does the app start?", "What's the entry point?" and "Which file runs first?" all ask for the same place, and "Where
  * should I start?" asks for a first tour. "Where does a booking start?" is about bookings, so that's no question for here.
  */
 export function asksForStart(map: RepoMap, question: string): Asked | undefined {
-  const said = question.slice(0, 300).toLowerCase().replace(/[’‘]/g, "'").replace(/\bwhat's\b/g, "what is").replace(/\bwhere's\b/g, "where is").replace(/[^\p{L}\p{N}' -]+/gu, " ").replace(/\s+/g, " ").trim();
-  const own = map.repo.name.toLowerCase().replace(/[^\p{L}\p{N}-]+/gu, " ").trim();
-  const it = `(?:it|this|everything|${DETERMINERS}(?:${WHOLE}|(${SERVER})|(${BROWSER})${own ? `|${own}` : ""})(?: (?:app|code|itself))?)`;
+  const said = plainly(question), it = whatItIsCalled(map);
   const is = (pattern: string) => new RegExp(`^(?:so |and |then )?${pattern}$`, "u").exec(said);
   if (is("(?:where|how) (?:should|do|can|could|would|must|shall) (?:i|we|you|someone|somebody|one|an? (?:\\w+ )?(?:person|developer|student|beginner|newcomer)) (?:start|begin)(?: (?:reading|looking|learning|exploring|first))*(?: (?:with|in|on|at))?(?: (?:it|this|(?:the|this) (?:code|project|repo|repository|codebase)))?")
     || is("(?:what|which files?|which parts?) (?:should|do|can|must) (?:i|we|you) (?:read|look at|open|see) first")) return { kind: "reading" };
   const found = is(`(?:where|how|when|in (?:which|what) (?:file|place)|(?:which|what) (?:file|place)) (?:does|do|did|will|is|would) ${it} (?:code |file )?(?:start|starts|begin|begins|launch|boot|started|launched|booted|opened)(?: (?:up|first|running|executing|from))?${WHEN}`)
     ?? is(`(?:what|where|which) (?:file )?(?:is|are) (?:the |its |this )?(?:main |first )?(?:entry ?-?points?|starting points?|start(?:ing)? files?|main files?|entry files?|first files?)(?: (?:of|for|in|to) ${it})?`)
     ?? is(`(?:what|which) (?:(?:file|code|script|function|class) )?(?:is |gets )?(?:runs?|executes?|executed|opens?|opened|loads?|loaded|starts?|called) first(?: in ${it})?${WHEN}`)
-    ?? is(`(?:what|which) (?:file|code|script) (?:starts|launches|boots|opens|runs) ${it}`);
+    ?? is(`(?:what|which) (?:file|code|script) (?:starts|launches|boots|opens|runs) ${it}`)
+    ?? is(`how does ${it} run`);
   return found ? { kind: "first", ...(found[1] ? { side: "server" as const } : found[2] ? { side: "browser" as const } : {}) } : undefined;
 }
 
@@ -109,7 +116,7 @@ export function whereItStarts(map: RepoMap, asked: Asked, most: number, sideOf?:
   const taken = new Set(doors.map(({ file }) => file.path)), share = Math.floor(most / doors.length);
   const readme = asked.kind === "reading" ? map.files.find((f) => isReadme(f) && !f.path.includes("/") && !f.starter) : undefined;
   return [
-    ...(readme ? [{ file: readme, why: "It says what the project is for and how to run it.", isFirst: false }] : []),
+    ...(readme ? [{ file: readme, why: `It says what the project is for${readme.setsUp ? " and how to run it" : ""}.`, isFirst: false }] : []),
     ...doors.flatMap(({ file, why, isGuess, side }) => [{ file, why: side && doors.length > 1 ? why.replace("the project starts here", side === "server" ? "the server starts here" : "the part in the browser starts here") : why, isFirst: true, isGuess, ...(doors.length > 1 ? { side } : {}) }, ...comesNext(map, leads, file, share - 1, taken)]),
   ].slice(0, most);
 }

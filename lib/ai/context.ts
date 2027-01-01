@@ -1,10 +1,11 @@
 // Gathers what the AI needs to see for each task, and nothing more. This runs on our server for
 // GitHub repos. For a picked folder it runs in the browser, so only these parts ever leave the computer.
 import { z } from "zod";
-import { relevantFiles, wordsIn } from "../relevant.ts";
 import { besideTheCode, isUnread } from "../files.ts";
 import { Problem } from "../problem.ts";
 import { filesToExplain, TOGETHER } from "../purpose.ts";
+import { stepsIn } from "../readme.ts";
+import { relevantFiles, wordsIn } from "../relevant.ts";
 import { hideSecrets, isSecretFile } from "../secrets.ts";
 import type { RepoFile, RepoMap } from "../types.ts";
 
@@ -60,7 +61,7 @@ export type PurposesContext = z.infer<typeof purposesContext>;
 const projectName = (map: RepoMap) => (map.repo.owner ? `${map.repo.owner}/${map.repo.name}` : map.repo.name).slice(0, 200);
 
 export async function contextForQuestion(map: RepoMap, question: string, read: ReadFile): Promise<AskContext> {
-  const matches = relevantFiles(map, question, 60).map((m) => m.file);
+  const found = relevantFiles(map, question, 60), matches = found.map((m) => m.file);
   const usable = map.files.filter((f) => !isUnread(f) && !isSecretFile(f.path));
   const beside = besideTheCode(map);
   const busiest = usable.filter((f) => !beside(f.path)).sort((a, b) => b.importedBy - a.importedBy || b.lines - a.lines);
@@ -73,7 +74,8 @@ export async function contextForQuestion(map: RepoMap, question: string, read: R
   const excerpts = await Promise.all(open.map(async (file) => {
     const text = await read(file.path).catch(() => "");
     // Hide first, then cut. The other way around, half a password at the cut wouldn't look like one.
-    return { path: file.path, text: excerptOf(hideSecrets(text), file, words) };
+    const safe = hideSecrets(text), toRun = found.some((m) => m.file === file && m.helps === "says");
+    return { path: file.path, text: toRun ? aroundSteps(safe) : excerptOf(safe, file, words) };
   }));
   return { project: projectName(map), files: chosen.map((f) => factsOf(map, f)), excerpts: excerpts.filter((e) => e.text) };
 }
@@ -132,6 +134,12 @@ function factsOf(map: RepoMap, f: RepoFile, names = MAX.names): FileFacts {
     names: [...new Set((f.symbols ?? []).map((s) => (s.in ? `${s.in}.${s.name}` : s.name).slice(0, 120)))].slice(0, names),
     uses: map.edges.filter((e) => e.from === f.path && !isSecretFile(e.to)).slice(0, MAX.uses).map((e) => e.to),
   };
+}
+
+/** The top of a readme says what the project is. The steps to run it can come much later. */
+function aroundSteps(text: string): string {
+  const at = stepsIn(text), top = 1000;
+  return text.length <= MAX.excerpt || at <= top ? text.slice(0, MAX.excerpt) : `${text.slice(0, top)}\n…\n${text.slice(at, at + MAX.excerpt - top - 3)}`;
 }
 
 /** The top of the file, then the functions whose names match the question. */

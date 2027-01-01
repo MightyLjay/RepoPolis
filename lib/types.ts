@@ -42,6 +42,8 @@ export interface RepoFile {
   begins?: string;
   /** Only for a readme: the file that its commands run most, such as "train.py" for "python train.py --fast". */
   runs?: string;
+  /** Only for a readme: it gives the steps to install or run the project. */
+  setsUp?: true;
   /** Only for a readme or a test: the toolkit that put it in the new project, such as "Vite", when nobody wrote anything in it since. */
   starter?: string;
   /** Only for a scene of a game made with Unity or Godot: the game starts here, as its settings say. */
