@@ -28,7 +28,7 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
   const middle = called.length ? undefined : (inBetween(map, good.map((m) => m.file)) ?? onTheServer(map, good));
   const others = [...good.filter((m) => !m.called).map((m) => m.file), ...(middle ? [middle.file] : [])], byUse = inOrderOfUse(map, others);
   const matches = new Map(good.map((m) => [m.file.path, m]));
-  const bestFirst = !called.length && ASKS_FOR_A_PLACE.test(question) && good[0]?.score > (matches.get(byUse[0].path)?.score ?? 0) * CLEARLY_BETTER;
+  const bestFirst = !called.length && ASKS_FOR_A_PLACE.test(question) && good[0]?.score > (matches.get(byUse[0]?.path)?.score ?? 0) * CLEARLY_BETTER;
   const ordered = [...called.map((m) => m.file), ...(bestFirst ? others : byUse)];
   const isByJob = good.some((m) => m.does);
   const job = good.every((m) => m.does) ? good[0]?.job : undefined;

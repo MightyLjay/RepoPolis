@@ -127,6 +127,8 @@ test("without AI, a question is answered from the map, with a diagram", async ({
   await expect(panel(page, "Where is the cart?").locator("figure svg")).toBeVisible();
   await ask(page, "How does the zorblax quaffle?");
   await expect(panel(page, "How does the zorblax quaffle?")).toContainText("No file or function name matches your question.");
+  await ask(page, "Where is the zorblax?");
+  await expect(panel(page, "Where is the zorblax?")).toContainText("No file or function name matches your question.");
 });
 
 test("a diagram keeps every name whole, in letters you can read", async ({ page }, info) => {

@@ -248,6 +248,18 @@ test("a new answer never opens at a stop kept from the tour before it", () => {
   assert.equal(stopOf(three, null), null);
 });
 
+test("a question that finds nothing gets an answer, however it's asked", async () => {
+  const maps = [await mapOf({ "src/cart.js": "export function addToCart() {}\n", "README.md": "# Shop\n" }), await mapOf({ "notes.txt": "milk\n" })];
+  for (const map of maps) {
+    for (const question of ["Where is the zebra?", "Where are zebras?", "How does the zebra work?", "What is a zebra?", "zebra", "Where is zebra() and __proto__?"]) {
+      const answer = answerBySearch(map, question);
+      assert.match(answer.text, /^No file or function name matches your question\./, question);
+      assert.deepEqual([answer.stops, answer.diagram], [[], null], question);
+    }
+    for (const question of ["Where?", "?", "", "where is the", "🙂", "Where is (a|b)*[c?", "constructor", "Where are the tests?", "ログインはどこ"]) assert.equal(answerBySearch(map, question).by, "search", question);
+  }
+});
+
 test("the function that a stop's caption names is found in its file", () => {
   const piece = (name: string, line: number, kind: "function" | "method" | "class" = "function") => ({ name, kind, line, lines: 5 });
   const file = { symbols: [piece("loadCart", 3), piece("useCart", 10), piece("Cart", 40, "class"), piece("add", 45, "method"), piece("remove", 60, "method"), piece("add", 120, "method"), piece("save_all", 150), piece("HTMLWriter", 170, "class"), piece("paid?", 180, "method"), piece("form#pay", 190)] };
