@@ -1,7 +1,7 @@
 // Tells what people see of a project: its pages, windows and screens, and what goes around them. "How are pages shown?"
 // is about those, and not about "PagedResponse.java", which is page 2 of a long list.
 import { pageByFile, pageByFolder } from "./file-routes.ts";
-import { FILLED_IN, isEmail, pageRole } from "./files.ts";
+import { FILLED_IN, filledInto, isEmail, pageRole } from "./files.ts";
 import type { RepoFile, RepoMap } from "./types.ts";
 import { cutAtCapitals, nameOfFile } from "./words.ts";
 
@@ -17,7 +17,7 @@ const FOR_PAGES = /^(pages|screens|views|routes)$/i;
 /** What goes around the pages, by its name: "_app.tsx", "base_generic.html", "AuthLayout.vue". */
 const AROUND = /^(_app|_?[Ll]ayout|default|master|base(of|_\w+)?)\.\w+$|[a-z]Layout\.\w+$/;
 /** What people see when something goes wrong comes last. */
-const WHEN_IT_GOES_WRONG = /error|exception|not[-_]?found|(access|permission)[-_]?denied|unauthori[sz]ed|^[45]\d\d\./i;
+const WHEN_IT_GOES_WRONG = /error|exception|crash|not[-_]?found|(access|permission)[-_]?denied|unauthori[sz]ed|^[45]\d\d\./i;
 
 /** "This page hides the content of the folder." */
 const KEEPS_OUT = /^(403|forbidden|directory (access|listing))|\bhides the content\b/i;
@@ -36,7 +36,7 @@ export const isDrawn = ({ path, language }: RepoFile) => /^(vue|svelte|tsx|dart)
 /** What someone sees of this file, or nothing for a file that only works behind the pages. */
 export function showingOf(file: RepoFile): Showing | undefined {
   const { path, language, onScreen, web } = file, folders = path.split("/").slice(0, -1), name = nameOfFile(path);
-  if (file.made || !file.bytes || isNoPage(file) || isEmail(path) || /^_View(Start|Imports)\./i.test(name) || (language === "html" && KEEPS_OUT.test(file.about ?? ""))) return undefined;
+  if (file.made || !file.bytes || isNoPage(file) || isEmail(path) || filledInto(path) || /^_View(Start|Imports)\./i.test(name) || (language === "html" && KEEPS_OUT.test(file.about ?? ""))) return undefined;
   const less = WHEN_IT_GOES_WRONG.test(name) ? 0.4 : 1;
   if (onScreen === "window" || onScreen === "screen") return { tells: 7 * less, does: `It's a ${onScreen} of the app.` };
   const byFile = pageByFile(file);
@@ -103,10 +103,14 @@ export function isNoPage({ path }: RepoFile): boolean {
   return (has(/^pages?$/) && (has(/^(cursor|error|exception)s?$/) || /^(bean|dto|info|number|query|request|response|result|size|util|vo)s?$/.test(last))) || (has(/^views?$/) && /^models?$/.test(last));
 }
 
+/** With so many pages, a project is there to show them, also when it has a big server beside them. */
+const MANY_PAGES = 12;
+
 /** What works behind the pages, in a project that is mostly there to show some: everything that isn't a page and doesn't lead to one. */
 export function behindThePages({ files, edges }: RepoMap, own: (file: RepoFile) => boolean): (file: RepoFile) => boolean {
   const code = files.filter((f) => f.parsedBy !== "none" && own(f)), shown = new Set(files.filter((f) => own(f) && showingOf(f)).map((f) => f.path));
-  if (shown.size < 3 || shown.size * 10 < code.length) return () => false;
+  if (shown.size < 3 || (shown.size < MANY_PAGES && shown.size * 12 < code.length)) return () => false;
   const leads = new Set(edges.filter((e) => shown.has(e.to)).map((e) => e.from));
-  return ({ path }) => !shown.has(path) && !leads.has(path);
+  const isFrame = (file: RepoFile) => AROUND.test(nameOfFile(file.path)) && isDrawn(file); // "components/layout.tsx"
+  return (file) => !shown.has(file.path) && !isFrame(file) && (!leads.has(file.path) || WHEN_IT_GOES_WRONG.test(nameOfFile(file.path)));
 }

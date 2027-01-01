@@ -35,5 +35,5 @@ export function quickest(limit: number, prepare: () => () => unknown): number {
     const { user, system } = process.cpuUsage(before);
     best = Math.min(best, performance.now() - started, (user + system) / 1000);
   }
-  return Math.round(best);
+  return Math.floor(best); // 599.7 is under 600, and rounded up it would fail
 }

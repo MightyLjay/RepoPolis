@@ -2,7 +2,7 @@
 // project, without AI. Famous names come first, then the author's own words, then what the file's name, its
 // contents and its roads say.
 import { DOCUMENTS, FAMOUS, FROM_FRAMEWORKS, toolOf, TOOLS } from "./famous-files.ts";
-import { isBorrowed, besideTheCode, FILLED_IN, isDrawing, isEmail, isInTests, isPageAboutTests, isStillWithoutTests, isSupporting, isTest, isTestsInOneFile, isUnread, measuresSpeed, mediaKind, pageRole, withoutPackage } from "./files.ts";
+import { isBorrowed, besideTheCode, FILLED_IN, filledInto, isDrawing, isEmail, isInTests, isPageAboutTests, isStillWithoutTests, isSupporting, isTest, isTestsInOneFile, isUnread, measuresSpeed, mediaKind, pageRole, withoutPackage } from "./files.ts";
 import { filesByUse } from "./city/floors.ts";
 import { pageByFile, pageByFolder } from "./file-routes.ts";
 import { fixedJobOf, jobInDjango, jobOf } from "./jobs.ts";
@@ -400,10 +400,12 @@ function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames, s
   if (language === "notebook") return file.about ? `A notebook, with text and code: "${file.about}".` : `A notebook, with text and code, judging by its name about: ${wordsOf(base)}.`;
   // CodeIgniter puts this one in every folder.
   if (base === "index" && file.about === "403 Forbidden") return "Keeps visitors from looking into this folder.";
-  const role = !file.symbols?.length || language === "html" ? pageRole(path) : undefined;
+  const role = (!file.symbols?.length || language === "html") && (!filledInto(path) || isEmail(path)) ? pageRole(path) : undefined;
   if (role === "layout") return layoutAround(base);
   if (role) return `A part of a page: ${withFolder(path, base)}.`;
   if (isEmail(path)) return /[-_]subject\.\w+$/.test(path) ? `The subject line of an email: ${wordsOf(base.replace(/[-_]subject$/, ""))}.` : `An email that gets sent: ${wordsOf(base.replace(/(?<=.)(?<!^(change|reset|confirm|verify|update|new|add)[-_]?)([-_]?[eE]mail|[-_]message)$/i, ""))}.`;
+  const intoFile = filledInto(path);
+  if (intoFile && !file.symbols?.length) return `A template for ${intoFile}. A program fills it in.`;
   const wrong = whenItGoesWrong(file, base);
   if (wrong) return wrong;
   // In Angular every part of the screen has its HTML in a file of its own.

@@ -22,6 +22,15 @@ test("a speed test forgives a try that was slow by accident, and not code that's
   assert.equal(tries, 8);
 });
 
+test("a try just under the limit counts as under it, and one just over doesn't", (t) => {
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  t.mock.method(process, "cpuUsage", () => ({ user: now * 1000, system: 0 }));
+  const takes = (ms: number) => quickest(600, () => () => { now += ms; });
+  assert.ok(takes(599.7) < 600);
+  assert.ok(takes(600.2) >= 600);
+});
+
 test("every try of a speed test starts with something new", () => {
   const seen = new Set<object>();
   quickest(0, () => { const fresh = {}; return () => seen.add(fresh); });

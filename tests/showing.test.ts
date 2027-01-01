@@ -124,3 +124,46 @@ test("a program without pages doesn't get the question, and a file that keeps vi
   const map = await mapOf({ "user/pages/index.html": "<html><head><title>This page hides the content of the folder</title></head></html>\n", "admin/tools.php": "<html><body>Tools</body></html>\n" });
   assert.equal(showingOf(map.files.find((f) => f.path === "user/pages/index.html")!), undefined);
 });
+
+test("with a big server beside them, pages still come before files that only have such a word in their name", async () => {
+  const pages = ["Home", "About", "Centers", "Help", "Hotlines", "MyInfo", "Privacy", "Safe", "Setup", "Status", "Terms", "Visit"];
+  const draws = (name: string) => `export function ${name}() {\n  return <main><h1>${name}</h1></main>;\n}\n`;
+  const app = {
+    ...Object.fromEntries(pages.map((name) => [`apps/web/src/pages/${name}.tsx`, draws(name)])),
+    "apps/web/src/App.tsx": `${pages.map((name) => `import { ${name} } from "./pages/${name}";`).join("\n")}\nexport function App() {\n  return <>${pages.map((name) => `<${name} />`).join("")}</>;\n}\n`,
+    "apps/web/src/components/layout.tsx": "export const PageLayout = (props) => <main>{props.children}</main>;\n",
+    "apps/web/src/staff/listView.ts": "export interface ListView { open: boolean }\nexport function changeListView() {}\nexport function forgetListView() {}\n",
+    "apps/web/src/staff/screenName.ts": "export function screenName() {}\nexport function screenTitle() {}\n",
+    "apps/web/src/components/ScreenCrash.tsx": `import { Home } from "../pages/Home";\nexport class ScreenCrash {\n  screen() {\n    return <Home />;\n  }\n}\n`,
+    ...Object.fromEntries(Array.from({ length: 180 }, (_, i) => [`apps/api/src/job${i}.ts`, `export function job${i}() {}\n`])),
+  };
+  const stops = answerBySearch(await mapOf(app), asks).stops.map((s) => s.path);
+  assert.equal(stops.length, 6);
+  assert.ok(stops.includes("apps/web/src/pages/Home.tsx"), stops.join());
+  assert.deepEqual(stops.filter((path) => !path.startsWith("apps/web/src/pages/")), ["apps/web/src/components/layout.tsx"]); // the frame around the pages
+});
+
+test("a tool with a few pages beside much other code keeps its own files with such a name", async () => {
+  const tool = {
+    "site/home.html": page("The tool"), "site/start.html": page("Start"), "site/thanks.html": page("Thanks"),
+    "src/readPage.ts": "export function readPage() {}\nexport function pageOf() {}\n",
+    ...Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`src/step${i}.ts`, `export function step${i}() {}\n`])),
+  };
+  assert.ok(answerBySearch(await mapOf(tool), asks).stops.some((s) => s.path === "src/readPage.ts"));
+});
+
+test("a template that makes a settings file, or an email, isn't called a page", async () => {
+  const text = "Name: <%= name %>\n", map = await mapOf({
+    "turbo/templates/package.json.hbs": "{ \"name\": \"{{ name }}\" }\n", "lib/theme/theme.gemspec.erb": text, "lib/theme/_config.yml.erb": text, "create/.gitignore.tpl": "dist\n",
+    "app/views/user_mailer/welcome.html.erb": "<p>Hello <%= name %></p>\n", "app/views/users/profile.html.erb": "<p><%= name %></p>\n", "site/home.page.ejs": "<p>Hi</p>\n",
+  });
+  const says = purposesOf(map), of = (path: string) => says.get(path)!.text, shows = (path: string) => !!showingOf(map.files.find((f) => f.path === path)!);
+  assert.equal(of("turbo/templates/package.json.hbs"), "A template for package.json. A program fills it in.");
+  assert.equal(of("lib/theme/theme.gemspec.erb"), "A template for theme.gemspec. A program fills it in.");
+  assert.equal(of("lib/theme/_config.yml.erb"), "A template for _config.yml. A program fills it in.");
+  assert.equal(of("create/.gitignore.tpl"), "A template for .gitignore. A program fills it in.");
+  assert.equal(of("app/views/user_mailer/welcome.html.erb"), "An email that gets sent: welcome.");
+  assert.match(of("app/views/users/profile.html.erb"), /^A template for a page: /);
+  assert.deepEqual(["lib/theme/theme.gemspec.erb", "turbo/templates/package.json.hbs", "app/views/user_mailer/welcome.html.erb"].filter(shows), []);
+  assert.ok(shows("app/views/users/profile.html.erb") && shows("site/home.page.ejs"));
+});

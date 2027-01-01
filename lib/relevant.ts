@@ -465,7 +465,7 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8, withTit
     // All that most of them do is make a package of their folder.
     if (nameOfFile(k.file.path) === "__init__.py" && !k.file.symbols?.length) score *= 0.3;
     if (aboutPages && isNoPage(k.file)) score *= 0.05;
-    else if (isBehind(k.file)) score *= 0.4;
+    else if (isBehind(k.file)) score *= 0.25;
     if (hasThing && words.every(isDoing) && !(aboutUsers && NEW_USER.some((w) => k.name.has(w)))) score *= 0.2;
     // "LogoutServlet.java" doesn't say how logging in works, and "LoginServlet.java" not how you log out.
     if (aboutLogin && (goesOut ? ![k.name, k.inside].some((names) => names.has("logout") || names.has("signout")) : k.name.has("logout") || k.name.has("signout"))) score *= 0.3;
@@ -504,7 +504,7 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8, withTit
     for (const e of map.edges) {
       const other = e.from === file.path ? e.to : e.to === file.path ? e.from : null;
       const match = other && other !== file.path ? scores.get(other) : undefined;
-      if (match && !(aboutRequests && !answering.has(match.file.path)) && !(aboutSaving && !saving.has(match.file.path)) && !(aboutPages && isNoPage(match.file))) match.score += Math.min(score * 0.15, match.score);
+      if (match && !(aboutRequests && !answering.has(match.file.path)) && !(aboutSaving && !saving.has(match.file.path)) && !(aboutPages && (isNoPage(match.file) || isBehind(match.file)))) match.score += Math.min(score * 0.15, match.score);
     }
   }
   const bestFirst = (a: Match, b: Match) => b.score - a.score || a.file.path.localeCompare(b.file.path);

@@ -71,6 +71,9 @@ const BINARY_EXT = new Set(BINARY_EXTENSIONS);
 
 /** Pages with gaps in them, which a server or a site maker like Jekyll fills in. */
 export const FILLED_IN = /\.(blade\.php|erb|haml|slim|hbs|handlebars|ejs|pug|jade|njk|jinja2?|j2|tmpl|liquid|mustache|twig|gohtml|cshtml|vbhtml|razor|aspx|ascx|master|jspf?|tagx?|phtml|ftlh?)$|(^|\/)[Vv]iews\/.+\.php$/;
+/** "package.json.hbs" and "theme.gemspec.erb" have gaps too, but what comes out is another file and no page. For those, this is its name: "package.json". */
+export const filledInto = (path: string): string | undefined =>
+  /(?:^|\/)(\.[\w.-]+|[^/]+\.(?:jsonc?|ya?ml|toml|xml|svg|rss|atom|md|mdx|markdown|txt|[cm]?[jt]sx?|vue|svelte|s?css|sass|less|rb|gemspec|py|go|rs|java|kt|cs|sh|sql|env|conf|cfg|ini|csv))\.(?:erb|hbs|handlebars|ejs|njk|jinja2?|j2|tmpl|tpl|liquid|mustache|twig)$/i.exec(path)?.[1];
 /** A layout that goes around many pages, and a part such as the menu that many pages take in. */
 export const pageRole = (path: string): "layout" | "part" | undefined =>
   !FILLED_IN.test(path) && !/\.html?$/.test(path) ? undefined
@@ -82,7 +85,7 @@ export const pageRole = (path: string): "layout" | "part" | undefined =>
 /** What a site sends by email looks like a page, but nobody opens it in a browser. In "admin/mails/edit.html.erb" people write one. */
 export const isEmail = (path: string) =>
   (FILLED_IN.test(path) || /\.(html?|mjml|txt)$/.test(path)) && !/(^|\/)_?(index|show|edit|create|new|list|details?|view|inbox|sent|drafts?|compose|settings|form)\.\w/i.test(path)
-  && /(^|\/)(emails?|e-mails?|email[-_]templates?|mailers?)\/|(^|\/)mails?\/(.+\/)?[^/]*(mail|reset|confirm|verif|welcome|activat|invit|notif|password)[^/]*$/i.test(path);
+  && /(^|\/)(emails?|e-mails?|email[-_]templates?|mailers?|views\/\w+mailer)\/|(^|\/)mails?\/(.+\/)?[^/]*(mail|reset|confirm|verif|welcome|activat|invit|notif|password)[^/]*$/i.test(path);
 
 /** True for files we don't read: images and other media, and the ones that are only here because a page links to them. */
 export const isUnread = (file: { path: string; unread?: boolean }) => !!file.unread || mediaKind(file.path) !== undefined;
