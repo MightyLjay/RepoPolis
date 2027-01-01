@@ -7,7 +7,7 @@ import { thePart, whatItShows } from "./page-parts.ts";
 import { dirOf } from "./paths.ts";
 import { authorsWords, filesWithTests, isProgram, isSketch, OPENS_AN_APP, purposesOf, roleOf } from "./purpose.ts";
 import { filesToRead, type Reading, readingStops } from "./reading.ts";
-import { askedPieces, asksForTests, goodMatches, isGeneral, relevantFiles, type Match, wordIndex, wordsIn } from "./relevant.ts";
+import { askedPieces, asksForTests, goodMatches, hasOnlySampleTests, isGeneral, relevantFiles, type Match, wordIndex, wordsIn } from "./relevant.ts";
 import { isSecretFile } from "./secrets.ts";
 import { isNoPage } from "./showing.ts";
 import { diagramOf, type Answer, type Stop } from "./tour.ts";
@@ -22,7 +22,9 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
     return { question, text: "The project has tests, but keeps them out of its downloads. So they can't be on this map.", stops: [], diagram: null, by: "search" };
   }
   if (!good.length && asksForTests(question)) {
-    const text = map.files.some(isStillWithoutTests) ? "This project has files for tests, but there are none in them yet." : "There are no tests on this map.";
+    const empty = map.files.filter(isStillWithoutTests), by = [...new Set(empty.flatMap((f) => f.starter ?? []))];
+    const text = by.length ? `The only tests on this map came with ${by.join(" and ")}. They say little or nothing about this project.`
+      : empty.length ? "This project has files for tests, but there are none in them yet." : "There are no tests on this map.";
     return { question, text, stops: [], diagram: null, by: "search" };
   }
   // "How does this work?" names nothing in particular, so show the most important places.
@@ -667,7 +669,7 @@ export function suggestQuestions(map: RepoMap, most = 3): string[] {
   });
   // A tour of four places shows more of a project than a single file, even when that file fits its question best.
   const shown = (question: string, only?: Set<string>) => Math.min(goodMatches(map, question).filter(({ file }) => only?.has(file.path) ?? true).length, 4) + 1;
-  const usual = [...scored, { only: undefined, question: ABOUT_TESTS, score: best(ABOUT_TESTS, (path) => isTest(path) || (wordsIn(path).includes("test") && !isPageAboutTests(path))) }]
+  const usual = [...scored, { only: undefined, question: ABOUT_TESTS, score: hasOnlySampleTests(map) ? 0 : best(ABOUT_TESTS, (path) => isTest(path) || (wordsIn(path).includes("test") && !isPageAboutTests(path))) }]
     .filter((q) => q.score > 4)
     .map((q) => ({ ...q, score: q.score * shown(q.question, q.only) }))
     .sort((a, b) => b.score - a.score)

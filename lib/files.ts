@@ -1,5 +1,6 @@
 // Rules for which files become buildings in the city.
 import type { RepoMap, SourceFile } from "./types.ts";
+import { isReadme } from "./words.ts";
 
 export const LIMITS = {
   /** Biggest single file to read. Bigger files are usually generated or data. */
@@ -131,8 +132,9 @@ const TEST_FILE = /(^|\/)(tests?|specs?)(\/|$)|[._-](test|spec)\.\w+$|(^|\/)test
  */
 const TESTS_IN_ONE_FILE = /(^|\/)(?<!(^|\/)(settings|config|routers?|routes|views|models|schemas|endpoints|services)\/)tests\.py$|(^|\/)tests?\.rs$|^(packages\/[^/]+\/)?tests?\.[cm]?[jt]s$/;
 export const isTestsInOneFile = (path: string) => TESTS_IN_ONE_FILE.test(path);
-/** Django writes a "tests.py" for every new app, with only a line that says "Create your tests here". */
-export const isStillWithoutTests = ({ path, lines, symbols }: { path: string; lines: number; symbols?: unknown[] }) => /(^|\/)tests\.py$/.test(path) && lines <= 5 && !symbols?.length;
+/** Django writes a "tests.py" for every new app, with only a line that says "Create your tests here". Other toolkits put a sample in it. */
+export const isStillWithoutTests = ({ path, lines, symbols, starter }: { path: string; lines: number; symbols?: unknown[]; starter?: string }) =>
+  (/(^|\/)tests\.py$/.test(path) && lines <= 5 && !symbols?.length) || (!!starter && !isReadme({ path }));
 const AROUND_THE_CODE = /(^|\/)([^/]*[-_. ])?(e2e|fixtures?|testdata|examples?|samples?|playgrounds?|bench(es|suite|marks?|marking)?|docs?|documentation)_*\/|(^|\/)docs[-_][^/]*\/|^(examples?|samples?|demos?|e2e)[-_][^/]*\/|^(demos?|perf|profiling)\/|(^|\/)[^/]*[-_. ]demos?\/|(^|\/)(examples?|docs?)$/i;
 
 /**

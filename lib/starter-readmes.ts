@@ -34,8 +34,14 @@ const IN_MANY = /^(getting started|learn more|license|readme)$/;
 const MOST_LINES = 160;
 const FURTHEST = 20_000;
 
+/** True in the toolkit's own project, such as laravel/laravel. There, what it puts in every new project is about the project. */
+export function isItsOwn(toolkit: string, { name, owner = "" }: { name: string; owner?: string }): boolean {
+  const its = toolkit.toLowerCase().replace(/[^a-z]/g, "");
+  return name.toLowerCase() === its || owner.toLowerCase().startsWith(its) || /^(bcit-ci|codeigniter4|nestjs|expo|vercel|withastro)$/i.test(owner);
+}
+
 /** "Vite" for the readme that Vite puts in a new project, when nobody wrote anything in it that we can see. */
-export function starterOf(readme: string, { name, owner = "" }: { name: string; owner?: string }): string | undefined {
+export function starterOf(readme: string, repo: { name: string; owner?: string }): string | undefined {
   if (readme.length > FURTHEST) return undefined;
   const lines = readme.split(/\r?\n/).map((l) => l.trim());
   if (lines.length > MOST_LINES) return undefined;
@@ -54,9 +60,9 @@ export function starterOf(readme: string, { name, owner = "" }: { name: string; 
   }
   const starter = STARTERS.find(([, start]) => start.test(first) || start.test(title) || headings.some((h) => start.test(h)));
   if (!starter) return undefined;
-  const [toolkit, start, known] = starter, its = toolkit.toLowerCase().replace(/[^a-z]/g, "");
-  if (name.toLowerCase() === its || owner.toLowerCase().startsWith(its) || /^(bcit-ci|codeigniter4|nestjs|expo|vercel|withastro)$/i.test(owner)) return undefined; // there it is about the project
+  const [toolkit, start, known] = starter;
+  if (isItsOwn(toolkit, repo)) return undefined;
   // GitHub puts "# hospital-admin" in a readme by itself.
-  const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""), isItsName = (h: string) => !!plain(h) && plain(name).startsWith(plain(h));
+  const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""), isItsName = (h: string) => !!plain(h) && plain(repo.name).startsWith(plain(h));
   return headings.every((h) => isItsName(h) || [known, IN_MANY, start].some((fits) => fits.test(h) || fits.test(h.toLowerCase()))) ? toolkit : undefined;
 }

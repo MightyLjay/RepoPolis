@@ -177,7 +177,9 @@ function byName({ path, language, starter }: RepoFile): string | undefined {
   const wrong = /(^|\/)errors\/(.+\/)?error_(\w+)\.php$/.exec(path)?.[3];
   if (wrong) return `What ${/\/cli\//.test(path) ? "the command line shows" : "visitors see"} when something goes wrong: ${wordsOf(wrong)}.`;
   const isDocument = ["markdown", "text", "html", "other"].includes(language);
-  if (starter) return `The readme that ${starter} puts in every new project. It says little or nothing about this one.`;
+  if (starter && isReadme({ path })) return `The readme that ${starter} puts in every new project. It says little or nothing about this one.`;
+  // Angular and Ruby on Rails also write one for each new part that someone adds.
+  if (starter) return `The test that ${starter} ${/^(Angular|Ruby)/.test(starter) && !/(^|\/)app\.[^/]+$/.test(path) ? "writes for every new part of an app" : "puts in every new project"}. It says little or nothing about this one.`;
   if (isDocument && /^readme/.test(name)) return path.includes("/") ? "Introduces this folder: what's in it and how to use it." : "Introduces the project: what it is and how to run it. Start here.";
   if (WORKFLOW.test(path)) return undefined; // "playwright.yml" there runs the tests, it doesn't hold their settings
   const tool = toolOf(name);

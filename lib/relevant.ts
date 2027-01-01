@@ -359,11 +359,16 @@ export function askedPieces(map: RepoMap, question: string, file: RepoFile): Cod
   return doing.length ? doing : best;
 }
 
+/** Nobody wrote a test for this project yet. There's only the sample that came with Laravel, or with Flutter. */
+export const hasOnlySampleTests = (map: RepoMap) => map.files.some((f) => f.starter && !isReadme(f)) && !filesWithTests(map).length;
+
 /**
  * The matches that are worth showing. "LoginScreen.jsx" fits "How does logging in work?" so well that "authMiddleware.js"
  * looks poor beside it, but the password is checked on the server. So a side with hardly any files is compared with its own best.
  */
 export function goodMatches(map: RepoMap, question: string): Match[] {
+  // "TestCase.php" and "jest-e2e.json" get tests ready. Without tests they would be a wrong answer.
+  if (asksForTests(question) && hasOnlySampleTests(map)) return [];
   const matches = relevantFiles(map, question, SHOWN);
   const good = matches.filter((m) => m.score >= matches[0].score * 0.3);
   const other = otherSide(map, question, good, matches, FOR_OTHER_SIDE);
@@ -489,8 +494,8 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8, withTit
       if (tests.size) score *= tests.has(k.file) ? 1.1 : isBeside ? 0.3 : 0.4;
       else if (isBeside) score *= 0.5;
     }
-    // Django writes an empty "tests.py" for every new app.
-    if (tests && isStillWithoutTests(k.file)) continue;
+    // Django writes an empty "tests.py" for every new app. The AI can read a sample, and say that there's nothing else.
+    if (tests && isStillWithoutTests(k.file) && !(k.file.starter && !tests.size && asksForTests(question))) continue;
     // A tool wrote "user_service.pb.go" from what people wrote in "user_service.proto", and the work is done in "user_service.go".
     if (k.file.made) score *= 0.4;
     // "add_submitter_to_stories.rb" once changed the database. How a story is submitted is in the code that does it.

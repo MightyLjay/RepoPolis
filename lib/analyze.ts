@@ -1,7 +1,7 @@
 // Builds the map data for the city: files (buildings), districts (neighbourhoods) and
 // edges (roads between files that use each other).
 import { AutoImports } from "./auto-imports.ts";
-import { isSupporting, mediaKind, type LeftOut } from "./files.ts";
+import { isSupporting, isTest, mediaKind, type LeftOut } from "./files.ts";
 import { mayBeLeftOut } from "./folders.ts";
 import { languageOf, writtenIn } from "./languages.ts";
 import { NameIndex, goAliases, type ReadFile, type ImportedFolder } from "./names.ts";
@@ -20,6 +20,7 @@ import { VisualBasic } from "./visual-basic.ts";
 import { onScreen } from "./screens.ts";
 import { savesInProgram } from "./sql.ts";
 import { starterOf } from "./starter-readmes.ts";
+import { starterTestOf } from "./starter-tests.ts";
 import { drawsWithReact } from "./symbols.ts";
 import type { District, Edge, RepoFile, RepoMap, SourceFile } from "./types.ts";
 import { isReadme, nameOfFile } from "./words.ts";
@@ -116,7 +117,7 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
     const { source, language, refs } = file;
     const library = libraryIn(source.path, source.content, input.repo);
     const about = openingWords(source.path, source.content, refs.symbols), seen = onScreen(source.path, language, source.content) ?? basic.onScreen(source.path);
-    const starter = isReadme(source) ? starterOf(source.content, input.repo) : undefined;
+    const starter = isReadme(source) ? starterOf(source.content, input.repo) : isTest(source.path) ? starterTestOf(source.path, source.content, input.repo) : undefined;
     files.push({
       path: source.path,
       language,
