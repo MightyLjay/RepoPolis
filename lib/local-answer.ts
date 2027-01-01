@@ -19,7 +19,7 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
   const middle = called.length ? undefined : (inBetween(map, good.map((m) => m.file)) ?? onTheServer(map, good));
   const ordered = [...called.map((m) => m.file), ...inOrderOfUse(map, [...good.filter((m) => !m.called).map((m) => m.file), ...(middle ? [middle.file] : [])])];
   const matches = new Map(good.map((m) => [m.file.path, m])), isByJob = good.some((m) => m.does);
-  const job = isByJob && good.every((m) => m.does) ? (good.some((m) => m.does!.includes("request") || m.does!.includes("address")) ? "answering requests" : "what people see") : undefined;
+  const job = good.every((m) => m.does) ? good[0]?.job : undefined;
   const fits = (one: boolean) => (job ? `here ${one ? "has" : "have"} to do with ${job}` : isByJob ? `${one ? "fits" : "fit"} your question` : `${one ? "matches" : "match"} your question by name`);
   const names = namesOfFiles(ordered.map((f) => f.path), map.files);
   const why = (file: RepoFile) => (file === middle?.file ? middle.why((f) => names.get(f.path)!) : matches.get(file.path)!.does ?? found(matches.get(file.path)!.words));
@@ -479,15 +479,18 @@ export function suggestQuestions(map: RepoMap, most = 3): string[] {
   const best = (question: string, fits: (path: string) => boolean) => relevantFiles(map, question, 3).find(({ file, does }) => does || (file.parsedBy !== "none" && fits(file.path)))?.score ?? 0;
   // A game has scenes, and its "view" is what the camera sees.
   const isGame = map.files.some((f) => /(^|\/)project\.godot$|\.unity$/.test(f.path));
+  // A shop has a store, and a game about git has repositories. Without a database, only words such as "save" count.
+  const saves = wordIndex(map).saving.size > 0;
   const isOnTheWeb = wordIndex(map).answering.size > 0 || own.some(({ name, inside }) => ["http", "respons"].some((w) => name.has(w) || inside.has(w)));
   const scored = QUESTIONS.filter(([, subject]) => !isGame || !subject.startsWith("page")).map(([question, subject]) => {
-    const subjects = subject.split(" ").map((words) => words.split("-").map(wordsIn));
+    const isSaving = subject.startsWith("save");
+    const subjects = subject.split(" ").filter((word) => !isSaving || saves || !/^(store|repository)$/.test(word)).map((words) => words.split("-").map(wordsIn));
     const isAbout = (has: (word: string) => boolean) => subjects.some(([these, ...not]) => these.every(has) && !not.flat().some(has));
     const about = own.filter(({ file, name, inside }) => !(subject.startsWith("page") && isNoPage(file)) && (isAbout((w) => name.has(w)) || isAbout((w) => name.has(w) || inside.has(w))));
     const isNamed = about.some(({ file, name }) => !FOR_TOOLS.test(nameOfFile(file.path)) && isAbout((w) => name.has(w)));
     // One function called "toPage" says little in a big project. A file that's called after it does, or many functions.
     // And to wake up a card is a "request" too, for a board that reads them. On the web, some other file is about that as well.
-    const fits = (isNamed || (about.length * 15 >= own.length && !subject.startsWith("page"))) && (!subject.startsWith("request") || isOnTheWeb);
+    const fits = (isNamed || (about.length * 15 >= own.length && !subject.startsWith("page")) || (isSaving && saves)) && (!subject.startsWith("request") || isOnTheWeb);
     const paths = new Set(about.map(({ file }) => file.path));
     return { question, score: fits ? best(question, (path) => paths.has(path)) : 0 };
   });

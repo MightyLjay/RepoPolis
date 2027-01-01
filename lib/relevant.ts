@@ -2,6 +2,7 @@
 // No AI involved. It picks what the AI gets to read, and answers by itself when there is no AI.
 import { type Answering, answeringFiles } from "./answering.ts";
 import { besideTheCode, isDrawing, isSupporting, isTest, isUnread } from "./files.ts";
+import { type Saving, savingFiles } from "./saving.ts";
 import { isSecretFile } from "./secrets.ts";
 import { behindThePages, isNoPage, showingOf } from "./showing.ts";
 import type { CodeSymbol, RepoFile, RepoMap } from "./types.ts";
@@ -137,6 +138,12 @@ const ONLY_REQUESTS = new Set(["request", "route", "router", "endpoint", "api", 
 
 /** What a file gets at least for answering requests, when someone asks about those: about as much as for the word "controller" in its name. */
 const FOR_ANSWERING = 8;
+/** And for saving data. That's worth more, because a package for databases is no coincidence. */
+const FOR_SAVING = 12;
+
+/** "How is data saved?" and "Where is the database?" ask for what saves it. "How is a story saved?" is about stories, and "Where is the store?" about a shop. */
+const ABOUT_SAVING = /\b(data|information|database|db|saved|saving|stored|storing|persist\w*)\b/i;
+const ONLY_SAVING = new Set(["data", "information", "database", "db", "save", "store", "storage", "persist", "persistence", "keep"].map((w) => stem(w)));
 
 /** "How are pages shown?" and "Which screens are there?" ask for what people see. */
 const ABOUT_PAGES = new Set(["page", "screen", "view", "template", "layout", "website", "site"].map((w) => stem(w)));
@@ -157,6 +164,8 @@ export interface Match {
   called?: string;
   /** What this file does for what the question is about, such as requests or pages: "It answers requests." */
   does?: string;
+  /** What all such files have to do with. */
+  job?: "answering requests" | "saving data" | "what people see";
 }
 
 /** "a user", "the new user", "users" */
@@ -237,6 +246,8 @@ export interface WordIndex {
   isTogether?: (one: RepoFile, other: RepoFile) => boolean;
   /** The files that have a part in answering requests. */
   answering: Map<string, Answering>;
+  /** The files that have a part in saving data. */
+  saving: Map<string, Saving>;
 }
 const indexes = new WeakMap<RepoMap, WordIndex>();
 const IN_THE_DATABASE = { "adds to": "add", changes: "update", "deletes from": "delete" };
@@ -269,7 +280,7 @@ export function wordIndex(map: RepoMap): WordIndex {
   const common = new Map<string, number>();
   for (const k of known) for (const w of new Set([...k.name, ...k.folders, ...k.inside.keys()])) common.set(w, (common.get(w) ?? 0) + 1);
   const sides = sidesOf(map, files.filter((f) => f.parsedBy !== "none" && !isSupporting(f.path)));
-  const index: WordIndex = { files, known, common, ...sides, answering: answeringFiles(map, (file) => sides.sideOf?.(file) === "browser") };
+  const index: WordIndex = { files, known, common, ...sides, answering: answeringFiles(map, (file) => sides.sideOf?.(file) === "browser"), saving: savingFiles(map) };
   indexes.set(map, index);
   return index;
 }
@@ -349,7 +360,7 @@ const ABOUT_LOOKS = new Set(["css", "style", "stylesheet", "scss", "sass", "look
 const LOGGING_OUT = /\b(log|sign)(g?ing|ged|ned|s)?[ -]?out\b/i;
 
 export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[] {
-  const { files, known: all, common, answering } = wordIndex(map);
+  const { files, known: all, common, answering, saving } = wordIndex(map);
   // Django wants an empty "__init__.py" in every folder. There's nothing to see in it, unless someone asks for it by its name.
   const known = all.filter(({ file }) => file.bytes || isUnread(file));
   const asked = askedWords(question, (word) => common.has(stem(word)));
@@ -373,6 +384,7 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
   const aboutLogin = wanted.some(({ same }) => same.has("login")), goesOut = LOGGING_OUT.test(question);
   const aboutPasswords = asked.some((w) => /^passw/.test(w)), aboutLooks = asked.some((w) => ABOUT_LOOKS.has(stem(w)));
   const aboutRequests = ABOUT_REQUESTS.test(question) && answering.size > 0 && asked.every((w) => ONLY_REQUESTS.has(stem(w)));
+  const aboutSaving = ABOUT_SAVING.test(question) && saving.size > 0 && asked.length > 0 && asked.every((w) => ONLY_SAVING.has(stem(w)));
   const aboutPages = asked.length > 0 && asked.every((w) => ABOUT_PAGES.has(stem(w)));
   const isBehind = aboutPages ? behindThePages(map, (file) => !isSupporting(file.path)) : () => false;
   const hasThing = wanted.some(({ word, same }) => !isDoing(word) && [...same.keys()].some((w) => common.has(w)));
@@ -393,9 +405,10 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
       score += best;
     }
     // "server/app.py" and "LoginServlet.java" answer requests, though nothing in them is called that.
-    const answers = aboutRequests ? answering.get(k.file.path) : undefined;
+    const answers = aboutRequests ? answering.get(k.file.path) : aboutSaving ? saving.get(k.file.path) : undefined;
     if (answers) {
-      score = Math.max(score, FOR_ANSWERING) * answers.tells;
+      // What a file really does with the data says more than "patient_record.php" in its name.
+      score = aboutSaving ? FOR_SAVING * answers.tells + Math.min(score, FOR_SAVING) * 0.15 : Math.max(score, FOR_ANSWERING) * answers.tells;
       if (!words.length) words.push(...asked);
     }
     const shows = aboutPages ? showingOf(k.file) : undefined;
@@ -404,6 +417,7 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
       if (!words.length) words.push(...asked);
     }
     if (!score) continue;
+    if (aboutSaving && !answers) score *= 0.15;
     if (aboutPages && isNoPage(k.file)) score *= 0.05;
     else if (isBehind(k.file)) score *= 0.4;
     if (hasThing && words.every(isDoing) && !(aboutUsers && NEW_USER.some((w) => k.name.has(w)))) score *= 0.2;
@@ -427,7 +441,7 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
     if (k.file.made) score *= 0.4;
     // "add_submitter_to_stories.rb" once changed the database. How a story is submitted is in the code that does it.
     if (!aboutDatabase && /(^|[/_-])(migrations?|migrate)\//i.test(k.file.path)) score *= 0.4;
-    scores.set(k.file.path, { file: k.file, score, words, exact, ...(answers ? { does: answers.does } : shows && { does: shows.does }) });
+    scores.set(k.file.path, { file: k.file, score, words, exact, ...(answers ? { does: answers.does, job: aboutSaving ? "saving data" : "answering requests" } : shows && { does: shows.does, job: "what people see" }) });
   }
 
   // Files next to a good match often matter too, so let some of the score travel along the roads.
@@ -436,7 +450,7 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
     for (const e of map.edges) {
       const other = e.from === file.path ? e.to : e.to === file.path ? e.from : null;
       const match = other && other !== file.path ? scores.get(other) : undefined;
-      if (match && !(aboutRequests && !answering.has(match.file.path)) && !(aboutPages && isNoPage(match.file))) match.score += Math.min(score * 0.15, match.score);
+      if (match && !(aboutRequests && !answering.has(match.file.path)) && !(aboutSaving && !saving.has(match.file.path)) && !(aboutPages && isNoPage(match.file))) match.score += Math.min(score * 0.15, match.score);
     }
   }
   const bestFirst = (a: Match, b: Match) => b.score - a.score || a.file.path.localeCompare(b.file.path);
