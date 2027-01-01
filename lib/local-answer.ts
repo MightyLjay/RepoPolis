@@ -2,6 +2,7 @@
 import { isFrame } from "./file-routes.ts";
 import { besideTheCode, isPageAboutTests, isStillWithoutTests, isSupporting, isTest, isUnread, pageRole, pluginsIn } from "./files.ts";
 import { ownQuestions } from "./own-questions.ts";
+import { thePart, whatItShows } from "./page-parts.ts";
 import { authorsWords, filesWithTests, isProgram, isSketch, OPENS_AN_APP, roleOf } from "./purpose.ts";
 import { askedPieces, asksForTests, goodMatches, isGeneral, relevantFiles, type Match, wordIndex, wordsIn } from "./relevant.ts";
 import { isSecretFile } from "./secrets.ts";
@@ -145,16 +146,18 @@ function leadsTo(file: RepoFile, map: RepoMap): string | undefined {
 /**
  * What its author wrote, or else "It holds 12 named pieces, such as login and logout." And then "7 other files use it."
  * With one or two pieces that the question is about, it starts with "Look at resetPassword on line 62."
+ * A page is told by what people see of it: 'It shows a menu and a form called "login".'
  */
 function facts(file: RepoFile, map: RepoMap, asked: CodeSymbol[] = []): string {
-  const names = [...new Set([...asked, ...(file.symbols ?? []).filter((s) => ((s.kind !== "method" && file.language !== "gdscript") || !s.name.startsWith("_")) && s.name !== "Props")].map((s) => s.name))];
+  const pieces = [...new Set([...asked, ...(file.symbols ?? []).filter((s) => ((s.kind !== "method" && file.language !== "gdscript") || !s.name.startsWith("_")) && s.name !== "Props")])];
+  const parts = pieces.filter((s) => s.kind === "part"), names = [...new Set(pieces.filter((s) => s.kind !== "part").map((s) => s.name))];
   // "Tree::Tree" and "Tree::~Tree" only make a tree in C++ and clean it up again.
   const telling = names.filter((name) => !/(?:^|::)(\w+)::~?\1$/.test(name)), [one, two] = telling.length > 1 ? telling : names;
-  const look = names.length > 2 && asked.length > 0 && asked.length <= 2 ? `Look at ${asked.map((s) => `${s.name} on line ${s.line}`).join(" and ")}.` : "";
-  const leads = names.length ? undefined : leadsTo(file, map);
-  const role = names.length ? undefined : roleOf(file, !!leads);
+  const look = names.length + parts.length > 2 && asked.length > 0 && asked.length <= 2 ? `Look at ${asked.map((s) => `${s.kind === "part" ? thePart(s.name) : s.name} on line ${s.line}`).join(" and ")}.` : "";
+  const leads = pieces.length ? undefined : leadsTo(file, map);
+  const role = pieces.length ? undefined : roleOf(file, !!leads);
   const job = role && `It ${role[0].toLowerCase()}${role.slice(1)}`;
-  const holds = [look, inOwnWords(file)].filter(Boolean).join(" ") || (names.length ? `It holds ${names.length > 2 ? `${names.length} named pieces, such as ${one} and ${two}` : names.join(" and ")}.` : [job, leads].filter(Boolean).join(" ") || `It has ${count(file.lines, "line")}.`);
+  const holds = [look, inOwnWords(file)].filter(Boolean).join(" ") || (pieces.length ? [parts.length && whatItShows(parts, asked), names.length && `${parts.length ? "Its code" : "It"} holds ${names.length > 2 ? `${names.length} named pieces, such as ${one} and ${two}` : names.join(" and ")}.`].filter(Boolean).join(" ") : [job, leads].filter(Boolean).join(" ") || `It has ${count(file.lines, "line")}.`);
   return `${holds} ${howUsed(usageOf(map).get(file.path))}`.trim();
 }
 

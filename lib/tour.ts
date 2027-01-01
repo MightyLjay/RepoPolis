@@ -84,14 +84,14 @@ function checkDiagram(raw: unknown, onMap: (path: string) => boolean): Diagram |
  * that one. A name that could be an ordinary word, like "add", only counts with its line or its brackets: "add()".
  */
 export function pieceInCaption(caption: string, { symbols = [] }: Pick<RepoFile, "symbols">): CodeSymbol | undefined {
-  const named = (name: string, line?: number) => symbols.find((s) => s.name === name && s.line === line) ?? symbols.find((s) => s.name === name);
-  // "Look at saved_by? on line 160." Some names have more than letters in them.
+  const named = (name: string) => symbols.find((s) => s.name === name);
+  // "Look at saved_by? on line 160." Some names have more than letters in them. And 'the form called "pay" on line 190' is called "form#pay".
   for (const [, name, line] of caption.matchAll(/([^\s`"'(]+)[`"']? on line (\d+)/g)) {
-    const piece = named(name, Number(line));
+    const at = symbols.filter((s) => s.line === Number(line)), piece = at.find((s) => s.name === name) ?? at.find((s) => s.kind === "part") ?? named(name);
     if (piece) return piece;
   }
   // "It holds 12 named pieces, such as a and b." and "It holds a and b." only list what's there.
-  const said = caption.replace(/\bIt holds (?:[\d,]+ named pieces, such as )?[^ .]+(?: and [^ .]+)?\./, " ");
+  const said = caption.replace(/\b(?:It|Its code) holds (?:[\d,]+ named pieces, such as )?[^ .]+(?: and [^ .]+)?\./, " ");
   // Not the "useCart" of "useCart.ts" or "hooks/useCart".
   for (const [, name, brackets] of said.matchAll(/(?<![\p{L}\p{N}_$/-])([\p{L}_$][\p{L}\p{N}_$]*)(?![\p{L}\p{N}_$]|[./-][\p{L}\p{N}_$])(\(\)?)?/gu)) {
     const piece = brackets || isCodeName(name) ? named(name) : undefined;
