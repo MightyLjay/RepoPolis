@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildRepoMap } from "../lib/analyze.ts";
+import { expandUse } from "../lib/languages.ts";
 import { NameIndex, type ReadFile } from "../lib/names.ts";
 import { nodeParser } from "../lib/parser-node.ts";
 import { nameOfGoProject } from "../lib/project.ts";
@@ -637,4 +638,33 @@ test("Deno: a package imported by web address or registry is called by its name,
     "main.ts": `import { join } from "https://deno.land/std@0.200.0/path/mod.ts";\nimport chalk from "npm:chalk@5";\nimport { parse } from "jsr:@std/yaml@1/parse";\nimport fs from "node:fs";`,
   });
   assert.deepEqual(map.files.find((f) => f.path === "main.ts")!.external, ["@std/yaml", "chalk", "deno.land", "node:fs"]);
+});
+
+test("a comment beside an import is no part of its name", async () => {
+  const kt = "app/src/main/java/com/shop/", one = (name: string, text: string) => ({ [name]: text });
+  const shop = {
+    ...one(`${kt}data/Basket.kt`, "package com.shop.data\n\nclass Basket {\n  fun add() {}\n}\n"),
+    ...one(`${kt}data/Price.kt`, "package com.shop.data\n\nclass Price {\n  fun sum() {}\n}\n"),
+    // Kotlin's grammar takes the comment below the last import for a part of it.
+    ...one(`${kt}ui/Below.kt`, "package com.shop.ui\n\nimport java.io.File\nimport com.shop.data.Basket\n\n/** Shows the basket, Price, and the sum. */\nclass Below {\n  fun show() {}\n}\n"),
+    ...one(`${kt}ui/Beside.kt`, "package com.shop.ui\n\nimport com.shop.data.Basket // what people buy, and more\nimport com.shop.data.Price\n\n// Shows both, and nothing else.\nclass Beside {\n  fun show() {}\n}\n"),
+  };
+  const map = await mapOf(shop), file = (name: string) => map.files.find((f) => f.path === `${kt}ui/${name}.kt`)!;
+  const roads = (from: string, { edges } = map) => edges.filter((e) => e.from === from).map((e) => e.to.split("/").at(-1)).sort();
+  assert.deepEqual(roads(`${kt}ui/Below.kt`), ["Basket.kt"]);
+  assert.deepEqual(roads(`${kt}ui/Beside.kt`), ["Basket.kt", "Price.kt"]);
+  assert.deepEqual([file("Below").imports, file("Below").external, file("Beside").external], [["java.io.File", "com.shop.data.Basket"], ["java.io"], []]);
+
+  // In other languages people write it inside a group.
+  const scala = await mapOf({ "src/main/scala/shop/Page.scala": "package shop\n\nimport shop.data.{Basket, // what people buy, and more\n  Price}\n\nclass Page {}\n", "src/main/scala/shop/data/Basket.scala": "package shop.data\n\nclass Basket {}\n", "src/main/scala/shop/data/Price.scala": "package shop.data\n\nclass Price {}\n" });
+  assert.deepEqual(scala.files.find((f) => f.path.endsWith("Page.scala"))!.imports, ["shop.data.Basket", "shop.data.Price"]);
+  const rust = await mapOf({ "Cargo.toml": '[package]\nname = "shop"\n', "src/main.rs": "mod data;\nmod price;\nuse crate::{\n    // what people buy, and more\n    data::Basket,\n    price::Price, /* the sum */\n};\n\nfn main() {}\n", "src/data.rs": "pub struct Basket;\n", "src/price.rs": "pub struct Price;\n" });
+  assert.deepEqual(rust.files.find((f) => f.path === "src/main.rs")!.imports.filter((name) => name.startsWith("crate")), ["crate::data::Basket", "crate::price::Price"]);
+  const php = await mapOf({ "composer.json": '{"autoload":{"psr-4":{"App\\\\":"src/"}}}', "src/Page.php": "<?php\nnamespace App;\n\nuse App\\Data\\{\n  Basket, // what people buy, and more\n  Price # the sum\n};\n\nclass Page {}\n", "src/Data/Basket.php": "<?php\nnamespace App\\Data;\nclass Basket {}\n", "src/Data/Price.php": "<?php\nnamespace App\\Data;\nclass Price {}\n" });
+  assert.deepEqual(roads("src/Page.php", php), ["Basket.php", "Price.php"]);
+  const java = await mapOf({ "src/shop/Page.java": "package shop;\n\nimport shop.data.\n    Basket;\n\npublic class Page {}\n", "src/shop/data/Basket.java": "package shop.data;\n\npublic class Basket {}\n" });
+  assert.deepEqual(java.files.find((f) => f.path.endsWith("Page.java"))!.imports, ["shop.data.Basket"]);
+
+  const hostile = ["import a.b /*", "import a.b //", "use a::{ #", "import a.{ /* */"].map((start) => start + " /*#//".repeat(20_000));
+  assert.ok(quickest(500, () => () => hostile.forEach(expandUse)) < 500);
 });

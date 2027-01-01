@@ -259,7 +259,7 @@ export const LANGUAGES: Record<string, LanguageSpec> = {
  * Rust `use a::{b, c::d as e}` → a::b, a::c::d. PHP `use A\{B, C}` → A\B, A\C. Scala `import a.{B, C}`.
  */
 export function expandUse(statement: string): string[] {
-  const text = statement
+  const text = withoutComments(statement)
     .replace(/^\s*(?:pub(?:\([^)]*\))?\s+)?(?:use|import)\s+(?:function\s+|const\s+|static\s+)?/, "")
     .replace(/;\s*$/, "")
     .trim();
@@ -290,6 +290,8 @@ function splitOutside(text: string): string[] {
   return parts;
 }
 
+/** Kotlin's grammar counts the comment under the last import as a part of it, and in a group people write what a name is for. */
+const withoutComments = (code: string) => code.replace(/\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*|(?<=\s)#[^\n]*/g, "");
 const withoutAlias = (name: string) => name.replace(/\s*(?:\bas\b|=>)[\s\S]*$/, "").replace(/(?:::|\.)[*_]$/, "").trim();
 
 /**
@@ -301,6 +303,7 @@ export function cleanSpec(language: string, raw: string, fn?: string): string {
   if (language === "c" || language === "cpp") return s; // keep "" or <> so system headers stay external
   s = s.replace(/^['"`]|['"`]$/g, "");
   if (language === "ruby" && fn === "require_relative" && !s.startsWith(".")) s = `./${s}`;
+  if (language === "java") s = s.replace(/\s+/g, ""); // "java.sql." can go on in the next line
   if (language === "rust") {
     s = s.replace(/\s+as\s+\w+$/, "").replace(/\s+/g, "");
     const brace = s.indexOf("{");
