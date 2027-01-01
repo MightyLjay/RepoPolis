@@ -14,7 +14,7 @@ import type { RepoMap } from "../lib/types.ts";
 import type { CameraHandle } from "./city/camera.tsx";
 import { fetchSceneEarly, lazyScene } from "./city/load-scene.ts";
 import { SceneGuard } from "./city/scene-guard.tsx";
-import { useMedia } from "./use-media.ts";
+import { textScale, useMedia } from "./use-media.ts";
 
 const Scene = lazyScene();
 const NOTHING = new Set<number>();
@@ -25,7 +25,7 @@ export function DemoCity() {
   const [hovered, setHovered] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
   const [map, setMap] = useState<RepoMap | null>(null);
-  const small = useMedia("(max-width: 820px)");
+  const small = useMedia("(max-width: 51.25em)");
   const reducedMotion = useMedia("(prefers-reduced-motion: reduce)");
   const prefersDark = useMedia("(prefers-color-scheme: dark)");
   const [chosen] = useState(savedNight);
@@ -55,7 +55,7 @@ export function DemoCity() {
         roads={roads}
         roadsKey="demo"
         signs={signs}
-        covered={small ? 0 : -520}
+        covered={small ? 0 : -480 * textScale() - 40}
         coveredBelow={small ? window.innerHeight * 0.5 : 0}
         reducedMotion={reducedMotion}
         showcase

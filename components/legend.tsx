@@ -29,7 +29,7 @@ interface Props {
  */
 export const Legend = memo(function Legend({ map, layer, onLayer, camera, quiet }: Props) {
   // Open at first, except on a small or low screen, where it would cover the city and its buttons.
-  const cramped = useMedia("(max-width: 960px), (max-height: 620px)");
+  const cramped = useMedia("(max-width: 60em), (max-height: 38.75em)");
   const [open, setOpen] = useState(!cramped);
   const before = useRef(open);
   // Zooming in on the page or making the window smaller folds it too.

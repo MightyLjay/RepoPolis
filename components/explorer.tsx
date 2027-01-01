@@ -41,7 +41,7 @@ import { openInAddress, useAddress, wasList, type Open } from "./use-address.ts"
 import { colourPage, savedNight, saveNight } from "../lib/time-of-day.ts";
 import { pieceInCaption, stopOf, type TourStop } from "../lib/tour.ts";
 import { useGuide } from "./use-guide.ts";
-import { useMedia } from "./use-media.ts";
+import { textScale, useMedia } from "./use-media.ts";
 import { isUnread } from "../lib/files.ts";
 import { hasFirstTour } from "../lib/local-answer.ts";
 
@@ -54,11 +54,12 @@ interface Props {
 
 export function Explorer({ map, source, shared = null }: Props) {
   const plan = useMemo(() => planCity(map), [map]);
-  const small = useMedia("(max-width: 820px)");
+  const small = useMedia("(max-width: 51.25em)");
   // A phone on its side, or a page zoomed in to 200%: the panel goes beside the city, where there's more room.
-  const low = useMedia("(max-height: 500px) and (min-width: 560px)");
+  const low = useMedia("(max-height: 31.25em) and (min-width: 35em)");
   const sheet = small && !low;
-  const panelWidth = low ? Math.min(376, window.innerWidth * 0.5) : 376;
+  const [scale] = useState(textScale);
+  const panelWidth = low ? Math.min(376 * scale, window.innerWidth * 0.5) : 376 * scale; // --panel in globals.css
   const reducedMotion = useMedia("(prefers-reduced-motion: reduce)");
   const prefersDark = useMedia("(prefers-color-scheme: dark)");
 
@@ -533,7 +534,7 @@ export function Explorer({ map, source, shared = null }: Props) {
 
 function Tooltip({ map, plan, hover, purposes }: { map: RepoMap; plan: ReturnType<typeof planCity>; hover: { pick: NonNullable<Pick>; x: number; y: number }; purposes: Map<string, Purpose> }) {
   const { pick, x, y } = hover;
-  const style = { transform: `translate(${Math.min(x + 14, window.innerWidth - 300)}px, ${Math.min(y + 14, window.innerHeight - 130)}px)` };
+  const style = { transform: `translate(${Math.min(x + 14, window.innerWidth - 300 * textScale())}px, ${Math.min(y + 14, window.innerHeight - 130 * textScale())}px)` };
   if (pick.kind === "district") {
     const { district } = plan.districts[pick.index];
     return <div className="tooltip" style={style}><strong>{district.path === "(root)" ? "Top folder" : `${district.path}/`}</strong><span>{count(district.files, "file")}</span></div>;

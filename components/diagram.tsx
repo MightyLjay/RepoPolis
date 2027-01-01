@@ -2,7 +2,9 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { commonWord, toMermaid, type Diagram, type Drawing } from "../lib/tour.ts";
+import { textScale } from "./use-media.ts";
 
+/** In pixels, with text of the usual size. */
 const FONT_SIZE = 15;
 /** In a narrow panel a wide diagram shrinks, but its letters never get smaller than this. If nothing else helps, it scrolls sideways. */
 const SMALLEST = 11;
@@ -28,6 +30,7 @@ export function DiagramView({ diagram, night, onGo }: Props) {
     (async () => {
       const { default: mermaid } = await import("mermaid");
       const ink = night ? "#e8f0f2" : "#12303a", paper = night ? "#1a3449" : "#eef4f2", line = night ? "#9db4bd" : "#4d6871";
+      const scale = textScale();
       const setUp = (tight?: boolean) => mermaid.initialize({
         startOnLoad: false,
         securityLevel: "strict", // text stays text: no scripts, no links, no HTML
@@ -38,8 +41,8 @@ export function DiagramView({ diagram, night, onGo }: Props) {
         // Mermaid 12's own look makes every box as wide as the widest, which leaves tiny letters in a panel.
         look: "classic",
         layout: "dagre",
-        themeVariables: { primaryColor: paper, primaryTextColor: ink, primaryBorderColor: line, lineColor: line, fontFamily: "inherit", fontSize: `${FONT_SIZE}px` },
-        flowchart: { curve: "basis", nodeSpacing: tight ? 4 : 14, rankSpacing: 24, padding: tight ? 4 : 7, minNodeWidth: 1, wrappingWidth: roomForNames(diagram) },
+        themeVariables: { primaryColor: paper, primaryTextColor: ink, primaryBorderColor: line, lineColor: line, fontFamily: "inherit", fontSize: `${FONT_SIZE * scale}px` },
+        flowchart: { curve: "basis", nodeSpacing: tight ? 4 : 14, rankSpacing: 24, padding: tight ? 4 : 7, minNodeWidth: 1, wrappingWidth: roomForNames(diagram) * scale },
       });
       const common = commonWord(diagram);
       const least = (svg: string) => Math.floor((widthOf(svg) * SMALLEST) / FONT_SIZE);

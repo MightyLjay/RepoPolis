@@ -1120,6 +1120,17 @@ test("the title of a panel stands beside its cross, at every size", async ({ pag
   }
 });
 
+test("zoomed in to 200%, the buttons of a tour stay on one line, inside the card", async ({ page }) => {
+  await page.setViewportSize({ width: 683, height: 384 }); // what's left of a laptop's 1366 × 768
+  await openCity(page);
+  await page.getByRole("button", { name: "Take a first tour" }).click();
+  await page.getByRole("button", { name: "Start the tour" }).click();
+  const buttons = page.locator(".tour-buttons");
+  await expect(buttons).toBeVisible();
+  expect(await buttons.evaluate((row) => row.scrollWidth - row.clientWidth)).toBe(0);
+  expect((await buttons.boundingBox())!.height).toBeLessThan(50);
+});
+
 test("a project with a long name still fits on a small phone, in the list too", async ({ page }, info) => {
   await page.setViewportSize({ width: 320, height: 640 });
   for (const name of ["PythonDataScienceHandbookWithNotebooks", "a".repeat(60)]) {
