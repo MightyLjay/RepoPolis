@@ -57,7 +57,8 @@ export function answeringFiles(map: RepoMap, isInBrowser: (file: RepoFile) => bo
     return SOMETHING_ELSE.test(name) ? undefined : jobOf(file, [name, ...folders].map(lastWord));
   };
   const code = map.files.filter((f) => languageOf(f) in SERVERS && f.parsedBy !== "none" && f.bytes && !f.made && !f.library && !/\.d\.[cm]?ts$/.test(f.path) && !isSupporting(f.path));
-  const sure = code.filter((f) => asked.has(f.path) || (languageOf(f) === "javascript" && BY_PLACE.test(f.path)));
+  // "ArticlesApi.java" and "rest/article.go" have names that could mean anything, but the code in them takes addresses.
+  const sure = code.filter((f) => f.answers || asked.has(f.path) || (languageOf(f) === "javascript" && BY_PLACE.test(f.path)));
   const named = code.filter((f) => !isInBrowser(f) && !f.external.includes("UnityEngine") && byName(f));
   const proven = named.filter((f) => SERVERS[languageOf(f)] === null || f.external.some((name) => SERVERS[languageOf(f)]!.test(name)));
   // "user.controller.js" often has no package of its own that says so, but the list of addresses uses it. It uses "user.service.js" as well, which has another job.

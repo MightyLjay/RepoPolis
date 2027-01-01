@@ -79,7 +79,7 @@ Each run saves `maps/<owner>-<repo>.json`.
 | `lib/urls.ts` | Finds the pages, styles and media that HTML, CSS and other code point to |
 | `lib/java-web.ts` | Websites made with Java: which class answers which address, and which classes the code in a JSP page uses |
 | `lib/requests.ts` | Which file of the server answers when a page asks for an address like `/api/orders` |
-| `lib/server-addresses.ts` | Which addresses a server in Java, Kotlin, Python, PHP or C# takes |
+| `lib/server-addresses.ts` | Which addresses a server in Java, Kotlin, Python, PHP, C# or Go takes |
 | `lib/answering.ts` | Which files have a part in answering requests: the list of addresses, what runs first, and the code that answers |
 | `lib/showing.ts` | What people see of a project: its pages, windows and screens, and the layouts around them |
 | `lib/page-parts.ts` | The parts of a web page in plain words, such as a menu or a form called "login" |

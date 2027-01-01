@@ -154,6 +154,7 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
     if (web) file.web = web;
     const saves = file.made || file.parsedBy === "none" ? undefined : savesInProgram(language, source.content);
     if (saves) file.saves = saves;
+    if (requests.answering.has(file.path)) file.answers = true;
   }
 
   // Busy roads: how many files lead to each file.

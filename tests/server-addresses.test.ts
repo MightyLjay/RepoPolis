@@ -1,4 +1,4 @@
-// Servers in Java, Python, PHP and C#: which addresses they take, and which of their files answers a page.
+// Servers in Java, Python, PHP, C# and Go: which addresses they take, and which of their files answers a page.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { answerBySearch } from "../lib/local-answer.ts";
@@ -117,12 +117,34 @@ test("a type only says what an address looks like", async () => {
   assert.deepEqual(await askedBy("export const items = () => client.get({\n  url: '/api/items',\n});\n", server, "client/items.ts"), ["app.py"]);
 });
 
+test("a page is connected to a server in Go", async () => {
+  const go = (body: string, web = "github.com/gin-gonic/gin") => `package web\n\nimport (\n\t"${web}"\n)\n\n${body}\n`;
+  const server = {
+    "server/go.mod": "module shop\n\ngo 1.22\n",
+    "server/web/orders.go": go('func Orders(r *gin.Engine) {\n\tapi := r.Group("/api/v1")\n\torders := api.Group("/orders")\n\torders.GET("/:id", getOrder)\n\torders.POST("", addOrder)\n}'),
+    "server/web/login.go": go('func Login() {\n\thttp.HandleFunc("POST /login", login)\n}', "net/http"),
+    "server/web/parts.go": go('func Parts(group *gin.RouterGroup) {\n\tgroup.GET("/newest", newest)\n}'),
+  };
+  assert.deepEqual(await askedBy("axios.get(`/api/v1/orders/${id}`)", server), ["server/web/orders.go"]);
+  assert.deepEqual(await askedBy('axios.post("/api/login")', server), ["server/web/login.go"]);
+  assert.deepEqual(await askedBy('axios.get("/api/login")', server), [], "it only takes this address to log someone in");
+  // Another file knows what these addresses start with, so nobody can tell whose "/newest" it is.
+  assert.deepEqual(await askedBy('axios.get("/newest")', server), []);
+
+  const body = (code: string) => `"net/http"\n"github.com/gorilla/mux"\n${code}`;
+  assert.deepEqual(taken("go", body('r.HandleFunc("/orders/{id}", show).Methods("GET")\nr.Handle("DELETE", "/orders", drop)')), ["orders/*", "delete orders"]);
+  assert.deepEqual(taken("go", body('client.Get("/orders", &all)\nhttp.Post("https://example.com/orders", "text/plain", nil)\n// r.GET("/old", old)')), [], "asking another server isn't answering");
+  assert.deepEqual(taken("go", 'r.GET("/orders", all)'), [], "nothing here says that it's on the web");
+  assert.deepEqual(taken("go", '"github.com/go-chi/chi/v5"\nr.Route("/orders", func(r chi.Router) {\n\tr.Get("/newest", newest)\n})'), ["get **"]);
+});
+
 test("hostile files don't slow it down", () => {
   const pieces: Record<string, string[]> = {
     java: ["@GetMapping(", '@RequestMapping("/a", ', "@RestController class ", "name = {", 'name = "'],
-    c_sharp: ["[Route(", "[HttpGet, ", "class AController ", "a = b.MapGroup(", 'a.MapGet("'],
+    c_sharp: [": Endpoint ", "Get(a.b", "    ", "[Route(", "[HttpGet, ", "class AController ", "a = b.MapGroup(", 'a.MapGet("'],
     php: ["Route::get('", "Route::prefix('a')->group(function () { ", "{", "->", "'\\'", "class AController #[Route("],
-    python: ["@a.get(", "from a import (", "from a import b, ", "a = Blueprint(", "app.include_router(a, ", "@app.route('/a', methods=[", "urlpatterns path('a', include(", "urlpatterns path('(?P<", "@a.a.a."],
+    go: ['"net/http" ', "a := a.Group(", 'a := a.Group("/a")', 'a.GET("/a', 'a.Handle("GET", ', 'a.Get("/a", ', "a *gin.", "a ", "a.a."],
+    python: ['"""', "'''", "@a.get(", "from a import (", "from a import b, ", "a = Blueprint(", "app.include_router(a, ", "@app.route('/a', methods=[", "urlpatterns path('a', include(", "urlpatterns path('(?P<", "@a.a.a."],
   };
   for (const [language, all] of Object.entries(pieces)) for (const piece of all) for (const line of ["", "\n"]) {
     const text = `@RestController Route:: class XController .route(\n${(piece + line).repeat(Math.ceil(120_000 / piece.length))}`;

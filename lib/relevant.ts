@@ -52,9 +52,9 @@ const DOING = new Set(["add", "change", "create", "delete", "edit", "insert", "r
 /** "CreateAccountForm.tsx" is where a new user comes from, though it doesn't say so. */
 const NEW_USER = ["account", "regist", "signup"];
 
-/** "parseRequestBody" → "parse request body". GitHub is one word, though it's written like two. */
+/** "parseRequestBody" → "parse request body". GitHub is one word, though it's written like two. And a "media query" asks how wide the screen is, and no database. */
 const spaced = (name: string) =>
-  cutAtCapitals(name.replace(/Git(Hub|Lab)|(Java|Type)Script|YouTube/g, (brand) => brand[0] + brand.slice(1).toLowerCase())).toLowerCase();
+  cutAtCapitals(name.replace(/Git(Hub|Lab)|(Java|Type)Script|YouTube/g, (brand) => brand[0] + brand.slice(1).toLowerCase())).toLowerCase().replace(/\bmedia([-_ ]?)quer(y|ies)\b/g, "media mediaquery");
 
 /** "parseRequestBody" → ["pars", "request", "body"]. Endings go, so "routes" and "routing" are the same word. "PayPal" is "pay", "pal" and "paypal". */
 export function wordsIn(text: string): string[] {

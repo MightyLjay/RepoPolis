@@ -61,6 +61,7 @@ const JOBS: Job[] = [
   // Any of them
   { says: "Answers requests to the server", kind: /_?[cC]ontroller$/, fits: (file) => at(/(^|\/)controllers?\//i, /[cC]ontroller\.(php|rb)$/)(file) || /Controller\.(java|kt)$/.test(file.path) && (inSpring(file) || inServlets(file)) || at(/(^|\/)Controllers\//, /Controller\.cs$/)(file) && inDotnet(file), tells: true },
   { says: "Answers requests to the server", kind: /Resource$/, fits: (file) => /(^|\/)(rest|resources?)\/([^/]+\/)*\w+Resource\.(java|kt)$/.test(file.path) && inSpring(file), tells: true },
+  { says: "Answers requests to the server", kind: /(Api|API|Endpoint|Resource|Rest)$/, fits: (file, main) => !!file.answers && CLASSES(file) && /[a-z](Api|API|Endpoint|Resource|Rest)$/.test(main.name), tells: true },
   { says: "An error that the code can report", kind: /Exception$/, fits: (file, main) => CLASSES(file) && /Exception$/.test(main.name) && !file.symbols?.some((s) => s.name === "main") },
   { says: "Runs before a request is answered", kind: /(Middleware|Filter)$/, fits: (file) => /Middleware\.cs$/.test(file.path) && usesAny(/^Microsoft$/)(file) || /Filter\.(java|kt)$/.test(file.path) && inServlets(file) },
   { says: "Connects the code to the database", kind: /^App(lication)?(?=(Db)?Context$)|(Db)?Context$/, fits: (file) => /Context\.cs$/.test(file.path) && (/DbContext\.cs$/.test(file.path) && usesAny(/^Microsoft$/)(file) || !!file.symbols?.some((s) => s.name === "OnModelCreating")), alone: true },

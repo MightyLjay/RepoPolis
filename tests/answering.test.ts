@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { answeringFiles } from "../lib/answering.ts";
 import { answerBySearch, suggestQuestions } from "../lib/local-answer.ts";
+import { purposesOf } from "../lib/purpose.ts";
 import { mapOf, quickest } from "./helpers.ts";
 
 const asks = "How are requests handled?";
@@ -63,6 +64,39 @@ test("a server without a telling name is found by the page that asks it", async 
   assert.deepEqual(stops.map((s) => s.path), ["server/app.py"]);
   assert.match(stops[0].caption, /^It answers requests\. /);
   assert.equal(text, "One file here has to do with answering requests.");
+});
+
+test("code that takes addresses answers requests, whatever it's called", async () => {
+  const java = (name: string, body: string, above = "") => `package io.shop.api;\n\nimport org.springframework.web.bind.annotation.*;\n\n${above}public class ${name} {\n${body}\n}\n`;
+  const spring = {
+    "src/main/java/io/shop/api/OrdersApi.java": java("OrdersApi", '  @GetMapping\n  public List<Order> getOrders() { return orders; }', '@RestController\n@RequestMapping(path = "/orders")\n'),
+    "src/main/java/io/shop/api/OrderApi.java": java("OrderApi", "  @DeleteMapping\n  public Order deleteOrder() { return null; }", '@RestController\n@RequestMapping(path = "/orders/{id}")\n'),
+    "src/main/java/io/shop/api/exception/InvalidRequestException.java": java("InvalidRequestException", "  public Errors getErrors() { return errors; }"),
+    "src/main/java/io/shop/api/exception/CustomizeExceptionHandler.java": java("CustomizeExceptionHandler", "  @ExceptionHandler\n  public Object handleInvalidRequest() { return null; }", "@RestControllerAdvice\n"),
+  };
+  assert.deepEqual((await names(spring)).sort(), ["OrderApi.java", "OrdersApi.java"], "and not what goes wrong with a request");
+
+  assert.deepEqual(await names({
+    "app/main.go": 'package main\n\nimport (\n\t"shop/rest"\n\n\t"github.com/labstack/echo/v4"\n)\n\nfunc main() {\n\te := echo.New()\n\trest.NewOrderHandler(e)\n\te.Start(":80")\n}\n',
+    "rest/order.go": 'package rest\n\nimport "github.com/labstack/echo/v4"\n\nfunc NewOrderHandler(e *echo.Echo) {\n\te.GET("/orders/:id", getOrder)\n}\n\nfunc getOrder(c echo.Context) error {\n\treturn nil\n}\n',
+    "go.mod": "module shop\n\ngo 1.22\n",
+  }), ["order.go"]);
+
+  assert.deepEqual(await names({
+    "src/Web/Orders/List.cs": "using FastEndpoints;\n\nnamespace Web.Orders;\n\npublic class List(IMediator mediator)\n  : EndpointWithoutRequest<OrderList>\n{\n  public override void Configure()\n  {\n    Get(OrderList.Route);\n  }\n}\n",
+    "src/Web/Orders/Order.cs": "namespace Web.Orders;\n\npublic class Order\n{\n  public int Id { get; set; }\n}\n",
+  }), ["List.cs"]);
+  // And the list of all files calls it what it is.
+  const map = await mapOf(spring);
+  assert.equal(purposesOf(map).get("src/main/java/io/shop/api/OrdersApi.java")?.text, "Answers requests to the server: orders. It can get orders.");
+});
+
+test("an example in a description takes no addresses", async () => {
+  const map = await mapOf({
+    "src/flask/app.py": 'class App:\n    """The app.\n\n    Put this above a function::\n\n        @app.route("/orders")\n        def orders():\n            return []\n    """\n\n    def route(self, rule):\n        pass\n',
+    "shop/orders.py": 'from flask import Flask\n\napp = Flask(__name__)\n\n\n@app.route("/orders")\ndef orders():\n    """All of them."""\n    return []\n',
+  });
+  assert.deepEqual(map.files.filter((f) => f.answers).map((f) => f.path), ["shop/orders.py"]);
 });
 
 test("only what's on a server answers requests", async () => {

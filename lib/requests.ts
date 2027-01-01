@@ -114,6 +114,8 @@ function namesIn(list: string): [string, string][] {
 export class Requests {
   private readonly answers: Place = { answers: [], next: new Map() };
   private readonly servers = new Set<string>();
+  /** The files that say which addresses they answer. The ones that answer because of where they are, aren't in it. */
+  readonly answering: ReadonlySet<string>;
   /** Every folder with a server somewhere in it: the ones that a program opens, and the ones of Next.js and others like it. */
   private readonly opened = new Set<string>();
   private readonly placed = new Set<string>();
@@ -171,6 +173,7 @@ export class Requests {
       for (const { parts, method } of found) this.add({ parts: partsOf([start, ...parts].join("/")), method, file: path, home });
     }
     for (const path of mounts.keys()) this.servers.add(path);
+    this.answering = new Set(own.keys());
     if (!this.answers.next.size) return;
     for (const { source, language } of read) {
       if (!IN_SCRIPTS.has(language) || source.content.length > LONGEST) continue;

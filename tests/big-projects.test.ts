@@ -209,3 +209,34 @@ test("the tallest tower is code, not a description of code or something that a t
   const onlyDescribed = { "types/index.d.ts": "export declare const a: number;\n", "types/long.d.ts": long("export declare function open(): void;", "// more") };
   assert.equal((await stop("The tallest tower", onlyDescribed))?.path, "types/long.d.ts", "unless there's nothing else");
 });
+
+test("the tallest tower is a piece of the project, and not the settings that every project like it has", async () => {
+  const lines = (n: number, line = "  x: 1,") => Array.from({ length: n }, () => line).join("\n");
+  const tower = async (files: Record<string, string>) => (await stop("The tallest tower", files));
+  const code = { "src/index.js": 'import { add } from "./cart";\nadd();\n', "src/cart.js": `export function add() {\n  return {\n${lines(40)}\n  };\n}\n` };
+  const withJest = await tower({ ...code, "package.json": '{ "name": "shop" }', "jest.config.js": `module.exports = {\n${lines(180)}\n};\n` });
+  assert.equal(withJest?.path, "src/cart.js");
+  assert.match(withJest!.caption, /^The longest piece of code, apart from the settings, with 44 lines\. /);
+  // In Create React App the settings for webpack are what the project is about. They don't stand beside its list of packages.
+  assert.equal((await tower({ ...code, "package.json": '{ "name": "scripts" }', "config/webpack.config.js": `module.exports = {\n${lines(180)}\n};\n` }))?.path, "config/webpack.config.js");
+  const php = { "composer.json": '{ "name": "shop/shop" }', "public/index.php": "<?php\nrequire __DIR__.'/../vendor/autoload.php';\n", "app/Http/Controllers/CartController.php": `<?php\nclass CartController {\n  public function add() {\n${lines(40, "    echo 1;")}\n  }\n}\n`, "config/session.php": `<?php\nreturn [\n${lines(230, "  'a' => 1,")}\n];\n`, "lang/en/validation.php": `<?php\nreturn [\n${lines(180, "  'a' => 'b',")}\n];\n` };
+  const inLaravel = await tower(php);
+  assert.equal(inLaravel?.path, "app/Http/Controllers/CartController.php");
+  assert.match(inLaravel!.caption, /^The longest piece of code, apart from the settings and the texts, with /);
+});
+
+test("sending messages through Redis isn't caching, and a media query asks no database", async () => {
+  const cacheEntry = "export interface CacheEntry {\n  key: string;\n}\n", redis = (name: string) => `export class ${name}Redis {\n  connect() {}\n  listen() {}\n}\n`;
+  const project = {
+    "src/interfaces/cache-entry.ts": cacheEntry, "src/server/server-redis.ts": redis("Server"), "src/client/client-redis.ts": redis("Client"), "src/events/redis.events.ts": redis("Events"), "src/context/redis.context.ts": redis("Context"),
+    "src/errors/bad-order.error.ts": "export class BadOrderError extends Error {}\n", "src/errors/no-stock.error.ts": "export class NoStockError extends Error {}\n",
+    "src/auth/login.ts": "export function login() {}\n", "src/auth/auth.guard.ts": "export class AuthGuard {}\n", "src/auth/session.ts": "export class AuthSession {}\n",
+    "src/search/search.ts": "export function search() {}\n", "src/search/search-index.ts": "export class SearchIndex {}\n",
+  };
+  assert.ok(!suggestQuestions(await mapOf(project)).includes("How does caching work?"));
+  assert.ok(suggestQuestions(await mapOf({ "src/cache/cache.ts": "export class Cache {}\n", "src/cache/cache-store.ts": "export class CacheStore {}\n", "src/index.ts": 'export * from "./cache/cache";\n' })).includes("How does caching work?"));
+
+  const hooks = await mapOf({ "lib/use-media-query.ts": "export function useMediaQuery() {}\n", "lib/use-local-storage.ts": "export function useLocalStorage() {}\n", "app/page.tsx": 'import { useMediaQuery } from "../lib/use-media-query";\nexport default function Home() {\n  return <p>{useMediaQuery()}</p>;\n}\n' });
+  assert.deepEqual(answerBySearch(hooks, "How is data saved?").stops.map((s) => s.path), ["lib/use-local-storage.ts"]);
+  for (const asked of ["Where is the media query?", "What does useMediaQuery do?", "media queries"]) assert.equal(answerBySearch(hooks, asked).stops[0]?.path, "lib/use-media-query.ts", asked);
+});

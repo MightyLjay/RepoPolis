@@ -1,5 +1,5 @@
 // Which addresses the code of a server takes, for servers that aren't written in JavaScript: Spring (Java and Kotlin),
-// Flask, FastAPI and Django (Python), Laravel and Symfony (PHP) and ASP.NET (C#). lib/requests.ts looks up what a page asks for.
+// Flask, FastAPI and Django (Python), Laravel and Symfony (PHP), ASP.NET (C#) and Go. lib/requests.ts looks up what a page asks for.
 import { dirOf } from "./paths.ts";
 
 /** An address in pieces that belong behind each other, such as "/orders" from the class and "/{id}" from the function. */
@@ -26,13 +26,14 @@ const LANGUAGES: Record<string, (content: string, path: string) => Omit<Said, "h
   python: inPython,
   php: (content, path) => ({ ...only([...inLaravel(content), ...inSymfony(content)]), home: before(path, /(?:^|\/)(?:routes|src\/Controller)\//) }),
   c_sharp: (content, path) => ({ ...only(inAspNet(content)), home: before(path, /(?:^|\/)Controllers\//) }),
+  go: (content, path) => ({ ...only(inGo(content)), home: before(path, /(?:^|\/)(?:internal|cmd|pkg)\//) }),
 };
 export const isServerLanguage = (language: string) => language in LANGUAGES;
 
 /** What a file of a server says about addresses. */
 export function addressesTaken(language: string, content: string, path: string): Said | undefined {
-  // Code that someone turned off still has addresses in it. In older PHP they stand in a note: "* @Route("/orders")".
-  const notes = language === "python" ? /^[ \t]*#.*$/gm : language === "php" ? /^[ \t]*(?:\/\/|#(?!\[)).*$/gm : /^[ \t]*(?:\/\/|\*|\/\*).*$/gm;
+  // Code that someone turned off still has addresses in it, and so does a description with an example. In older PHP they stand in a note: "* @Route("/orders")".
+  const notes = language === "python" ? /^[ \t]*#.*$|("""|''')[^]*?\1/gm : language === "php" ? /^[ \t]*(?:\/\/|#(?!\[)).*$/gm : /^[ \t]*(?:\/\/|\*|\/\*).*$/gm;
   const said = LANGUAGES[language]?.(content.replace(notes, ""), path);
   return said && (said.takes.length || said.passes.length || said.routers?.size) ? { ...said, home: said.home ?? dirOf(path) } : undefined;
 }
@@ -73,9 +74,32 @@ function inAspNet(content: string) {
     const found = Array.from(content.matchAll(/[[,]\s{0,9}(?:Http(Get|Post|Put|Patch|Delete)|Route)\b\s{0,9}(?:\(\s{0,9}(?:"([^"\n]{0,200})")?)?/g), (m) => ({ at: m.index, address: (m[2] ?? "").replace(/\[controller\]/gi, name).replace(/^~(?=\/)/, ""), method: (m[1] ?? "").toLowerCase() }));
     takes.push(...insideClass(content, found, true));
   }
+  // FastEndpoints has a class for every address, and says it in there: Get("/orders/{id}"), or Get(OrderRequest.Route).
+  if (/:\s{0,40}Endpoint(?:WithoutRequest)?\b/.test(content)) for (const m of content.matchAll(/^\s{0,40}(Get|Post|Put|Patch|Delete)\(\s{0,40}(?:"([^"\n]{0,200})"|[\w.]{1,100})\s{0,9}\);/gm)) takes.push({ parts: [m[2] ?? ""], method: m[1].toLowerCase() });
   const groups = new Map(Array.from(content.matchAll(/\b(\w{1,60})\s{0,9}=\s{0,9}\w{1,60}\.MapGroup\(\s{0,9}"([^"\n]{0,200})"/g), (m) => [m[1], m[2]]));
   for (const m of content.matchAll(/\b(\w{1,60})\s{0,40}\.Map(Get|Post|Put|Patch|Delete)\(\s{0,40}"([^"\n]{0,200})"/g)) takes.push({ parts: [groups.get(m[1]) ?? "", m[3]], method: m[2].toLowerCase() });
   return takes;
+}
+
+const GO_ON_THE_WEB = /"(?:net\/http|github\.com\/(?:gin-gonic\/gin|labstack\/echo|go-chi\/chi|gofiber\/fiber|gorilla\/mux|julienschmidt\/httprouter)(?:\/v\d{1,2})?)"/;
+const GO_TAKES = /\b(\w{1,60})\.(GET|POST|PUT|PATCH|DELETE|Get|Post|Put|Patch|Delete|Any|All|Handle|HandleFunc|HandlerFunc)\(\s{0,40}(?:"([A-Z]{3,7})"\s{0,9},\s{0,40})?"(?:([A-Z]{3,7}) )?(\/[^"\n]{0,200})?"\s{0,9},/g;
+const GO_GROUPS = /\b(\w{1,60})\s{0,9}:?=\s{0,9}(\w{1,60})\.(?:Group|PathPrefix)\(\s{0,40}"([^"\n]{0,200})"/g;
+/** A function gets such a part of the router from another file, which knows what the addresses start with. */
+const GO_BORROWS = /\b(\w{1,60})\s{1,9}\*?(?:gin\.(?:RouterGroup|IRoutes|IRouter)|echo\.Group|chi\.Router|fiber\.(?:Router|Group))\b/g;
+/** These ask another server for something, or remember something under a name. */
+const GO_ASKS = /client|^(?:req|request|res|resp|response|cache|redis|rdb|c|ctx)$/i;
+/** Go: router.GET("/orders/:id", getOrder), also behind router.Group("/api"), and http.HandleFunc("/orders", orders). */
+function inGo(content: string): Taken[] {
+  if (!GO_ON_THE_WEB.test(content)) return [];
+  const starts = new Map<string, string>(Array.from(content.matchAll(GO_BORROWS), (m) => [m[1], "**"]));
+  for (const [, name, from, start] of content.matchAll(GO_GROUPS)) starts.set(name, `${starts.get(from) ?? ""}/${start}`);
+  // In Chi the addresses stand inside each other: r.Route("/orders", func(r chi.Router) { r.Get("/{id}", getOrder) }).
+  const isNested = /\.Route\(\s{0,40}"/.test(content);
+  return Array.from(content.matchAll(GO_TAKES)).filter((m) => !GO_ASKS.test(m[1])).map(([, name, call, first, before, address = ""]) => {
+    const method = (first ?? before ?? (/^(any|all|handle)/i.test(call) ? "" : call)).toLowerCase();
+    const start = isNested ? "**" : (starts.get(name) ?? "");
+    return { parts: start.startsWith("**") ? ["**"] : [start, address], method }; // without its start, "/new" could be anybody's
+  });
 }
 
 /** Symfony: #[Route('/orders')] or @Route("/orders") above a class and its functions. */

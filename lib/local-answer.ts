@@ -3,6 +3,7 @@ import { isFrame } from "./file-routes.ts";
 import { besideTheCode, isPageAboutTests, isStillWithoutTests, isSupporting, isTest, isUnread, pageRole, pluginsIn } from "./files.ts";
 import { ownQuestions } from "./own-questions.ts";
 import { thePart, whatItShows } from "./page-parts.ts";
+import { dirOf } from "./paths.ts";
 import { authorsWords, filesWithTests, isProgram, isSketch, OPENS_AN_APP, purposesOf, roleOf } from "./purpose.ts";
 import { askedPieces, asksForTests, goodMatches, isGeneral, relevantFiles, type Match, wordIndex, wordsIn } from "./relevant.ts";
 import { isSecretFile } from "./secrets.ts";
@@ -526,12 +527,15 @@ export function highlightsTour(map: RepoMap): Answer {
 
   // CodeIgniter's own files are long because they come with explanations. Nobody of the project wrote those.
   const written = start && CODEIGNITER_ROUTES.test(start.path) ? byHand.filter((f) => !WITH_CODEIGNITER.test(f.path) || /(^|\/)views\/(?!errors\/|welcome_message)/.test(f.path)) : byHand;
-  const biggest = [...(written.length ? written : byHand)].sort((a, b) => b.lines - a.lines)[0];
+  // "jest.config.js" is long because it lists every option there is. It's about a tool, and not about the project.
+  const longest = [...(written.length ? written : byHand)].sort((a, b) => b.lines - a.lines), setsUp = setUpIn(map);
+  const biggest = longest.find((f) => !setsUp(f.path) && f.lines >= 20) ?? longest[0];
   // In the city a test or an example can be the tallest, and then this tower isn't.
   const has = (fits: (f: RepoFile) => boolean) => map.files.some((f) => f.lines > (biggest?.lines ?? 0) && fits(f));
   const whose = has((f) => f.parsedBy !== "none" && !f.made && (beside(f.path) || isSupporting(f.path)) && !isTest(f.path)) ? "the project's own code" : "code";
-  const byOthers = has((f) => !!f.made && code.includes(f)) ? " that people wrote themselves" : "", butTests = has((f) => isTestCode(f) && !f.made) ? ", apart from the tests" : "";
-  if (biggest) add(biggest, "The tallest tower", `The longest piece of ${whose}${byOthers}${butTests}, with ${count(biggest.lines, "line")}.${facts(biggest, map).replace(/^It has [\d,]+ lines?\./, "").replace(/^(?=\S)/, " ")}`);
+  const byOthers = has((f) => !!f.made && code.includes(f)) ? " that people wrote themselves" : "", but = [has((f) => isTestCode(f) && !f.made) && "the tests", ...(["the settings", "the texts"] as const).map((what) => has((f) => code.includes(f) && !f.made && setsUp(f.path) === what) && what)].filter(Boolean);
+  const apart = but.length ? `, apart from ${but.join(", ").replace(/, (?=[^,]*$)/, " and ")}` : "";
+  if (biggest) add(biggest, "The tallest tower", `The longest piece of ${whose}${byOthers}${apart}, with ${count(biggest.lines, "line")}.${facts(biggest, map).replace(/^It has [\d,]+ lines?\./, "").replace(/^(?=\S)/, " ")}`);
 
   const tests = filesWithTests(map).filter((f) => !isPlugin(f.path)).sort((a, b) => b.lines - a.lines)[0];
   add(tests, "The inspector", "The biggest test file. Tests show how each piece is meant to be used, which makes them good reading.");
@@ -571,6 +575,14 @@ const QUESTIONS: [question: string, subject: string][] = [
   ["How does searching work?", "search-param-parameter"],
 ];
 const ABOUT_TESTS = "How is it tested?";
+/** What a toolkit wants in every project: "jest.config.js" and ".eslintrc.js" beside the list of packages, Laravel's "config/session.php", and its texts in "lang/en". */
+function setUpIn(map: RepoMap): (path: string) => "the settings" | "the texts" | undefined {
+  const homes = new Set(map.files.filter((f) => nameOfFile(f.path) === "package.json").map((f) => dirOf(f.path))), inPhp = map.files.some((f) => nameOfFile(f.path) === "composer.json");
+  return (path) => {
+    if (/^(\.[\w-]+|[\w.-]+\.config|gulpfile|[Gg]runtfile)\.[cm]?[jt]s$/.test(nameOfFile(path)) && homes.has(dirOf(path))) return "the settings";
+    if (inPhp && path.endsWith(".php")) return /(^|\/)config\//.test(path) ? "the settings" : /(^|\/)lang\/[\w-]+\//.test(path) ? "the texts" : undefined;
+  };
+}
 /** Settings for the tools around a project, such as "eslint.config.js". */
 const FOR_TOOLS = /[.-](config|options)\.(?!php)\w+$|^settings\.gradle|\.d\.ts$/;
 
@@ -603,13 +615,14 @@ export function suggestQuestions(map: RepoMap, most = 3): string[] {
     // And to wake up a card is a "request" too, for a board that reads them. On the web, some other file is about that as well.
     const fits = (isNamed || (about.length * 15 >= own.length && !subject.startsWith("page")) || (isSaving && saves)) && (!subject.startsWith("request") || isOnTheWeb) && (!subject.startsWith("page") || showsPages(question)) && (!(subject.startsWith("setting") || (isSaving && !saves)) || hasPlace(question, subjects));
     const paths = new Set(about.map(({ file }) => file.path));
-    return { question, score: fits ? best(question, (path) => paths.has(path)) : 0 };
+    // Redis and a store can keep anything. "server-redis.ts" in a project that only sends messages with it doesn't show how caching works.
+    return { question, score: fits ? best(question, (path) => paths.has(path)) : 0, only: subject === "cache" ? paths : undefined };
   });
   // A tour of four places shows more of a project than a single file, even when that file fits its question best.
-  const shown = (question: string) => Math.min(goodMatches(map, question).length, 4) + 1;
-  const usual = [...scored, { question: ABOUT_TESTS, score: best(ABOUT_TESTS, (path) => isTest(path) || (wordsIn(path).includes("test") && !isPageAboutTests(path))) }]
+  const shown = (question: string, only?: Set<string>) => Math.min(goodMatches(map, question).filter(({ file }) => only?.has(file.path) ?? true).length, 4) + 1;
+  const usual = [...scored, { only: undefined, question: ABOUT_TESTS, score: best(ABOUT_TESTS, (path) => isTest(path) || (wordsIn(path).includes("test") && !isPageAboutTests(path))) }]
     .filter((q) => q.score > 4)
-    .map((q) => ({ ...q, score: q.score * shown(q.question) }))
+    .map((q) => ({ ...q, score: q.score * shown(q.question, q.only) }))
     .sort((a, b) => b.score - a.score)
     .slice(0, most)
     .map((q) => q.question);

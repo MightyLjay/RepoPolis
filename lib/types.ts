@@ -65,6 +65,8 @@ export interface RepoFile {
   };
   /** Tables of the database that a program writes in, by the SQL in its code. For a page in PHP it's in `web`. */
   saves?: NonNullable<RepoFile["web"]>["saves"];
+  /** Code of a server that says itself which addresses it answers: `@GetMapping("/orders")`, `router.get("/orders", …)`. */
+  answers?: true;
   /** Nobody writes this file by hand: a tool made it, or it's a copy of a library. */
   made?: true;
   /** The library by other people that this file is a copy of, as it calls itself: "Skeleton V2.0.4". */
