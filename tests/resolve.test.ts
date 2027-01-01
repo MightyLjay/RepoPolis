@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { buildRepoMap } from "../lib/analyze.ts";
 import { NameIndex, type ReadFile } from "../lib/names.ts";
 import { nodeParser } from "../lib/parser-node.ts";
+import { nameOfGoProject } from "../lib/project.ts";
 import { Resolver } from "../lib/resolve.ts";
 import { mapOf, quickest, roadsFrom } from "./helpers.ts";
 
@@ -158,6 +159,42 @@ test("Go: go.mod says which imports are ours, and the names used pick the files"
   assert.deepEqual(gin.external, ["fmt", "github.com/other/render"]);
 });
 
+test("Go: a project from before go.mod is called what its own imports call it", async () => {
+  const project = {
+    "main.go": `package main\n\nimport (\n\t"log"\n\t"net/http"\n\n\t"github.com/ana/shop/store"\n\tv "github.com/ana/shop/web/views"\n\t"github.com/gorilla/mux"\n)\n\nfunc main() {\n\tstore.Open()\n\tlog.Fatal(http.ListenAndServe(":80", v.Home(mux.NewRouter())))\n}\n`,
+    "store/store.go": "package store\n\nfunc Open() {}\n",
+    "web/views/home.go": `package views\n\nimport "github.com/ana/shop/store"\n\nfunc Home(r any) any {\n\tstore.Open()\n\treturn r\n}\n`,
+    "log/log.go": "package log\n\nfunc Fatal(err error) {}\n",
+  };
+  assert.deepEqual(await roadsFrom("main.go", project), ["~store/store.go", "~web/views/home.go"]);
+  assert.deepEqual(await roadsFrom("web/views/home.go", project), ["~store/store.go"]);
+  assert.deepEqual((await mapOf(project)).files.find((f) => f.path === "main.go")?.external, ["github.com/gorilla/mux", "log", "net/http"]);
+  // A name without a host, as in "shop/store".
+  const short = Object.fromEntries(Object.entries(project).map(([path, code]) => [path, code.replaceAll("github.com/ana/shop", "shop")]));
+  assert.deepEqual(await roadsFrom("main.go", short), ["~store/store.go", "~web/views/home.go"]);
+  // The whole workspace of Go, with what comes with Go under "src/log" too.
+  const workspace = Object.fromEntries(Object.entries(short).map(([path, code]) => [path.startsWith("log/") ? `src/${path}` : `src/shop/${path}`, code]));
+  assert.deepEqual(await roadsFrom("src/shop/main.go", workspace), ["~src/shop/store/store.go", "~src/shop/web/views/home.go"]);
+  // A library that someone copied into a folder of their own is still found.
+  const copied = { ...project, "lib/src/github.com/gorilla/mux/mux.go": "package mux\n\nfunc NewRouter() {}\n" };
+  assert.deepEqual(await roadsFrom("main.go", copied), ["~lib/src/github.com/gorilla/mux/mux.go", "~store/store.go", "~web/views/home.go"]);
+});
+
+test("Go: a library with a folder called like ours doesn't name the project", async () => {
+  const project = {
+    "main.go": `package main\n\nimport (\n\t"github.com/big/kit/log"\n\t"github.com/big/kit/metrics"\n\t"github.com/big/kit/store"\n\t"google.golang.org/appengine/log"\n)\n\nfunc main() {\n\tlog.Info(metrics.New(), store.Open())\n}\n`,
+    "store/store.go": "package store\n\nfunc Open() {}\n",
+  };
+  assert.deepEqual(await roadsFrom("main.go", project), []);
+});
+
+test("Go: the name of a project is found in a moment, whatever the code looks like", () => {
+  for (const strange of ['"a/'.repeat(40_000), `import "${"a/".repeat(60_000)}`, `\t"${"a".repeat(99)}/`.repeat(1500), " \t".repeat(60_000)]) {
+    const took = quickest(300, () => () => nameOfGoProject(["main.go", "a/b.go"].map((path) => ({ path, content: strange, bytes: strange.length }))));
+    assert.ok(took < 300, `${took} ms for ${JSON.stringify(strange.slice(0, 20))}`);
+  }
+});
+
 test("Rust: grouped imports reach every file they name", async () => {
   const project = {
     "Cargo.toml": `[package]\nname = "my-tool"`,
@@ -169,6 +206,21 @@ test("Rust: grouped imports reach every file they name", async () => {
   assert.deepEqual(await roadsFrom("tests/it.rs", project), ["src/cli.rs"]);
   // "super" inside an inline module is the same file, so there's no road.
   assert.deepEqual(await roadsFrom("src/cli.rs", project), []);
+});
+
+test("Rust: self and super lead to the modules inside and around a file", async () => {
+  const project = {
+    "Cargo.toml": `[package]\nname = "shop"`,
+    "src/main.rs": "mod config;\nmod net;\n\nfn main() {\n    net::client::run();\n}\n",
+    "src/config.rs": "pub struct Settings;\n",
+    "src/net/mod.rs": "pub mod client;\npub mod errors;\n\npub use self::errors::NetError;\n",
+    "src/net/errors.rs": "pub struct NetError;\n",
+    "src/net/client.rs": "mod pool;\n\nuse self::pool::Pool;\nuse super::errors::NetError;\nuse super::super::config::Settings;\n\npub fn run() {}\n",
+    "src/net/client/pool.rs": "use super::super::errors::NetError;\n\npub struct Pool;\n",
+  };
+  assert.deepEqual(await roadsFrom("src/net/client.rs", project), ["src/config.rs", "src/net/client/pool.rs", "src/net/errors.rs"]);
+  assert.deepEqual(await roadsFrom("src/net/client/pool.rs", project), ["src/net/errors.rs"]);
+  assert.deepEqual(await roadsFrom("src/net/mod.rs", project), ["src/net/client.rs", "src/net/errors.rs"]);
 });
 
 test("PHP: grouped imports, composer namespaces and __DIR__ work", async () => {

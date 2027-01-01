@@ -76,6 +76,7 @@ export function folderRule(name: string, { parent, beside, inside, namesIn }: Su
     case "third_party":
       return OWN_VENDOR.test(parent) || /(^|\/)application$/.test(parent) ? "names" : "read";
     case "bower_components":
+    case "Godeps": // what "vendor" was called in Go before 2016
       return "names";
     case "vendor":
       return OWN_VENDOR.test(parent) ? "read" : "names";
@@ -270,4 +271,4 @@ export async function walk<F extends { size: number }>(root: Folder<F>): Promise
 
 /** True when a path goes through a folder that we may have left out, so a missing file there proves nothing. */
 export const mayBeLeftOut = (path: string) =>
-  dirOf(path).split("/").some((part) => TOOLS.has(part) || /^(env|target|coverage|bin|obj|dist|build|out|vendor|bower_components)$/.test(part)) || (!mediaKind(path) && skipsFile(path, 0));
+  dirOf(path).split("/").some((part) => TOOLS.has(part) || /^(env|target|coverage|bin|obj|dist|build|out|vendor|bower_components|Godeps)$/.test(part)) || (!mediaKind(path) && skipsFile(path, 0));

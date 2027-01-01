@@ -2,7 +2,7 @@
 // a folder in the repo, or the name of an outside package.
 import { answers, askedFor, isForJava, servletsIn, type Answering } from "./java-web.ts";
 import { closest, dirOf, joinPath, nameOf } from "./paths.ts";
-import { readProjectConfig, type JsPackage, type ProjectConfig } from "./project.ts";
+import { readProjectConfig, WITH_GO, type JsPackage, type ProjectConfig } from "./project.ts";
 import { platformFit, sourceSetOf } from "./source-sets.ts";
 import type { SourceFile } from "./types.ts";
 import { SPRING_PAGES } from "./urls.ts";
@@ -276,9 +276,17 @@ export class Resolver {
       const dir = joinPath(this.config.goModules.get(goModule)!, spec.slice(goModule.length));
       return dir === "" || this.dirs.has(dir) ? { kind: "folder", to: dir } : null;
     }
+    const { goName } = this.config, isOld = !this.config.goModules.size && !WITH_GO.test(parts[0]);
+    if (isOld) {
+      // Old projects without go.mod. The whole workspace of Go can be in the repo, with "src/shop/store" for "shop/store".
+      const own = goName && spec.startsWith(`${goName}/`) ? spec.slice(goName.length + 1) : undefined;
+      const dir = [`src/${spec}`, own].find((folder) => folder && this.dirs.has(folder));
+      if (dir) return { kind: "folder", to: dir };
+      if (spec === goName) return { kind: "folder", to: "" };
+    }
     if (parts.length === 1 || !parts[0].includes(".")) return { kind: "external", name: spec }; // standard library
-    if (!this.config.goModules.size) {
-      // Old projects without go.mod: try the longest tail of the path that matches a folder.
+    if (isOld) {
+      // Or else the longest tail of the path that matches a folder.
       for (let i = 1; i <= parts.length - 2; i++) {
         const dir = this.dirBySuffix(parts.slice(i).join("/"), from);
         if (dir) return { kind: "folder", to: dir };

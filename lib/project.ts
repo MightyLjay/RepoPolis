@@ -30,6 +30,8 @@ export interface ProjectConfig {
   tsConfigs: TsConfig[];
   /** Go module path → folder, e.g. "github.com/gin-gonic/gin" → "". */
   goModules: Map<string, string>;
+  /** What a Go project without a go.mod is called, by its own imports. */
+  goName?: string;
   /** Rust crate name → folder. */
   crates: Map<string, string>;
   /** PHP namespace prefix → folders, e.g. "App/" → ["app/"]. */
@@ -82,7 +84,36 @@ export function readProjectConfig(files: SourceFile[]): ProjectConfig {
   }
   // The nearest settings file wins, so put the deepest folders first.
   config.tsConfigs.sort((a, b) => b.dir.length - a.dir.length);
+  if (!config.goModules.size) config.goName = nameOfGoProject(files);
   return config;
+}
+
+const GO_IMPORT = /^[ \t]{0,9}(?:import[ \t]{1,9})?(?:[\w.]{1,99}[ \t]{1,9})?"([\w.~-]{1,99}(?:\/[\w.~-]{1,99}){1,30})"[ \t;]{0,9}(?:\/\/|\r?$)/gm;
+/** What comes with Go itself has these in front: "net/http", "encoding/json", "log". */
+export const WITH_GO = /^(archive|bufio|builtin|bytes|cmp|compress|container|context|crypto|database|debug|embed|encoding|errors|expvar|flag|fmt|go|hash|html|image|index|internal|io|iter|log|maps|math|mime|net|os|path|plugin|reflect|regexp|runtime|slices|sort|strconv|strings|structs|sync|syscall|testing|text|time|unicode|unique|unsafe|weak|C)$/;
+const CODE_HOST = /^(github\.com|gitlab\.com|bitbucket\.org)$/;
+
+/**
+ * Go projects from before 2018 have no go.mod that says what they're called. Their own imports do: in "github.com/ana/shop/store"
+ * and "github.com/ana/shop/views", what stands in front of the folders "store" and "views" is the name of the project.
+ */
+export function nameOfGoProject(files: SourceFile[]): string | undefined {
+  const code = files.filter((f) => f.path.endsWith(".go")), folders = new Set(code.map((f) => dirOf(f.path)).filter(Boolean));
+  const names = new Map<string, { ours: number; other: number }>();
+  for (const { content } of code) {
+    for (const [, spec] of content.matchAll(GO_IMPORT)) {
+      const parts = spec.split("/"), hosted = CODE_HOST.test(parts[0]);
+      if (WITH_GO.test(parts[0]) || (!hosted && parts[0].includes("."))) continue;
+      const long = hosted ? 3 : 1; // the host, the owner and the project
+      if (parts.length <= long) continue;
+      const name = parts.slice(0, long).join("/"), found = names.get(name) ?? { ours: 0, other: 0 };
+      found[folders.has(parts.slice(long).join("/")) ? "ours" : "other"]++;
+      names.set(name, found);
+    }
+  }
+  // A library can have a folder with the same name as one of ours, but then its other folders aren't here.
+  const [best] = [...names].filter(([, { ours, other }]) => ours > other).sort(([, a], [, b]) => b.ours - a.ours);
+  return best?.[0];
 }
 
 function readPackage(dir: string, json: Record<string, unknown> | undefined): JsPackage | undefined {

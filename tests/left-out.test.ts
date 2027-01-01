@@ -132,6 +132,7 @@ const read = (paths: string, committed = false) => chooseFiles(paths.split(" ").
 test("leaves out what tools made, and reads a project's own folders with the same name", () => {
   assert.equal(read("a.js node_modules/x/dist/b.js .venv/c.py venv/d.py"), "a.js");
   assert.equal(read("a.js vendor/x.js src/distance/b.js app/vendor/page.tsx"), "a.js src/distance/b.js app/vendor/page.tsx");
+  assert.equal(read("main.go store/store.go Godeps/Godeps.json Godeps/_workspace/src/github.com/gorilla/mux/mux.go"), "main.go store/store.go");
   assert.equal(read("env/pyvenv.cfg env/lib/x.py src/env/y.py"), "src/env/y.py");
   assert.equal(read("env/bin/activate env/lib/x.py main.py"), "main.py");
   assert.equal(read("Cargo.toml target/x.rs src/target/y.rs"), "Cargo.toml src/target/y.rs");
