@@ -147,9 +147,10 @@ export function withOwners(symbols: CodeSymbol[]): CodeSymbol[] {
   });
 }
 
-/** What a file holds at the top level. Ruby and C# wrap it in a module named after the project, so that one is opened. */
+/** What a file holds at the top level. Ruby and C# wrap it in a module named after the project, so that one is opened. In Python a class in a class is a detail: "Meta". */
 export function outerSymbols(fileName: string, symbols: CodeSymbol[]): CodeSymbol[] {
   let outer = symbols.filter((s) => !s.in && !KEYWORD.test(s.name));
+  if (/\.py$/.test(fileName)) return outer;
   for (let deep = 0; deep < 5 && outer.length === 1 && bare(outer[0].name) !== bareBase(fileName); deep++) {
     const inner = symbols.filter((s) => s.in === outer[0].name && s !== outer[0] && s.kind !== "method" && s.kind !== "function");
     if (!inner.length) break;

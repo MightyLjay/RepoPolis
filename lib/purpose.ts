@@ -5,6 +5,7 @@ import { DOCUMENTS, FAMOUS, FROM_FRAMEWORKS, toolOf, TOOLS } from "./famous-file
 import { besideTheCode, FILLED_IN, isDrawing, isInTests, isPageAboutTests, isStillWithoutTests, isSupporting, isTest, isTestsInOneFile, isUnread, measuresSpeed, mediaKind, pageRole, withoutPackage } from "./files.ts";
 import { filesByUse } from "./city/floors.ts";
 import { pageByFile } from "./file-routes.ts";
+import { jobInDjango, jobOf } from "./jobs.ts";
 import { mainSymbol, outerSymbols, withOwners } from "./opening.ts";
 import { isSecretFile } from "./secrets.ts";
 import type { CodeSymbol, RepoFile, RepoMap } from "./types.ts";
@@ -604,7 +605,10 @@ const ROLES: [RegExp, string, ((file: RepoFile) => boolean)?][] = [
 ];
 /** Nothing but values: "data.js", "data/products.js". It uses no other file of the project. */
 const DATA = /(^|\/)data(\.\w+|\/[^/]+)$/;
-const ROLE_IN_NAME = /(?:[-_.]|(?<=[a-z]))(models?|routes?|(api)?[-_]?slice|constants?|router|controller|reducers?|store|schema|validat(ion|or)s?|middleware|styles?)$/i;
+const ROLE_IN_NAME = /(?:[-_.]|(?<=[a-z]))(models?|routes?|(api)?[-_]?slice|constants?|router|controllers?|reducers?|store|schema|validat(ion|or)s?|middleware|styles?)$/i;
+/** "errorMiddleware.js" and "notFound.js" come after the code that should have answered. */
+const WHEN_WRONG = /^(api |global |async )?(errors?|exceptions?)( handl(er|ing))?$|^not found$/;
+const unlessWrong = (says: string, about: string) => (says === "Runs before a request is answered" && WHEN_WRONG.test(about) ? "Answers when something goes wrong with a request" : says);
 /** A name that says no more than the job itself. The folder can say more: "Form/styles.js". */
 const ONLY_THE_ROLE = /^(routes?|models?|constants?|router|controllers?|reducers?|stores?|schemas?|validat(ion|or)s?|middlewares?|styles?|theme|data|app|global(s|-private)?|env|shims?|internal|public|typings|types|index)$/i;
 /** Folders that are in every project. */
@@ -615,6 +619,22 @@ const DJANGO: Record<string, [string, string]> = {
   models: ["", "Would describe what the data looks like"],
   views: ["", "Would hold the pages of this part of the site"],
 };
+
+/** These say more than the names of the functions alone: "getGoals" and "setGoal" in "controllers/goalController.js". */
+const ALSO_WITH_NAMES = /^(Answers requests|Runs before|Says which|Keeps what)/;
+/** "PrivateRoute.js" shows a page or not, "useRouter.js" is a helper, and a "progressEventReducer.js" has nothing to do with what the app remembers. */
+function hasAnotherRole(path: string): boolean {
+  const name = nameOfFile(path), folders = path.slice(0, -name.length);
+  return /^use[A-Z]/.test(name) || /[rR]oute(r|s|rs)?\.\w+$/.test(name) && !/(^|\/)route(r)?s\//.test(folders) || /[rR]educers?\.\w+$/.test(name) && !/(^|\/)reducers\//.test(folders);
+}
+/** What the tools call, and what every file of this kind has. */
+const NOT_SAID = /^(use|handle|handler|invoke|query)$/;
+function roleWithNames(file: RepoFile): { says: string; about: string; tells: boolean } | undefined {
+  const base = baseOf(file.path);
+  if (!["javascript", "typescript"].includes(file.language) || ONLY_THE_ROLE.test(base) || hasAnotherRole(file.path)) return undefined;
+  const says = ROLES.find(([where, , proves]) => where.test(file.path) && (!proves || proves(file)))?.[1];
+  return says && ALSO_WITH_NAMES.test(says) ? { says, about: base.replace(ROLE_IN_NAME, ""), tells: true } : undefined;
+}
 
 /** The job of a file in which nothing has a name: "models/User.js", "userRoutes.js", "slices/cartSlice.js". It starts with a verb. */
 export function roleOf(file: RepoFile, leadsOn: boolean): string | undefined {
@@ -630,7 +650,7 @@ export function roleOf(file: RepoFile, leadsOn: boolean): string | undefined {
   const role = ROLES.find(([where, , proves]) => where.test(file.path) && (!proves || proves(file)))?.[1] ?? (isData ? "Holds data that's written in the code" : undefined);
   const folder = folderOf(file.path), ofFolder = /^(types|styles?)$/i.test(base) && !SAYS_NOTHING.test(folder) ? `${wordsOf(folder)}${base === "types" ? " types" : ""}`.replace(/^actions types$/, "action types") : "";
   const about = ONLY_THE_ROLE.test(base) ? ofFolder : wordsOf(base.replace(ROLE_IN_NAME, ""));
-  return role && `${role}${about ? `: ${about}` : ""}.`;
+  return role && `${unlessWrong(role, about)}${about ? `: ${about}` : ""}.`;
 }
 
 const SEEN = { window: "window of the app", screen: "screen of the app", part: "Draws a part of the screen", game: "Controls a part of the game" };
@@ -737,6 +757,15 @@ function byContents(file: RepoFile, { to, from }: Around): string {
   const contents = inside(file);
   const main = [mainSymbol(nameOfFile(file.path), file.symbols ?? [])].find((s) => s && says(s));
   const all = file.symbols ?? [];
+  const inDjango = jobInDjango(file, listed(outer.filter((s) => s.kind !== "type").map((s) => wordsOf(s.name.replace(/(?<=.)(View|Serializer)$/, "")))));
+  if (inDjango) return inDjango;
+  const job = isTestFile(file.path) ? undefined : jobOf(file, main) ?? roleWithNames(file);
+  if (job) {
+    const can = all.filter((s) => (main?.kind === "class" || main?.kind === "type" ? s.in === main.name && !/^[_#]/.test(s.name) && s.name !== main.name : !s.in && s.kind !== "type") && says(s) && doesSomething(s) && !NOT_SAID.test(s.name)).map((s) => wordsOf(s.name.replace(/(?<=.)_?Controller$/, "")))
+      // A model in Laravel or Rails has a "post" because it belongs to one. And "order create reducer" is a thing.
+      .filter((name) => !/ reducer$/.test(name) && (!job.says.startsWith("Describes") || name.includes(" ")));
+    return `${unlessWrong(job.says, wordsOf(job.about))}${job.about ? `: ${wordsOf(job.about)}` : ""}.${job.tells && can.length ? ` It can ${listedLoosely(can, can.length)}.` : ""}`;
+  }
   if (outer.every((s) => s.kind === "type")) {
     const mustDo = main && (/Interface$|Protocol$/.test(main.name) || all.some((s) => s.in === main.name && s.kind === "method"));
     return mustDo ? `Describes what every ${wordsOf(main.name.replace(/(?<=.)(Interface|Protocol)$/, ""))} must be able to do.` : `Describes what the data looks like: ${contents}.`;
