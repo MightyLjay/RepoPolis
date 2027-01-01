@@ -21,7 +21,7 @@ const SMALL_WORDS = new Set(("a against all an and any are as at be between by c
 
 /** People and code often use different words for the same thing. */
 const SAME_THING = [
-  "login logout signin signup sign auth authentication authenticate session password credential account jwt oauth passport",
+  "login logout signin signup signout auth authentication authenticate session password credential account jwt oauth passport",
   "pay payment payments checkout billing invoice stripe purchase cart order price",
   "save store storage persist database db sql query model models schema migration repository record",
   "request http fetch api endpoint route routes router routing handler controller url",
@@ -56,9 +56,14 @@ const DOING = new Set(["add", "change", "create", "delete", "edit", "insert", "r
 /** "CreateAccountForm.tsx" is where a new user comes from, though it doesn't say so. */
 const NEW_USER = ["account", "regist", "signup"];
 
-/** "parseRequestBody" → "parse request body". GitHub is one word, though it's written like two. And a "media query" asks how wide the screen is, and no database. */
+/**
+ * "parseRequestBody" → "parse request body". GitHub is one word, though it's written like two. "signIn" is another word for
+ * "login", but "signedPower" isn't. And a "media query" asks how wide the screen is, and no database.
+ */
 const spaced = (name: string) =>
-  cutAtCapitals(name.replace(/Git(Hub|Lab)|(Java|Type)Script|YouTube/g, (brand) => brand[0] + brand.slice(1).toLowerCase())).toLowerCase().replace(/\bmedia([-_ ]?)quer(y|ies)\b/g, "media mediaquery");
+  cutAtCapitals(name.replace(/Git(Hub|Lab)|(Java|Type)Script|YouTube/g, (brand) => brand[0] + brand.slice(1).toLowerCase())).toLowerCase()
+    .replace(/(?<![a-z])sign(?:s|ed|ing)?[-_ ](in|up|on|out|off)(?![a-z])/g, (_, way: string) => `sign${({ on: "in", off: "out" })[way] ?? way}`)
+    .replace(/\bmedia([-_ ]?)quer(y|ies)\b/g, "media mediaquery");
 
 /** "parseRequestBody" → ["pars", "request", "body"]. Endings go, so "routes" and "routing" are the same word. "PayPal" is "pay", "pal" and "paypal". */
 export function wordsIn(text: string): string[] {
@@ -258,9 +263,11 @@ function isCalled(piece: CodeSymbol, name: string): boolean {
   return piece.name.toLowerCase() === wanted || (!!piece.in && `${piece.in}.${piece.name}`.toLowerCase() === wanted);
 }
 
-/** True for questions about the whole project, such as "How does this work?" */
+/** "How does logging in work?" and "Is there a login?" */
+export const asksForLogin = (question: string) => askedWords(question).length > 0 && askedWords(question).every((word) => stem(word) === "login");
 /** "How is it tested?" and "Where are the tests?", but not "How is the cart tested?" */
 export const asksForTests = (question: string) => askedWords(question).length > 0 && askedWords(question).every((word) => stem(word) === "test");
+/** True for questions about the whole project, such as "How does this work?" */
 export const isGeneral = (question: string) => askedWords(question).length === 0;
 
 export interface WordIndex {
@@ -404,6 +411,8 @@ function otherSide(map: RepoMap, question: string, shown: Match[], all: Match[],
 }
 
 const ABOUT_LOOKS = new Set(["css", "style", "stylesheet", "scss", "sass", "look", "design", "theme", "colour", "color", "font", "layout", "dark", "light", "animation", "responsive", "button", "spacing"].map(stem));
+/** These can be about logging in, but just as well about an auction, a bank or a connection that stays open. */
+const MAYBE_LOGIN = ["session", "account", "credential"].map(stem);
 const LOGGING_OUT = /\b(log|sign)(g?ing|ged|ned|s)?[ -]?out\b/i;
 
 export function relevantFiles(map: RepoMap, question: string, limit = 8, withTitles = !!wordIndex(map).toRead): Match[] {
@@ -414,6 +423,10 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8, withTit
   const names = codeNames(question);
   if (!asked.length && !names.length) return [];
   const wanted = asked.map((word) => ({ word, same: sameWords(word) }));
+  // "AuctionSession" and "accounts.py" have to do with logging in only when something else here has.
+  const logins = wanted.filter(({ same }) => same.has("login"));
+  const isAboutLogin = (names: Set<string> | Map<string, unknown>) => Array.from(logins[0].same.keys()).some((w) => !MAYBE_LOGIN.includes(w) && names.has(w));
+  if (logins.length && !known.some((k) => isAboutLogin(k.name) || isAboutLogin(k.folders) || isAboutLogin(k.inside))) for (const { word, same } of logins) MAYBE_LOGIN.forEach((w) => w !== stem(word) && same.delete(w));
 
   // "auth" is the word "authentication" itself, only shorter. The project's own name is in many paths and says nothing.
   const ownName = new Set(wordsIn(map.repo.name));

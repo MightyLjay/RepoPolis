@@ -7,7 +7,7 @@ import { thePart, whatItShows } from "./page-parts.ts";
 import { dirOf } from "./paths.ts";
 import { authorsWords, filesWithTests, isProgram, isSketch, OPENS_AN_APP, purposesOf, roleOf } from "./purpose.ts";
 import { filesToRead, type Reading, readingStops } from "./reading.ts";
-import { askedPieces, asksForTests, goodMatches, hasOnlySampleTests, isGeneral, relevantFiles, type Match, wordIndex, wordsIn } from "./relevant.ts";
+import { askedPieces, asksForLogin, asksForTests, goodMatches, hasOnlySampleTests, isGeneral, relevantFiles, type Match, wordIndex, wordsIn } from "./relevant.ts";
 import { isSecretFile } from "./secrets.ts";
 import { isNoPage } from "./showing.ts";
 import { diagramOf, type Answer, type Stop } from "./tour.ts";
@@ -26,6 +26,9 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
     const text = by.length ? `The only tests on this map came with ${by.join(" and ")}. They say little or nothing about this project.`
       : empty.length ? "This project has files for tests, but there are none in them yet." : "There are no tests on this map.";
     return { question, text, stops: [], diagram: null, by: "search" };
+  }
+  if (!good.length && asksForLogin(question)) {
+    return { question, text: "No file or function on this map is named after logging in, so there may be no login here.", stops: [], diagram: null, by: "search" };
   }
   // "How does this work?" names nothing in particular, so show the most important places.
   if (!good.length && isGeneral(question)) return { ...highlightsTour(map), question };
