@@ -87,3 +87,25 @@ test("a style sheet belongs to its page, and not to the page's test", async () =
   const says = purposesOf(await mapOf({ "src/App.js": "export function App() { return 1; }\n", "src/App.test.js": 'import { App } from "./App";\ntest("it works", () => App());\n', "src/App.css": "p { color: red; }\n" }));
   assert.equal(says.get("src/App.css")!.text, "How App.js looks: its colours, sizes and layout.");
 });
+
+test("a stop says what a class can do, and not that it's called like its file", async () => {
+  const spring = (body: string, name: string) => `package io.shop;\n\nimport org.springframework.web.bind.annotation.*;\n\n@RestController\n@RequestMapping("/orders")\npublic class ${name} {\n${body}\n}\n`;
+  const map = await mapOf({
+    "src/main/java/io/shop/OrdersApi.java": spring('  @GetMapping\n  public Orders getOrders() { return all; }\n  @PostMapping\n  public Order createOrder() { return null; }', "OrdersApi"),
+    "src/main/java/io/shop/BadOrderException.java": "package io.shop;\n\npublic class BadOrderException extends Exception {\n  public String getReason() { return reason; }\n}\n",
+    "src/main/java/io/shop/ErrorPrinter.java": "package io.shop;\n\npublic class ErrorPrinter {\n  public void handle() {}\n}\n",
+    "src/main/java/io/shop/ErrorCounter.java": "package io.shop;\n\n/** Keeps the score of what went wrong. */\npublic class ErrorCounter {\n  public void countOne() {}\n  public void countAll() {}\n}\n",
+    "src/test/java/io/shop/OrdersApiTest.java": "package io.shop;\n\npublic class OrdersApiTest {\n  void getsOrders() { new OrdersApi().getOrders(); }\n  void testOrder() {}\n}\n",
+  });
+  const caption = (question: string, name: string) => answerBySearch(map, question).stops.find((s) => s.title === `${name}.java`)?.caption;
+  assert.equal(caption("How are requests handled?", "OrdersApi"), "It answers requests to the server: orders. It can get orders and create order. 1 other file uses it.");
+  assert.equal(caption("How is it tested?", "OrdersApiTest"), 'Found by "tested". It checks that OrdersApi.java works.');
+  const errors = "How are errors handled?";
+  assert.equal(caption(errors, "BadOrderException"), 'Found by "errors". It\'s an error that the code can report: bad order.');
+  assert.equal(caption(errors, "ErrorCounter"), 'Found by "errors". Its author wrote: "Keeps the score of what went wrong."');
+  // "It can handle." would be nothing new, so this one stays as it was.
+  assert.equal(caption(errors, "ErrorPrinter"), 'Found by "errors". It holds ErrorPrinter and handle.');
+  // One function of many is still worth looking at, and so is a part of the screen that starts far down in its file.
+  const screen = await mapOf({ "src/StaffLogin.jsx": `import React from "react";\nconst DemoSignIn = () => <p>Demo</p>;\nconst Starting = () => <p>Starting</p>;\n${"\n".repeat(20)}export function StaffLogin() {\n  return <form><DemoSignIn /><Starting /></form>;\n}\n` });
+  assert.match(answerBySearch(screen, "How does staff login work?").stops[0].caption, /Look at StaffLogin on line 24\./);
+});

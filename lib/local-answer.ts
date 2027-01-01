@@ -38,8 +38,7 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
   const names = namesOfFiles(ordered.map((f) => f.path), map.files);
   const why = (file: RepoFile) => (file === middle?.file ? middle.why((f) => names.get(f.path)!) : matches.get(file.path)!.does ?? found(matches.get(file.path)!.words));
   const captionOf = (file: RepoFile) => {
-    const isTold = file === middle?.file || !!matches.get(file.path)!.does;
-    const says = facts(file, map, askedPieces(map, question, file), isTold);
+    const says = facts(file, map, askedPieces(map, question, file), file === middle?.file ? "" : matches.get(file.path)!.does);
     // "It answers requests to the server: orders." says it already.
     if (says.startsWith(why(file).slice(0, -1))) return says;
     const called = why(file) === "It's a page." ? asInTheList(file, map) : undefined; // It's the page "Our pies".
@@ -148,7 +147,7 @@ function leadsTo(file: RepoFile, map: RepoMap): string | undefined {
 }
 
 const listed = new WeakMap<RepoMap, ReturnType<typeof purposesOf>>();
-const DOES = /^(Answers|Checks|Connects|Controls|Describes|Draws|Gets|Helps|Holds|Keeps|Lists|Makes|Runs|Says|Shows|Starts|Tells)(?= )/;
+const DOES = /^(Answers|Becomes|Changes|Checks|Cleans|Connects|Controls|Decides|Describes|Draws|Finds|Gets|Gives|Helps|Holds|Keeps|Lets|Lists|Loads|Makes|Names(?= the)|Opens|Passes|Puts|Remembers|Runs|Says|Sees|Sends|Sets|Shows|Starts|Tells)(?= )/;
 
 /** What the list of files says about this one, as part of a caption: "It draws a part of the screen: search icon." */
 function asInTheList(file: RepoFile, map: RepoMap): string | undefined {
@@ -157,25 +156,41 @@ function asInTheList(file: RepoFile, map: RepoMap): string | undefined {
   // The name stands above the caption already.
   if (by !== "map" || /^(Judging by|The front door|(A|An) \w+, judging)/.test(text)) return undefined;
   const says = text.replace(/ (It leads to|Behind it:) .*$/, "");
-  return DOES.test(says) ? `It ${says[0].toLowerCase()}${says.slice(1)}` : /^(An?|The (page|layout|template)) /.test(says) ? `It's ${says[0].toLowerCase()}${says.slice(1)}` : says;
+  return DOES.test(says) ? `It ${says[0].toLowerCase()}${says.slice(1)}` : /^(An?|The (page|layout|template)|Part of|Work) /.test(says) ? `It's ${says[0].toLowerCase()}${says.slice(1)}` : says;
+}
+
+/** The class "OrdersApi" in "OrdersApi.java", and "OrdersController" in "orders_controller.rb". */
+const isCalledLike = ({ name, kind }: CodeSymbol, file: RepoFile) =>
+  (kind === "class" || kind === "type") && [name, nameOfFile(file.path).replace(/(?<=.)\.\w+$/, "")].map((text) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "")).every((text, _, [first]) => text === first);
+
+/**
+ * "Look at OrdersApi" tells nothing new about a file with that name. What the list of files says about it does: "It checks that
+ * cart.js works." or "It can add order and find orders." Undefined when that's nothing new either.
+ */
+function whatItCan(file: RepoFile, map: RepoMap, told?: string): string | undefined {
+  const says = asInTheList(file, map), can = says && /(?<=\. )It can (?!\w+\.$).*$/.exec(says)?.[0]; // "It can handle." is nothing new either
+  if (!says || (told && !says.startsWith(told.slice(0, -1)))) return can;
+  return /^The code for [^,.]*\./.test(says) ? can : says;
 }
 
 /**
  * What its author wrote, or else "It holds 12 named pieces, such as login and logout." And then "7 other files use it."
  * With one or two pieces that the question is about, it starts with "Look at resetPassword on line 62."
  * A page is told by what people see of it: 'It shows a menu and a form called "login".'
- * `isTold` is for a caption that says what the file does already.
+ * `told` is what the caption says about the file already.
  */
-function facts(file: RepoFile, map: RepoMap, asked: CodeSymbol[] = [], isTold = false): string {
+function facts(file: RepoFile, map: RepoMap, asked: CodeSymbol[] = [], told?: string): string {
   const pieces = [...new Set([...asked, ...(file.symbols ?? []).filter((s) => ((s.kind !== "method" && file.language !== "gdscript") || !s.name.startsWith("_")) && s.name !== "Props")])];
   const parts = pieces.filter((s) => s.kind === "part"), names = [...new Set(pieces.filter((s) => s.kind !== "part").map((s) => s.name))];
   // "Tree::Tree" and "Tree::~Tree" only make a tree in C++ and clean it up again.
   const telling = names.filter((name) => !/(?:^|::)(\w+)::~?\1$/.test(name)), [one, two] = telling.length > 1 ? telling : names;
-  const look = names.length + parts.length > 2 && asked.length > 0 && asked.length <= 2 ? `Look at ${asked.map((s) => `${s.kind === "part" ? thePart(s.name) : s.name} on line ${s.line}`).join(" and ")}.` : "";
+  // Nearly everything in a test has "test" in its name.
+  const itself = (asked.length === 1 || isTest(file.path)) && asked.some((s) => isCalledLike(s, file)) ? inOwnWords(file) || whatItCan(file, map, told) : undefined;
+  const look = !itself && names.length + parts.length > 2 && asked.length > 0 && asked.length <= 2 ? `Look at ${asked.map((s) => `${s.kind === "part" ? thePart(s.name) : s.name} on line ${s.line}`).join(" and ")}.` : "";
   const leads = pieces.length ? undefined : leadsTo(file, map);
   const role = pieces.length ? undefined : roleOf(file, !!leads);
-  const job = role ? `It ${role[0].toLowerCase()}${role.slice(1)}` : pieces.length || isTold ? undefined : asInTheList(file, map);
-  const holds = [look, inOwnWords(file)].filter(Boolean).join(" ") || (pieces.length ? [parts.length && whatItShows(parts, asked), names.length && `${parts.length ? "Its code" : "It"} holds ${names.length > 2 ? `${names.length} named pieces, such as ${one} and ${two}` : names.join(" and ")}.`].filter(Boolean).join(" ") : [job, leads].filter(Boolean).join(" ") || `It has ${count(file.lines, "line")}.`);
+  const job = role ? `It ${role[0].toLowerCase()}${role.slice(1)}` : pieces.length || told !== undefined ? undefined : asInTheList(file, map);
+  const holds = itself || [look, inOwnWords(file)].filter(Boolean).join(" ") || (pieces.length ? [parts.length && whatItShows(parts, asked), names.length && `${parts.length ? "Its code" : "It"} holds ${names.length > 2 ? `${names.length} named pieces, such as ${one} and ${two}` : names.join(" and ")}.`].filter(Boolean).join(" ") : [job, leads].filter(Boolean).join(" ") || `It has ${count(file.lines, "line")}.`);
   return `${holds} ${howUsed(usageOf(map).get(file.path))}`.trim();
 }
 
