@@ -154,6 +154,26 @@ test("a project that's too big for one map keeps its readme and the files that n
   assert.ok(![...paths].some((path) => path.startsWith("test/fixtures/")), "a sample's own package.json says nothing about the project");
 });
 
+test("when a project doesn't fit, its texts and data leave before its code does", () => {
+  // As in Medusa: thousands of folders that hold one page of its handbook or one file with data, and folders with a lot of code.
+  const code = Array.from({ length: LIMITS.maxFiles - 50 }, (_, i) => `packages/shop/src/part${i % 90}/file${i}.ts`);
+  const data = Array.from({ length: LIMITS.maxFiles }, (_, i) => `www/reference/part${i}/${["data.json", "page.mdx", "names.csv"][i % 3]}`);
+  const tests = Array.from({ length: 200 }, (_, i) => `packages/shop/src/part${i % 90}/__tests__/file${i}.spec.ts`);
+  const few = ["README.md", "settings.json", "packages/shop/package.json", "packages/shop/src/part1/README.md"];
+  const { files, tooMany } = chooseFiles([...tests, ...data, ...code, ...few].map((path) => ({ path, size: path.endsWith("ts") ? 800 : 9000 })), true), kept = new Set(files.map((f) => f.path));
+  assert.deepEqual([...code, ...few].filter((path) => !kept.has(path)), []);
+  // What's left goes to the data, and only then to tests.
+  assert.equal(data.filter((path) => kept.has(path)).length, 46);
+  assert.equal(tooMany, data.length - 46 + tests.length);
+});
+
+test("a project that fits keeps its texts and data, and so does a book", () => {
+  const paths = [...Array.from({ length: 900 }, (_, i) => `book/chapter${i}/page.md`), ...Array.from({ length: 900 }, (_, i) => `data/part${i}/list.json`), "src/index.ts"];
+  assert.equal(chooseFiles(paths.map((path) => ({ path, size: 100 })), true).files.length, paths.length);
+  const book = Array.from({ length: LIMITS.maxFiles + 10 }, (_, i) => ({ path: `book/chapter${i}/page.md`, size: 100 }));
+  assert.equal(chooseFiles(book, true).files.length, LIMITS.maxFiles);
+});
+
 test("Next.js starts at the command that people run, and its tour at its own readme", async () => {
   const use = (...paths: string[]) => paths.map((path) => `import "${path}";\n`).join("");
   const files = {

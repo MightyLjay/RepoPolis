@@ -216,7 +216,7 @@ export function besideTheCode({ repo, files }: Pick<RepoMap, "repo" | "files">):
 
 /**
  * Picks what goes on the map when a project has more files than fit. Sample files for tests leave first,
- * then tests, examples and documents. After that every folder keeps its biggest files, so none disappears.
+ * then tests, examples and documents, then the project's texts and data. After that every folder keeps its biggest files, so none disappears.
  * React has 3,700 sample files for one test. Taking files from A to Z would show those, and not React itself.
  */
 export function mostTelling<T extends { path: string; size: number }>(files: T[]): T[] {
@@ -232,8 +232,11 @@ export function mostTelling<T extends { path: string; size: number }>(files: T[]
 /** What a project is about, and the files that give its packages a name. Without those, the roads between its packages can't be found. */
 const SAYS_MOST = /^(packages\/[^/]+\/)?readme(\.\w+)?$|(^|\/)((package|composer|[jt]sconfig([.-][\w.-]{1,40})?)\.json|go\.mod|Cargo\.toml|pubspec\.yaml|pyproject\.toml|setup\.(py|cfg)|project\.godot)$/i;
 
-/** -1 for what says the most, 0 for a project's own files, 1 for tests, examples and documents, 2 for sample files for tests. */
-export const groupOf = (path: string) => (SAMPLES.test(withoutPackage(path)) ? 2 : isSupporting(path) || /(^|\/)demos?\//i.test(path) ? 1 : SAYS_MOST.test(path) ? -1 : 0);
+/** Texts and data in a folder, where a readme says what the folder is for. Medusa has 10,000 such files, most of them alone in a folder, and they left room for less than a tenth of its code. */
+const SAYS_LITTLE = /\/(?!readme\.)[^/]+\.(json[5cl]?|csv|tsv|txt|pot?|mdx?|markdown|rst|adoc)$/i;
+
+/** -1 for what says the most, 0 for a project's own code, 1 for its texts and data, 2 for tests, examples and documents, 3 for sample files for tests. */
+export const groupOf = (path: string) => (SAMPLES.test(withoutPackage(path)) ? 3 : isSupporting(path) || /(^|\/)demos?\//i.test(path) ? 2 : SAYS_MOST.test(path) ? -1 : SAYS_LITTLE.test(path) ? 1 : 0);
 
 function best<T extends { path: string; size: number }>(files: T[], most: number): T[] {
   const inFolder = new Map<string, number>();
