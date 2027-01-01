@@ -4,6 +4,7 @@ import { ownQuestions } from "./own-questions.ts";
 import { authorsWords, isProgram, isSketch, OPENS_AN_APP, roleOf } from "./purpose.ts";
 import { askedPieces, goodMatches, isGeneral, relevantFiles, type Match, wordIndex, wordsIn } from "./relevant.ts";
 import { isSecretFile } from "./secrets.ts";
+import { isNoPage } from "./showing.ts";
 import { diagramOf, type Answer, type Stop } from "./tour.ts";
 import type { CodeSymbol, RepoFile, RepoMap } from "./types.ts";
 import { howUsed, usageOf } from "./usage.ts";
@@ -17,7 +18,9 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
   const called = good.filter((m) => m.called);
   const middle = called.length ? undefined : (inBetween(map, good.map((m) => m.file)) ?? onTheServer(map, good));
   const ordered = [...called.map((m) => m.file), ...inOrderOfUse(map, [...good.filter((m) => !m.called).map((m) => m.file), ...(middle ? [middle.file] : [])])];
-  const matches = new Map(good.map((m) => [m.file.path, m])), areAnswering = good.every((m) => m.does);
+  const matches = new Map(good.map((m) => [m.file.path, m])), isByJob = good.some((m) => m.does);
+  const job = isByJob && good.every((m) => m.does) ? (good.some((m) => m.does!.includes("request") || m.does!.includes("address")) ? "answering requests" : "what people see") : undefined;
+  const fits = (one: boolean) => (job ? `here ${one ? "has" : "have"} to do with ${job}` : isByJob ? `${one ? "fits" : "fit"} your question` : `${one ? "matches" : "match"} your question by name`);
   const names = namesOfFiles(ordered.map((f) => f.path), map.files);
   const why = (file: RepoFile) => (file === middle?.file ? middle.why((f) => names.get(f.path)!) : matches.get(file.path)!.does ?? found(matches.get(file.path)!.words));
   const captionOf = (file: RepoFile) => {
@@ -31,9 +34,9 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
     text: called.length
       ? whereItIs(called, stops)
       : stops.length === 1
-      ? areAnswering ? "One file here has to do with answering requests." : "One file matches your question by name."
+      ? `One file ${fits(true)}.`
       : stops.length
-      ? `${count(good.length, "file")} ${areAnswering ? "here have to do with answering requests" : "match your question by name"}${middle ? `, and ${names.get(middle.file.path)} ${middle.does ?? "connects the page with the server"}` : ""}. Each one comes before the files it uses.`
+      ? `${count(good.length, "file")} ${fits(false)}${middle ? `, and ${names.get(middle.file.path)} ${middle.does ?? "connects the page with the server"}` : ""}. Each one comes before the files it uses.`
       : "No file or function name matches your question. Try the word a programmer would use, such as \"auth\" for logging in.",
     stops,
     diagram: diagramOf(stops, map),
@@ -473,14 +476,14 @@ export function suggestQuestions(map: RepoMap, most = 3): string[] {
   const beside = besideTheCode(map);
   // Only the project's own code. GitHub's "pull request" template doesn't say how requests work.
   const own = wordIndex(map).known.filter(({ file }) => file.parsedBy !== "none" && !file.made && !beside(file.path));
-  const best = (question: string, fits: (path: string) => boolean) => relevantFiles(map, question, 3).find(({ file }) => file.parsedBy !== "none" && fits(file.path))?.score ?? 0;
+  const best = (question: string, fits: (path: string) => boolean) => relevantFiles(map, question, 3).find(({ file, does }) => does || (file.parsedBy !== "none" && fits(file.path)))?.score ?? 0;
   // A game has scenes, and its "view" is what the camera sees.
   const isGame = map.files.some((f) => /(^|\/)project\.godot$|\.unity$/.test(f.path));
   const isOnTheWeb = wordIndex(map).answering.size > 0 || own.some(({ name, inside }) => ["http", "respons"].some((w) => name.has(w) || inside.has(w)));
   const scored = QUESTIONS.filter(([, subject]) => !isGame || !subject.startsWith("page")).map(([question, subject]) => {
     const subjects = subject.split(" ").map((words) => words.split("-").map(wordsIn));
     const isAbout = (has: (word: string) => boolean) => subjects.some(([these, ...not]) => these.every(has) && !not.flat().some(has));
-    const about = own.filter(({ name, inside }) => isAbout((w) => name.has(w)) || isAbout((w) => name.has(w) || inside.has(w)));
+    const about = own.filter(({ file, name, inside }) => !(subject.startsWith("page") && isNoPage(file)) && (isAbout((w) => name.has(w)) || isAbout((w) => name.has(w) || inside.has(w))));
     const isNamed = about.some(({ file, name }) => !FOR_TOOLS.test(nameOfFile(file.path)) && isAbout((w) => name.has(w)));
     // One function called "toPage" says little in a big project. A file that's called after it does, or many functions.
     // And to wake up a card is a "request" too, for a board that reads them. On the web, some other file is about that as well.

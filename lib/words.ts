@@ -39,7 +39,7 @@ export const isInFolder = (name: string, path: string) => path.toLowerCase().spl
 export const cutAtCapitals = (name: string) =>
   name
     .replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, "$1 $2")
-    .replace(/(\p{Lu}+)(?![B-Z]s(?!\p{Ll}))(\p{Lu}\p{Ll})/gu, "$1 $2") // "JSONAs" is two words, "IDs" is one
+    .replace(/(\p{Lu})(?![B-Z]s(?!\p{Ll}))(?=\p{Lu}\p{Ll})/gu, "$1 ") // "JSONAs" is two words, "IDs" is one
     .replace(/(?<!\d)([1-4]) D(?!\p{L})/gu, " $1D");
 
 // Names with a capital halfway that are one word all the same.

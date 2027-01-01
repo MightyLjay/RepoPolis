@@ -3,6 +3,7 @@
 import { type Answering, answeringFiles } from "./answering.ts";
 import { besideTheCode, isDrawing, isSupporting, isTest, isUnread } from "./files.ts";
 import { isSecretFile } from "./secrets.ts";
+import { behindThePages, isNoPage, showingOf } from "./showing.ts";
 import type { CodeSymbol, RepoFile, RepoMap } from "./types.ts";
 import { cutAtCapitals, cutNamesIn, nameOfFile, writtenAs } from "./words.ts";
 
@@ -77,7 +78,7 @@ function stem(written: string): string {
 const BESIDE_THE_CODE = new Set(["test", "benchmark", "example", "docs", "documentation"].map(stem));
 
 /** What people fill in on GitHub. "How are requests handled?" isn't about "PULL_REQUEST_TEMPLATE.md". */
-const FORM_ON_GITHUB = /(^|\/)(pull_request_template|issue_template)(\.\w+$|\/)/i;
+const FORM_ON_GITHUB = /(^|\/)(pull_request_template|issue_template)(\.\w+$|\/|$)/i;
 const ABOUT_GITHUB = new Set(["pull", "issue", "contribute", "contributing", "contributor", "template", "github", "bug"].map(stem));
 
 /** Code of an example app, without its own tests, documents and settings. */
@@ -137,6 +138,9 @@ const ONLY_REQUESTS = new Set(["request", "route", "router", "endpoint", "api", 
 /** What a file gets at least for answering requests, when someone asks about those: about as much as for the word "controller" in its name. */
 const FOR_ANSWERING = 8;
 
+/** "How are pages shown?" and "Which screens are there?" ask for what people see. */
+const ABOUT_PAGES = new Set(["page", "screen", "view", "template", "layout", "website", "site"].map((w) => stem(w)));
+
 /** An answer shows this many files, and the AI reads as many. */
 const SHOWN = 6;
 /** So many of those are kept for the side that would be missing. */
@@ -151,7 +155,7 @@ export interface Match {
   exact: boolean;
   /** The name from the question that this file has, or something in it: "useCart" or "cart/total.ts". */
   called?: string;
-  /** What this file does when a request comes in, for a question about that: "It answers requests." */
+  /** What this file does for what the question is about, such as requests or pages: "It answers requests." */
   does?: string;
 }
 
@@ -369,6 +373,8 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
   const aboutLogin = wanted.some(({ same }) => same.has("login")), goesOut = LOGGING_OUT.test(question);
   const aboutPasswords = asked.some((w) => /^passw/.test(w)), aboutLooks = asked.some((w) => ABOUT_LOOKS.has(stem(w)));
   const aboutRequests = ABOUT_REQUESTS.test(question) && answering.size > 0 && asked.every((w) => ONLY_REQUESTS.has(stem(w)));
+  const aboutPages = asked.length > 0 && asked.every((w) => ABOUT_PAGES.has(stem(w)));
+  const isBehind = aboutPages ? behindThePages(map, (file) => !isSupporting(file.path)) : () => false;
   const hasThing = wanted.some(({ word, same }) => !isDoing(word) && [...same.keys()].some((w) => common.has(w)));
   const scores = new Map<string, Match>();
   for (const k of known) {
@@ -392,7 +398,14 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
       score = Math.max(score, FOR_ANSWERING) * answers.tells;
       if (!words.length) words.push(...asked);
     }
+    const shows = aboutPages ? showingOf(k.file) : undefined;
+    if (shows) {
+      score = Math.max(score, shows.tells);
+      if (!words.length) words.push(...asked);
+    }
     if (!score) continue;
+    if (aboutPages && isNoPage(k.file)) score *= 0.05;
+    else if (isBehind(k.file)) score *= 0.4;
     if (hasThing && words.every(isDoing) && !(aboutUsers && NEW_USER.some((w) => k.name.has(w)))) score *= 0.2;
     // "LogoutServlet.java" doesn't say how logging in works, and "LoginServlet.java" not how you log out.
     if (aboutLogin && (goesOut ? ![k.name, k.inside].some((names) => names.has("logout") || names.has("signout")) : k.name.has("logout") || k.name.has("signout"))) score *= 0.3;
@@ -414,7 +427,7 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
     if (k.file.made) score *= 0.4;
     // "add_submitter_to_stories.rb" once changed the database. How a story is submitted is in the code that does it.
     if (!aboutDatabase && /(^|[/_-])(migrations?|migrate)\//i.test(k.file.path)) score *= 0.4;
-    scores.set(k.file.path, { file: k.file, score, words, exact, ...(answers && { does: answers.does }) });
+    scores.set(k.file.path, { file: k.file, score, words, exact, ...(answers ? { does: answers.does } : shows && { does: shows.does }) });
   }
 
   // Files next to a good match often matter too, so let some of the score travel along the roads.
@@ -423,7 +436,7 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
     for (const e of map.edges) {
       const other = e.from === file.path ? e.to : e.to === file.path ? e.from : null;
       const match = other && other !== file.path ? scores.get(other) : undefined;
-      if (match && !(aboutRequests && !answering.has(match.file.path))) match.score += Math.min(score * 0.15, match.score);
+      if (match && !(aboutRequests && !answering.has(match.file.path)) && !(aboutPages && isNoPage(match.file))) match.score += Math.min(score * 0.15, match.score);
     }
   }
   const bestFirst = (a: Match, b: Match) => b.score - a.score || a.file.path.localeCompare(b.file.path);
