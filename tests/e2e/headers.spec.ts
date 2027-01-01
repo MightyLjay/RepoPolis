@@ -56,3 +56,19 @@ test.describe("a script from another site", () => {
     expect(result).toEqual({ script: "refused", sent: "refused" });
   });
 });
+
+test("every browser gets an icon for its tab, and a phone one for its home screen", async ({ page, request }) => {
+  // Older browsers and search engines ask for this address, whatever the page says.
+  const old = await request.get("/favicon.ico");
+  expect(old.status()).toBe(200);
+  expect(old.headers()["content-type"]).toContain("image/");
+
+  for (const address of ["/", "/corner/shop"]) {
+    await page.goto(address);
+    const icons = await page.locator('link[rel="icon"], link[rel="apple-touch-icon"]').evaluateAll((links) => links.map((link) => [link.getAttribute("rel"), link.getAttribute("sizes"), link.getAttribute("href")]));
+    expect(icons.map(([rel, sizes]) => `${rel} ${sizes}`).sort()).toEqual(["apple-touch-icon 180x180", "icon 48x48", "icon any"]);
+    // And each of them is a picture that a browser can draw.
+    const widths = await page.evaluate((addresses) => Promise.all(addresses.map(async (src) => { const image = new Image(); image.src = src; await image.decode(); return image.naturalWidth; })), icons.map(([, , href]) => href!));
+    expect(widths.every((width) => width > 0)).toBe(true);
+  }
+});
