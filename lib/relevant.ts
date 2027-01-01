@@ -1,5 +1,6 @@
 // Finds the files a question is about, by comparing its words with file, folder and function names.
 // No AI involved. It picks what the AI gets to read, and answers by itself when there is no AI.
+import { type Answering, answeringFiles } from "./answering.ts";
 import { besideTheCode, isDrawing, isSupporting, isTest, isUnread } from "./files.ts";
 import { isSecretFile } from "./secrets.ts";
 import type { CodeSymbol, RepoFile, RepoMap } from "./types.ts";
@@ -129,7 +130,13 @@ function sidesByRequests(map: RepoMap) {
 /** "Which pages are there?" and "What does the server do?" are about one side. */
 const ABOUT_ONE_SIDE = /\b(back-?end|server|api|database|front-?end|client|browser|page|screen|button|style|colou?r|theme)s?\b/i;
 /** The browser only sends a request. How it's handled is up to the server. */
-const ABOUT_REQUESTS = /\b(request|route|endpoint)s?\b/i;
+const ABOUT_REQUESTS = /\b(request|route|router|endpoint)s?\b/i;
+/** Words of a question that asks for the server itself: "How are API requests handled?" In "How does a help request reach the dashboard?" the request is something else. */
+const ONLY_REQUESTS = new Set(["request", "route", "router", "endpoint", "api", "http", "server", "answer", "process"].map((w) => stem(w)));
+
+/** What a file gets at least for answering requests, when someone asks about those: about as much as for the word "controller" in its name. */
+const FOR_ANSWERING = 8;
+
 /** An answer shows this many files, and the AI reads as many. */
 const SHOWN = 6;
 /** So many of those are kept for the side that would be missing. */
@@ -144,6 +151,8 @@ export interface Match {
   exact: boolean;
   /** The name from the question that this file has, or something in it: "useCart" or "cart/total.ts". */
   called?: string;
+  /** What this file does when a request comes in, for a question about that: "It answers requests." */
+  does?: string;
 }
 
 /** "a user", "the new user", "users" */
@@ -222,6 +231,8 @@ export interface WordIndex {
   sideOf?: (file: RepoFile) => Side | undefined;
   /** Whether two files are parts of one website. */
   isTogether?: (one: RepoFile, other: RepoFile) => boolean;
+  /** The files that have a part in answering requests. */
+  answering: Map<string, Answering>;
 }
 const indexes = new WeakMap<RepoMap, WordIndex>();
 const IN_THE_DATABASE = { "adds to": "add", changes: "update", "deletes from": "delete" };
@@ -253,7 +264,8 @@ export function wordIndex(map: RepoMap): WordIndex {
   // A word that's everywhere says little: "flask" in the flask project, for example.
   const common = new Map<string, number>();
   for (const k of known) for (const w of new Set([...k.name, ...k.folders, ...k.inside.keys()])) common.set(w, (common.get(w) ?? 0) + 1);
-  const index: WordIndex = { files, known, common, ...sidesOf(map, files.filter((f) => f.parsedBy !== "none" && !isSupporting(f.path))) };
+  const sides = sidesOf(map, files.filter((f) => f.parsedBy !== "none" && !isSupporting(f.path)));
+  const index: WordIndex = { files, known, common, ...sides, answering: answeringFiles(map, (file) => sides.sideOf?.(file) === "browser") };
   indexes.set(map, index);
   return index;
 }
@@ -333,7 +345,7 @@ const ABOUT_LOOKS = new Set(["css", "style", "stylesheet", "scss", "sass", "look
 const LOGGING_OUT = /\b(log|sign)(g?ing|ged|ned|s)?[ -]?out\b/i;
 
 export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[] {
-  const { files, known: all, common } = wordIndex(map);
+  const { files, known: all, common, answering } = wordIndex(map);
   // Django wants an empty "__init__.py" in every folder. There's nothing to see in it, unless someone asks for it by its name.
   const known = all.filter(({ file }) => file.bytes || isUnread(file));
   const asked = askedWords(question, (word) => common.has(stem(word)));
@@ -356,6 +368,7 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
   const aboutUsers = asked.some(isUser);
   const aboutLogin = wanted.some(({ same }) => same.has("login")), goesOut = LOGGING_OUT.test(question);
   const aboutPasswords = asked.some((w) => /^passw/.test(w)), aboutLooks = asked.some((w) => ABOUT_LOOKS.has(stem(w)));
+  const aboutRequests = ABOUT_REQUESTS.test(question) && answering.size > 0 && asked.every((w) => ONLY_REQUESTS.has(stem(w)));
   const hasThing = wanted.some(({ word, same }) => !isDoing(word) && [...same.keys()].some((w) => common.has(w)));
   const scores = new Map<string, Match>();
   for (const k of known) {
@@ -373,6 +386,12 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
       if (best) words.push(word);
       score += best;
     }
+    // "server/app.py" and "LoginServlet.java" answer requests, though nothing in them is called that.
+    const answers = aboutRequests ? answering.get(k.file.path) : undefined;
+    if (answers) {
+      score = Math.max(score, FOR_ANSWERING) * answers.tells;
+      if (!words.length) words.push(...asked);
+    }
     if (!score) continue;
     if (hasThing && words.every(isDoing) && !(aboutUsers && NEW_USER.some((w) => k.name.has(w)))) score *= 0.2;
     // "LogoutServlet.java" doesn't say how logging in works, and "LoginServlet.java" not how you log out.
@@ -383,6 +402,9 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
     if (aboutLogin && k.name.has("account") && !["login", "auth", "session", "password", "user"].some((w) => k.name.has(stem(w)) || k.inside.has(stem(w)))) score *= 0.5;
     // A stylesheet says how the login page looks.
     if (!aboutLooks && /^(css|scss|sass|less|stylus)$/.test(k.file.language)) score *= 0.4;
+    // "LoginRequest.php" says what's in a request, and "bad-request.js" what was wrong with it.
+    const isOnlyNamedSo = aboutRequests && !answers && !asked.some((w) => stem(w) !== "request" && k.name.has(stem(w)));
+    if (isOnlyNamedSo) score *= 0.15;
     score *= 1 + Math.log2(1 + k.file.importedBy) * 0.08;
     if (k.file.parsedBy === "none" && !aboutTests) score *= 0.6;
     if (!aboutGitHub && FORM_ON_GITHUB.test(k.file.path)) score *= 0.1;
@@ -392,7 +414,7 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
     if (k.file.made) score *= 0.4;
     // "add_submitter_to_stories.rb" once changed the database. How a story is submitted is in the code that does it.
     if (!aboutDatabase && /(^|[/_-])(migrations?|migrate)\//i.test(k.file.path)) score *= 0.4;
-    scores.set(k.file.path, { file: k.file, score, words, exact });
+    scores.set(k.file.path, { file: k.file, score, words, exact, ...(answers && { does: answers.does }) });
   }
 
   // Files next to a good match often matter too, so let some of the score travel along the roads.
@@ -401,7 +423,7 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
     for (const e of map.edges) {
       const other = e.from === file.path ? e.to : e.to === file.path ? e.from : null;
       const match = other && other !== file.path ? scores.get(other) : undefined;
-      if (match) match.score += Math.min(score * 0.15, match.score);
+      if (match && !(aboutRequests && !answering.has(match.file.path))) match.score += Math.min(score * 0.15, match.score);
     }
   }
   const bestFirst = (a: Match, b: Match) => b.score - a.score || a.file.path.localeCompare(b.file.path);

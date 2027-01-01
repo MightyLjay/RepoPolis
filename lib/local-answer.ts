@@ -17,18 +17,23 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
   const called = good.filter((m) => m.called);
   const middle = called.length ? undefined : (inBetween(map, good.map((m) => m.file)) ?? onTheServer(map, good));
   const ordered = [...called.map((m) => m.file), ...inOrderOfUse(map, [...good.filter((m) => !m.called).map((m) => m.file), ...(middle ? [middle.file] : [])])];
-  const wordsOf = new Map(good.map((m) => [m.file.path, m.words]));
+  const matches = new Map(good.map((m) => [m.file.path, m])), areAnswering = good.every((m) => m.does);
   const names = namesOfFiles(ordered.map((f) => f.path), map.files);
-  const why = (file: RepoFile) => (file === middle?.file ? middle.why((f) => names.get(f.path)!) : found(wordsOf.get(file.path)!));
-  const stops = ordered.map((file): Stop => ({ path: file.path, title: names.get(file.path)!, caption: `${why(file)} ${facts(file, map, askedPieces(map, question, file))}` }));
+  const why = (file: RepoFile) => (file === middle?.file ? middle.why((f) => names.get(f.path)!) : matches.get(file.path)!.does ?? found(matches.get(file.path)!.words));
+  const captionOf = (file: RepoFile) => {
+    const says = facts(file, map, askedPieces(map, question, file));
+    // "It answers requests to the server: orders." says it already.
+    return says.startsWith(why(file).slice(0, -1)) ? says : `${why(file)} ${says}`;
+  };
+  const stops = ordered.map((file): Stop => ({ path: file.path, title: names.get(file.path)!, caption: captionOf(file) }));
   return {
     question,
     text: called.length
       ? whereItIs(called, stops)
       : stops.length === 1
-      ? "One file matches your question by name."
+      ? areAnswering ? "One file here has to do with answering requests." : "One file matches your question by name."
       : stops.length
-      ? `${count(good.length, "file")} match your question by name${middle ? `, and ${names.get(middle.file.path)} ${middle.does ?? "connects the page with the server"}` : ""}. Each one comes before the files it uses.`
+      ? `${count(good.length, "file")} ${areAnswering ? "here have to do with answering requests" : "match your question by name"}${middle ? `, and ${names.get(middle.file.path)} ${middle.does ?? "connects the page with the server"}` : ""}. Each one comes before the files it uses.`
       : "No file or function name matches your question. Try the word a programmer would use, such as \"auth\" for logging in.",
     stops,
     diagram: diagramOf(stops, map),
@@ -471,13 +476,15 @@ export function suggestQuestions(map: RepoMap, most = 3): string[] {
   const best = (question: string, fits: (path: string) => boolean) => relevantFiles(map, question, 3).find(({ file }) => file.parsedBy !== "none" && fits(file.path))?.score ?? 0;
   // A game has scenes, and its "view" is what the camera sees.
   const isGame = map.files.some((f) => /(^|\/)project\.godot$|\.unity$/.test(f.path));
+  const isOnTheWeb = wordIndex(map).answering.size > 0 || own.some(({ name, inside }) => ["http", "respons"].some((w) => name.has(w) || inside.has(w)));
   const scored = QUESTIONS.filter(([, subject]) => !isGame || !subject.startsWith("page")).map(([question, subject]) => {
     const subjects = subject.split(" ").map((words) => words.split("-").map(wordsIn));
     const isAbout = (has: (word: string) => boolean) => subjects.some(([these, ...not]) => these.every(has) && !not.flat().some(has));
     const about = own.filter(({ name, inside }) => isAbout((w) => name.has(w)) || isAbout((w) => name.has(w) || inside.has(w)));
     const isNamed = about.some(({ file, name }) => !FOR_TOOLS.test(nameOfFile(file.path)) && isAbout((w) => name.has(w)));
     // One function called "toPage" says little in a big project. A file that's called after it does, or many functions.
-    const fits = isNamed || (about.length * 15 >= own.length && !subject.startsWith("page"));
+    // And to wake up a card is a "request" too, for a board that reads them. On the web, some other file is about that as well.
+    const fits = (isNamed || (about.length * 15 >= own.length && !subject.startsWith("page"))) && (!subject.startsWith("request") || isOnTheWeb);
     const paths = new Set(about.map(({ file }) => file.path));
     return { question, score: fits ? best(question, (path) => paths.has(path)) : 0 };
   });
