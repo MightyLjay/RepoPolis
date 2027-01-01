@@ -41,7 +41,7 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
       : stops.length === 1
       ? `One file ${fits(true)}.`
       : stops.length
-      ? `${count(good.length, "file")} ${fits(false)}${middle ? `, and ${names.get(middle.file.path)} ${middle.does ?? "connects the page with the server"}` : ""}. Each one comes before the files it uses.`
+      ? `${count(good.length, "file")} ${fits(false)}${middle ? `, and ${names.get(middle.file.path)} ${middle.does ?? "connects the page with the server"}` : ""}. ${orderOf(map, ordered)}`
       : "No file or function name matches your question. Try the word a programmer would use, such as \"auth\" for logging in.",
     stops,
     diagram: diagramOf(stops, map),
@@ -151,25 +151,59 @@ function facts(file: RepoFile, map: RepoMap, asked: CodeSymbol[] = []): string {
   return `${holds} ${howUsed(usageOf(map).get(file.path))}`.trim();
 }
 
-/** Files that use others come first, so a tour follows the same path as the program. */
+/** The roads between these files: what each of them uses. */
+function usesAmong(map: RepoMap, files: RepoFile[]): Map<string, Set<string>> {
+  const uses = new Map(files.map((f) => [f.path, new Set<string>()]));
+  for (const { from, to } of map.edges) if (from !== to && uses.has(to)) uses.get(from)?.add(to);
+  return uses;
+}
+
+/**
+ * Files that use others come first, so a tour follows the same path as the program. Next comes what the last stop uses, unless a
+ * later stop uses it too: then it waits for that one. Between files that don't use each other, the order stays as it was.
+ */
 export function inOrderOfUse(map: RepoMap, files: RepoFile[]): RepoFile[] {
-  const inside = new Set(files.map((f) => f.path));
-  const uses = new Map<string, string[]>();
-  const users = new Map<string, number>();
-  for (const e of map.edges) {
-    if (e.from === e.to || !inside.has(e.from) || !inside.has(e.to)) continue;
-    uses.set(e.from, [...(uses.get(e.from) ?? []), e.to]);
-    users.set(e.to, (users.get(e.to) ?? 0) + 1);
-  }
-  const byPath = new Map(files.map((f) => [f.path, f]));
-  const done = new Set<string>();
-  const visit = (path: string) => {
-    if (done.has(path)) return;
-    done.add(path);
-    uses.get(path)?.forEach(visit);
+  const uses = usesAmong(map, files), byPath = new Map(files.map((f) => [f.path, f]));
+  const leadsTo = new Map(files.map(({ path }) => {
+    const reached = new Set(uses.get(path));
+    for (const at of reached) for (const to of uses.get(at)!) reached.add(to); // a set also visits what is added on the way
+    return [path, reached];
+  }));
+  // A path starts at a file that nothing uses, or at the first one of a circle of files that use each other.
+  const starts = files.map((f) => f.path).filter((path) => files.every((f) => !leadsTo.get(f.path)!.has(path) || leadsTo.get(path)!.has(f.path)));
+  // In a circle they can't all come first. The road that leads back to where we came from doesn't count.
+  const seen = new Set<string>(), around = new Set<string>();
+  const cutCircles = (path: string) => {
+    seen.add(path);
+    around.add(path);
+    for (const to of uses.get(path)!) {
+      if (around.has(to)) uses.get(path)!.delete(to);
+      else if (!seen.has(to)) cutCircles(to);
+    }
+    around.delete(path);
   };
-  [...files].sort((a, b) => (users.get(a.path) ?? 0) - (users.get(b.path) ?? 0)).forEach((f) => visit(f.path));
-  return [...done].map((path) => byPath.get(path)!);
+  const first: string[] = [];
+  for (const path of starts) {
+    if (seen.has(path)) continue;
+    first.push(path);
+    cutCircles(path);
+  }
+  // From the last path to the first: a file gets its place when everything that it uses has one.
+  const placed = new Set<string>();
+  const place = (path: string) => {
+    for (const to of [...uses.get(path)!].reverse()) if (!placed.has(to)) place(to);
+    placed.add(path);
+  };
+  first.reverse().forEach(place);
+  return [...placed].reverse().map((path) => byPath.get(path)!);
+}
+
+/** What the order of the stops means. It's only said when it's true. */
+function orderOf(map: RepoMap, ordered: RepoFile[]): string {
+  const uses = usesAmong(map, ordered);
+  if (![...uses.values()].some((paths) => paths.size)) return "The best match comes first.";
+  const isCircle = ordered.some((f, i) => ordered.slice(0, i).some((earlier) => uses.get(f.path)!.has(earlier.path)));
+  return `Each one comes before the files it uses${isCircle ? ", unless they use each other" : ""}.`;
 }
 
 const FIRST_NAMES = /^(main|index|app|server|cli|__main__|manage|program|lib|mod|start|run)(\.[^.]+)?$|^(page|layout)\.[jt]sx?$/i; // "page.tsx" opens a Next.js app, "page.html" is just a page
