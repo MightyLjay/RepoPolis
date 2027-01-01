@@ -2,7 +2,7 @@
 // This runs on the server and in the browser, so it never looks for files itself:
 // each place passes in a WasmSource that says where tree-sitter's files are.
 import { LANGUAGES, cleanSpec, expandUse } from "./languages.ts";
-import { SYMBOL_QUERIES, arrangeSymbols, isWrappedFunction, listedExports, pagePartName, plainCppName, sharesName, type FoundSymbol } from "./symbols.ts";
+import { SYMBOL_QUERIES, arrangeSymbols, isWrappedFunction, listedExports, pagePartName, plainCName, plainCppName, sharesName, type FoundSymbol } from "./symbols.ts";
 import { readGodotScript } from "./gdscript.ts";
 import { importsInVisualBasic, readVisualBasic } from "./visual-basic.ts";
 import { repairGrammar } from "./grammar-fixes.ts";
@@ -352,7 +352,7 @@ function withTreeSitter(language: string, loaded: LoadedLanguage, content: strin
       if (symbol) {
         const whole = get("def");
         const text = get("name")?.text;
-        const name = !text || !whole ? text : symbol === "part" ? pagePartName(text, whole.text) : language === "cpp" && symbol === "function" ? plainCppName(text) : text;
+        const name = !text || !whole ? text : symbol === "part" ? pagePartName(text, whole.text) : symbol !== "function" ? text : language === "cpp" ? plainCppName(plainCName(text) ?? "") : language === "c" ? plainCName(text) : text;
         if (name && STEERS.test(name) && SCRIPTS.has(language) && tree.rootNode.hasError) continue;
         // In Dart the body of a function sits next to its first line, not inside it.
         const last = get("end") ?? whole;

@@ -1,6 +1,8 @@
 // Well-known projects that are built from many packages, such as React, Angular and Babel.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { isSupporting, LIMITS } from "../lib/files.ts";
+import { chooseFiles } from "../lib/folders.ts";
 import { answerBySearch, highlightsTour, suggestQuestions } from "../lib/local-answer.ts";
 import { nodeParser } from "../lib/parser-node.ts";
 import { mapOf, roadsFrom } from "./helpers.ts";
@@ -132,4 +134,78 @@ test("a note for whoever reads the code with a tool isn't what its author says a
   assert.equal(await about("This file is not used to build this module. It is only used during editing."), undefined);
   assert.equal(await about("LLM/AI Agent: documentation is available in llm-docs."), undefined);
   assert.match((await about("This file passes on everything that other packages may use."))!, /^This file passes on/);
+});
+
+test("a project that's too big for one map keeps its readme and the files that name its packages", () => {
+  const names = ["README.md", "package.json", "tsconfig.json", "crates/core/Cargo.toml", "packages/next/package.json", "packages/next/readme.md"];
+  // VS Code has 25 files at the top that are bigger than its readme. Every folder only keeps its biggest.
+  const files = [
+    ...names.map((path) => ({ path, size: 50 })),
+    ...["", "crates/core/", "packages/next/"].flatMap((folder) => Array.from({ length: 30 }, (_, i) => ({ path: `${folder}big${i}.js`, size: 9000 }))),
+    ...Array.from({ length: LIMITS.maxFiles / 2 }, (_, i) => [`src/part${i}/one.js`, `src/part${i}/two.js`, `test/fixtures/app${i}/package.json`].map((path) => ({ path, size: 800 }))).flat(),
+  ];
+  const { files: kept, tooMany } = chooseFiles(files, true), paths = new Set(kept.map((f) => f.path));
+  assert.ok(tooMany > 1000);
+  assert.deepEqual(names.filter((path) => !paths.has(path)), []);
+  assert.ok(![...paths].some((path) => path.startsWith("test/fixtures/")), "a sample's own package.json says nothing about the project");
+});
+
+test("Next.js starts at the command that people run, and its tour at its own readme", async () => {
+  const use = (...paths: string[]) => paths.map((path) => `import "${path}";\n`).join("");
+  const files = {
+    "crates/next-api/src/app.rs": "mod one;\nmod two;\nmod three;\npub fn app() {}\n", "crates/next-api/src/one.rs": "pub fn one() {}\n", "crates/next-api/src/two.rs": "pub fn two() {}\n", "crates/next-api/src/three.rs": "pub fn three() {}\n",
+    "evals/README.md": "# Evals\n", "packages/next/README.md": "# Next.js\n", "packages/next/package.json": '{ "name": "next" }',
+    "packages/next/src/bin/next.ts": `${use("../build/index", "../server/serve")}export const next = 1;\n`,
+    "packages/next/src/build/index.ts": `${use("../server/serve", "./one", "./two")}export const build = 1;\n`, "packages/next/src/build/one.ts": "export const one = 1;\n", "packages/next/src/build/two.ts": "export const two = 1;\n",
+    "packages/next/src/server/serve.ts": "export function serve() {}\n",
+    // The readme of a small part, with an example that uses a name of its own.
+    "packages/next/src/loaders/README.md": "# Loader\n\n```js\nconst found = new Loader();\n```\n", "packages/next/src/loaders/Loader.ts": "export class Loader {}\n",
+  };
+  assert.equal((await stop("The front door", files, "next.js"))?.path, "packages/next/src/bin/next.ts");
+  assert.equal((await stop("The welcome sign", files, "next.js"))?.path, "packages/next/README.md");
+});
+
+test("libraries by other people that a C project builds itself aren't its own code", async () => {
+  const lib = (name: string) => ({ [`deps/${name}/${name}.h`]: `int ${name}_open(void);\n`, [`deps/${name}/${name}.c`]: `#include "${name}.h"\nint ${name}_open(void) {\n  return 1;\n}\n${"int filler;\n".repeat(200)}` });
+  const files = {
+    ...lib("hiredis"), ...lib("lua"), "deps/lua/tests/try.c": '#include "../lua.h"\nint main(void) {\n  return lua_open();\n}\n',
+    ...many(6, (i) => [`deps/lua/part${i}.c`, '#include "lua.h"\n']),
+    "src/server.h": "int serve(void);\n", "src/server.c": '#include "server.h"\n#include "../deps/lua/lua.h"\nint main(void) {\n  return serve();\n}\n', "src/net.c": '#include "server.h"\nint serve(void) {\n  return 1;\n}\n',
+  };
+  const { stops } = highlightsTour(await mapOf(files));
+  assert.deepEqual(stops.filter((s) => s.path.startsWith("deps/")).map((s) => s.path), []);
+  assert.ok(stops.some((s) => s.path === "src/server.h"));
+  assert.deepEqual(["deps/lua/src/lua.c", "third_party/zlib/zip.c", "3rdparty/png/png.c", "deps/deps.go", "src/deps/own.ts", "src/external/api.ts"].map(isSupporting), [true, true, true, false, false, false]);
+});
+
+test("names of functions in C are names, also with brackets around them", async () => {
+  const found = await pieces("src/lauxlib.c", `LUALIB_API void (luaL_register) (lua_State *L, const char *name) {
+  open(L);
+}
+
+STB_API int STB_DECORATE(vsprintf)(char *buf) {
+  return 0;
+}
+
+static char *copy(const char *text) {
+  return 0;
+}
+`);
+  assert.ok(found.includes("luaL_register") && found.includes("copy"), found.join(" | "));
+  assert.deepEqual(found.filter((name) => !/^\w+$/.test(name)), []);
+  const header = "API int (*Module_Create)(Context *c, const char *name) ATTR;\nAPI int (*Module_Start)(Context *c) ATTR;\nstatic int Module_Init(Context *c) {\n  return 1;\n}\n";
+  for (const path of ["src/module.h", "src/module.c"]) assert.deepEqual((await pieces(path, header)).filter((name) => /[(*]/.test(name)), [], path);
+});
+
+test("the tallest tower is code, not a description of code or something that a tool made", async () => {
+  const long = (start: string, line: string) => `${start}\n${`${line}\n`.repeat(300)}`;
+  const files: Files = {
+    "src/index.ts": 'import "./editor.ts";\nimport "./fonts.ts";\n', "src/editor.ts": long("export function edit() {}", "edit();"),
+    "src/vscode.d.ts": long("export declare function open(): void;", "// more").repeat(3),
+    "src/fonts.ts": long("/**\n * This is an autogenerated file by scripts/update-fonts.js\n */\nexport function Inter() {}", "// font").repeat(2),
+    "src/colours.ts": long("/* eslint-disable */\n\n// This file has been converted from https://github.com/acme/grammar/blob/main/cuda.json\nexport const cuda = {};", "// colour").repeat(2),
+  };
+  assert.equal((await stop("The tallest tower", files))?.path, "src/editor.ts");
+  const onlyDescribed = { "types/index.d.ts": "export declare const a: number;\n", "types/long.d.ts": long("export declare function open(): void;", "// more") };
+  assert.equal((await stop("The tallest tower", onlyDescribed))?.path, "types/long.d.ts", "unless there's nothing else");
 });

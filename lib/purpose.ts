@@ -2,7 +2,7 @@
 // project, without AI. Famous names come first, then the author's own words, then what the file's name, its
 // contents and its roads say.
 import { DOCUMENTS, FAMOUS, FROM_FRAMEWORKS, toolOf, TOOLS } from "./famous-files.ts";
-import { besideTheCode, FILLED_IN, isDrawing, isEmail, isInTests, isPageAboutTests, isStillWithoutTests, isSupporting, isTest, isTestsInOneFile, isUnread, measuresSpeed, mediaKind, pageRole, withoutPackage } from "./files.ts";
+import { isBorrowed, besideTheCode, FILLED_IN, isDrawing, isEmail, isInTests, isPageAboutTests, isStillWithoutTests, isSupporting, isTest, isTestsInOneFile, isUnread, measuresSpeed, mediaKind, pageRole, withoutPackage } from "./files.ts";
 import { filesByUse } from "./city/floors.ts";
 import { pageByFile, pageByFolder } from "./file-routes.ts";
 import { fixedJobOf, jobInDjango, jobOf } from "./jobs.ts";
@@ -245,7 +245,7 @@ export function filesWithTests(map: RepoMap): RepoFile[] {
   const haveNames = namedTests(map.files), used = new Set(map.edges.filter((e) => e.type === "import").map((e) => e.to));
   return map.files.filter((f) => {
     const { path } = f;
-    if ((f.parsedBy === "none" && !isTestNotRead(f)) || !isTest(path) || f.made || f.library || isSketch(f) || isStillWithoutTests(f) || measuresSpeed(path) || isSample(path, haveNames(path))) return false;
+    if ((f.parsedBy === "none" && !isTestNotRead(f)) || !isTest(path) || isBorrowed(path) || f.made || f.library || isSketch(f) || isStillWithoutTests(f) || measuresSpeed(path) || isSample(path, haveNames(path))) return false;
     if (isTestPage(f) || isTestFile(path) || isTestNotRead(f)) return true;
     return !isStyle(f) && f.language !== "html" && !used.has(path) && !PREPARES_TESTS.test(path) && !PREPARES_NEARBY.test(path) && !HELPS_TESTS.test(path) && !helpsByName(path);
   });

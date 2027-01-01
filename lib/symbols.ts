@@ -200,6 +200,16 @@ export function plainCppName(text: string): string {
   return /\boperator\b/.test(name) || !/^[\w~:]+$/.test(name.slice(last)) ? name : name.slice(last); // "Pair<int, bool>::first" stays whole
 }
 
+/**
+ * In C a name can have brackets: "void (luaL_register)(lua_State *L)" in Lua, and "STB_SPRINTF_DECORATE(vsprintf)" where
+ * a macro adds something to it. "int (*Create)(Context *c)" is a place for a function, and not one itself: that has no name here.
+ */
+export function plainCName(text: string): string | undefined {
+  const name = text.slice(0, 300);
+  if (/^[\w\s*]*\(\s*\*/.test(name)) return undefined;
+  return /^[\w\s*]*\(\s*(\w+)\s*\)$/.exec(name)?.[1] ?? text;
+}
+
 /** One thing a symbol pattern found, before sorting out what sits inside what. */
 export interface FoundSymbol {
   kind: SymbolKind | "container";

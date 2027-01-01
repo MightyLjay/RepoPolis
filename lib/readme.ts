@@ -36,7 +36,7 @@ export function firstInExamples(readme: string, files: RepoFile[], project: stri
   const add = (name: string, file: RepoFile) => holders.set(name, (holders.get(name) ?? new Set()).add(file));
   for (const file of files) {
     const base = nameOfFile(file.path).replace(/\.[^.]+$/, "");
-    if (file.parsedBy === "none" || isSupporting(file.path) || /^(html|css|scss|less)$/.test(file.language) || base === "Package") continue;
+    if (file.parsedBy === "none" || isSupporting(file.path) || /\.d\.[cm]?ts$/.test(file.path) || /^(html|css|scss|less)$/.test(file.language) || base === "Package") continue;
     add(`file ${base}`, file);
     for (const s of file.symbols ?? []) add(s.name, file);
   }

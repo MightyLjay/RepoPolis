@@ -119,7 +119,7 @@ const SAMPLES = /(^|\/)(__)?(fixtures?|snapshots?|testdata|test-data|test_data|b
 // "latest" and "mockwebserver" are something else. In front, as in "test-d", it only counts for a folder at the top:
 // "packages/test-runner" can be what the project makes.
 // "integration" at the top holds tests of the parts together, as in Angular and NestJS.
-const TEST_FOLDER = /(^|\/)([^/]*[-_. ])?tests?_*\/|^(tests?[-_][^/]*|integration)\//i;
+const TEST_FOLDER = /(^|\/)([^/]*[-_. ])?tests?_*\/|^(tests?[-_][^/]*|integration)\/|(^|\/)src\/(.+\/)?tests?[-_](utils?|helpers?|support)\//i;
 const TEST_FOLDER_IN_ONE_WORD = /([a-z0-9.]|UI|OS)Tests\/|(^|[/.])Test[A-Z]\w*\/|(^|\/)src\/(test|[a-z]\w*Test)([A-Z]\w*)?\//;
 const TEST_FILE = /(^|\/)(tests?|specs?)(\/|$)|[._-](test|spec)\.\w+$|(^|\/)test_[^/]+$/i;
 /**
@@ -138,6 +138,10 @@ const AROUND_THE_CODE = /(^|\/)([^/]*[-_. ])?(e2e|fixtures?|testdata|examples?|s
  */
 export const withoutPackage = (path: string) => path.replace(/((^|\/)src\/(\w+\/)?(java|kotlin|scala|groovy)\/).*\//, "$1");
 
+/** Libraries by other people that a project in C or C++ builds itself: the "deps" of Redis and Node. Hugo's "deps/deps.go" is its own. */
+const BORROWED = /^(deps|third[-_]?party|3rd[-_]?party|externals?|extern)\/[^/]+\//i;
+export const isBorrowed = (path: string) => BORROWED.test(path);
+
 /** True for everything in a folder with tests, also for what only helps them. */
 export function isInTests(path: string): boolean {
   const kind = withoutPackage(path);
@@ -155,10 +159,10 @@ export const measuresSpeed = (path: string) => MEASURES.test(withoutPackage(path
 export const isTest = (path: string) => isInTests(path) || (TEST_FILE.test(withoutPackage(path)) && !isPageAboutTests(path)) || isTestsInOneFile(path);
 
 /**
- * Tests, examples and documents: they talk about the code, but aren't how it works. A folder's path ends in "/".
+ * Tests, examples and documents, and borrowed libraries: they aren't how this project works. A folder's path ends in "/".
  * A folder "demo" inside the code is often the project's own demo mode, so only one at the top counts.
  */
-export const isSupporting = (path: string) => isTest(path) || AROUND_THE_CODE.test(withoutPackage(path));
+export const isSupporting = (path: string) => isTest(path) || AROUND_THE_CODE.test(withoutPackage(path)) || isBorrowed(path);
 
 const WEBSITE = /^(website|site|www|homepage)\//i;
 /** "immutable-js" and "src/Immutable.js" → "immutable" */
@@ -208,8 +212,11 @@ export function mostTelling<T extends { path: string; size: number }>(files: T[]
   return files.filter((f) => kept.has(f));
 }
 
-/** 0 for a project's own files, 1 for tests, examples and documents, 2 for sample files for tests. Lower says more. */
-export const groupOf = (path: string) => (SAMPLES.test(withoutPackage(path)) ? 2 : isSupporting(path) || /(^|\/)demos?\//i.test(path) ? 1 : 0);
+/** What a project is about, and the files that give its packages a name. Without those, the roads between its packages can't be found. */
+const SAYS_MOST = /^(packages\/[^/]+\/)?readme(\.\w+)?$|(^|\/)((package|composer|[jt]sconfig([.-][\w.-]{1,40})?)\.json|go\.mod|Cargo\.toml|pubspec\.yaml|pyproject\.toml|setup\.(py|cfg)|project\.godot)$/i;
+
+/** -1 for what says the most, 0 for a project's own files, 1 for tests, examples and documents, 2 for sample files for tests. */
+export const groupOf = (path: string) => (SAMPLES.test(withoutPackage(path)) ? 2 : isSupporting(path) || /(^|\/)demos?\//i.test(path) ? 1 : SAYS_MOST.test(path) ? -1 : 0);
 
 function best<T extends { path: string; size: number }>(files: T[], most: number): T[] {
   const inFolder = new Map<string, number>();

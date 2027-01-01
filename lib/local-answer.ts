@@ -295,8 +295,10 @@ function addressesOfDjango(map: RepoMap, code: RepoFile[]): RepoFile | undefined
 }
 
 const depth = (f: RepoFile) => f.path.split("/").length;
-/** In "packages/zod", or in "packages/babel-core". */
-const isInOwn = (f: RepoFile, map: RepoMap) => isInFolder(map.repo.name, f.path) || isInFolder(`${map.repo.name}-core`, f.path);
+/** In "packages/zod", in "packages/babel-core", or in "packages/next" when the project is called "next.js". */
+const isInOwn = (f: RepoFile, { repo: { name } }: RepoMap) => [name, `${name}-core`, name.replace(/\.js$/i, "")].some((own) => isInFolder(own, f.path));
+/** The readme of the whole project, or the one that's right in the project's own package. Deeper, it's about a small part. */
+const isOwnReadme = (f: RepoFile, map: RepoMap) => depth(f) === 1 || isInOwn({ ...f, path: f.path.split("/").slice(-2).join("/") }, map);
 
 /** A course has the same file in every chapter: "ch01-setup/manage.py", "ch02-pages/manage.py", and on. It starts at the first. */
 function inFirstChapter(door: RepoFile, code: RepoFile[]): RepoFile {
@@ -392,23 +394,28 @@ function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, numbe
     for (const path of seen) next.get(path)?.forEach((to) => seen.add(to)); // a Set also walks through what's added on the way
     return seen.size;
   };
+  const plain = project.replace(/[-.](js|ts|py|go|rs|rb|php|net|swift)$/, ""); // "Immutable.js" in the project immutable-js
   const first = (files: RepoFile[]): RepoFile | undefined => {
     // A huge project has thousands of files called "index". Its front door isn't one of the deepest.
     const some = files.sort((a, b) => depth(a) - depth(b) || roads(b) - roads(a)).slice(0, 80).map((file) => ({ file, far: reach(file) }));
     const furthest = Math.max(...some.map((s) => s.far));
     const doors = some.filter((s) => s.far >= furthest / 2).map((s) => s.file);
-    const door = doors.sort((a, b) => depth(a) - depth(b) || Number(isInOwn(b, map)) - Number(isInOwn(a, map)) || Number(isFirst(b)) - Number(isFirst(a)) || roads(b) - roads(a))[0];
+    // In "packages/next", whatever the other packages have closer to the top.
+    const isPackage = (f: RepoFile) => /^(packages|crates)\//.test(f.path) && isInOwn({ ...f, path: f.path.split("/").slice(0, 3).join("/") }, map);
+    // An "index" opens its own folder. "src/build/index.ts" isn't the door of Next.js, and "src/bin/next.ts" is.
+    const isInside = (f: RepoFile) => isPackage(f) && !/^[^/]+\/[^/]+\/((src|lib)\/)?[^/]+$/.test(f.path);
+    const opensAll = (f: RepoFile) => Number(isInside(f) ? stem(f).toLowerCase() === plain : isFirst(f));
+    const door = doors.sort((a, b) => Number(isPackage(b)) - Number(isPackage(a)) || depth(a) - depth(b) || Number(isInOwn(b, map)) - Number(isInOwn(a, map)) || opensAll(b) - opensAll(a) || roads(b) - roads(a))[0];
     const opens = (a: RepoFile, b: RepoFile) => next.get(a.path)?.includes(b.path) ?? false;
     const opener = doors.find((f) => depth(f) === depth(door) && isInOwn(f, map) === isInOwn(door, map) && isFirst(f) === isFirst(door) && opens(f, door) && !opens(door, f)) ?? door;
     return opener && inFirstChapter(opener, files);
   };
-  const plain = project.replace(/[-.](js|ts|py|go|rs|rb|php|net|swift)$/, ""); // "Immutable.js" in the project immutable-js
   // The settings of a program in Visual Basic name its first window. Another one can be called "main".
   const saysFirst = (f: RepoFile) => f.language === "visual_basic" && !!f.starts, isSaid = code.some(saysFirst);
   const withName = code.filter((f) => !STANDS_IN.test(f.path)).filter((f) => isSaid && f.language === "visual_basic" ? saysFirst(f) : isFirst(f) || isNamesake(f) || [project, plain].includes(stem(f).toLowerCase()));
   const written = withName.filter((f) => !/(^|\/)dist\//.test(f.path) && !IN_CONFIG.test(f.path)); // a tool made what's in "dist", and "config/app.php" has settings
   const named = first(written.length ? written : withName);
-  const inExample = map.files.filter((f) => f.begins && (depth(f) === 1 || isInOwn(f, map))).sort((a, b) => depth(a) - depth(b))[0]?.begins;
+  const inExample = map.files.filter((f) => f.begins && isOwnReadme(f, map)).sort((a, b) => depth(a) - depth(b))[0]?.begins;
   const shown = code.find((f) => f.path === inExample);
   // "Moya.h" has nothing in it and leads nowhere, and "okcurl" is only a tool that comes with OkHttp.
   const isBetter = shown && named && ((!isFirst(named) && !roads(named) && !named.symbols?.length) || (isInOwn(shown, map) && !isInOwn(named, map)));
@@ -432,7 +439,7 @@ function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, numbe
   const sketches = code.filter(isSketch).length > 1 ? map.files.filter(isSketch).length : 1;
   if (named && !isBetter && isSketch(named) && sketches > 1) return { file: named, isGuess: true, why: `The project holds ${sketches} separate programs for an electronics board. This one is a place to begin.` };
   if (named && !isBetter) return { file: named, why: isProgram(named) ? whyFirst(named) : isSketch(named) ? "The board starts here: it runs setup once, and then loop again and again." : named.web?.is === "page" && isFirst(named) ? "The first page visitors see." : isFirst(named) ? "Judging by its name, the project starts here." : "It has the name of the project itself, so that's most likely where it starts." };
-  const run = map.files.filter((f) => f.runs && (depth(f) === 1 || isInOwn(f, map))).sort((a, b) => depth(a) - depth(b))[0]?.runs, told = code.find((f) => f.path === run);
+  const run = map.files.filter((f) => f.runs && isOwnReadme(f, map)).sort((a, b) => depth(a) - depth(b))[0]?.runs, told = code.find((f) => f.path === run);
   if (told) return { file: told, why: "The readme says to run this file." };
   const pack = first(code.filter((f) => stem(f) === "__init__" && f.path.includes("/")));
   if (pack) return { file: pack, why: `Python opens this file first when other code asks for "${pack.path.split("/").at(-2)}".` };
@@ -491,15 +498,15 @@ export function highlightsTour(map: RepoMap): Answer {
   };
 
   // Zod's top folder only has a link to its readme, which lies in "packages/zod". The one in "packages/tsc" says nothing about Zod.
-  const isOwn = (f: RepoFile) => depth(f) === 1 || isInOwn(f, map);
-  const readme = map.files.filter(isReadme).sort((a, b) => Number(isOwn(b)) - Number(isOwn(a)) || depth(a) - depth(b) || a.path.length - b.path.length)[0]; // "readme.md" before "readme_zh-CN.md"
+  const readme = map.files.filter(isReadme).sort((a, b) => Number(isOwnReadme(b, map)) - Number(isOwnReadme(a, map)) || depth(a) - depth(b) || a.path.length - b.path.length)[0]; // "readme.md" before "readme_zh-CN.md"
   add(readme, "The welcome sign", "The readme. It says what the project is for and how to run it, so start here.");
 
   const door = frontDoor(map, code, leaving, beside), start = door?.file;
   if (door) add(door.file, "The front door", `${[door.why, inOwnWords(door.file)].filter(Boolean).join(" ")}${leaving.get(door.file.path) ? ` It leads to ${count(leaving.get(door.file.path)!, "other place")}.` : ""}`);
 
   // Protocol code that a tool made can be used by everything, but nobody reads or changes it. Some projects have nothing else.
-  const byHand = code.some((f) => !f.made) ? code.filter((f) => !f.made) : code;
+  // And a ".d.ts" only tells TypeScript what other code looks like.
+  const byHand = [code.filter((f) => !f.made && !/\.d\.[cm]?ts$/.test(f.path)), code.filter((f) => !f.made), code].find((some) => some.length) ?? [];
   // Pages of a website link to each other, but nothing leans on a page because of that.
   const usage = usageOf(map), users = (f: RepoFile) => usage.get(f.path)?.uses ?? 0;
   const shared = [...byHand].sort((a, b) => users(b) - users(a)).filter((f) => users(f) > 1 && f !== start);
