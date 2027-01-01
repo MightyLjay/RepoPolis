@@ -1106,6 +1106,20 @@ for (const [device, width, height] of [["a phone", 412, 839], ["a laptop", 1366,
   });
 }
 
+test("the title of a panel stands beside its cross, at every size", async ({ page }) => {
+  await openCity(page);
+  await page.getByRole("button", { name: "Take a first tour" }).click();
+  const middles = () => page.locator(".panel-head").evaluate((bar) => {
+    const words = document.createRange();
+    words.selectNodeContents(bar.querySelector("h2")!);
+    return [words, bar.querySelector(".icon-button svg")!].map((it) => it.getBoundingClientRect()).map((box) => (box.top + box.bottom) / 2);
+  });
+  for (const [width, height] of [[1280, 800], [412, 839], [800, 390]]) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(async () => { const [title, cross] = await middles(); return Math.abs(title - cross); }, { message: `${width} × ${height}` }).toBeLessThan(3);
+  }
+});
+
 test("a project with a long name still fits on a small phone, in the list too", async ({ page }, info) => {
   await page.setViewportSize({ width: 320, height: 640 });
   for (const name of ["PythonDataScienceHandbookWithNotebooks", "a".repeat(60)]) {

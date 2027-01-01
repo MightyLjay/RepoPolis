@@ -158,6 +158,7 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
 .explorer:has(.panel) .list-page { padding-right: 410px; } /* the list stays readable beside the panel */
 .panel { position: absolute; z-index: 3; top: 14px; right: 14px; bottom: 14px; width: 376px; display: flex; flex-direction: column; background: var(--paper); border-radius: 14px; box-shadow: var(--shadow); overflow: hidden; }
 .panel-head { display: flex; justify-content: space-between; gap: 10px; padding: 16px 12px 12px 18px; border-bottom: 1px solid var(--line); }
+.panel-head > div { align-self: center; } /* a title of one line stands beside the cross, not above it */
 .panel-head h2 { font-size: 21px; line-height: 1.2; font-weight: 800; overflow-wrap: anywhere; }
 .panel-head .swatch { margin-right: 8px; }
 .panel-head .whole { min-height: 32px; font-size: 14px; }
