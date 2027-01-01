@@ -42,6 +42,8 @@ export const FAMOUS: [RegExp, string][] = [
   [/^build\.xml$/, "Steps to build the project, for a tool called Ant."],
   [/^manifest\.mf$/, "Facts about the finished program, such as where it starts."],
   [/^\.pre-commit-config\.ya?ml$/, "Checks that run by themselves before every commit."],
+  [/^(flake|shell|default)\.nix$/, "Tells Nix, which installs programs, how to build the project or what you need to work on it."],
+  [/^replit\.nix$/, "Lists the programs that Replit has to install for this project."],
   [/^robots\.txt$/, "Tells search engines which pages they may visit."],
   [/^sitemap.*\.xml$/, "Lists the site's pages for search engines."],
   [/^(manifest\.json|.+\.webmanifest)$/, "Says how the app is called and looks when it's installed."],

@@ -5,7 +5,7 @@ import { DOCUMENTS, FAMOUS, FROM_FRAMEWORKS, toolOf, TOOLS } from "./famous-file
 import { besideTheCode, FILLED_IN, isDrawing, isInTests, isPageAboutTests, isStillWithoutTests, isSupporting, isTest, isTestsInOneFile, isUnread, measuresSpeed, mediaKind, pageRole, withoutPackage } from "./files.ts";
 import { filesByUse } from "./city/floors.ts";
 import { pageByFile, pageByFolder } from "./file-routes.ts";
-import { jobInDjango, jobOf } from "./jobs.ts";
+import { fixedJobOf, jobInDjango, jobOf } from "./jobs.ts";
 import { mainSymbol, outerSymbols, withOwners } from "./opening.ts";
 import { isSecretFile } from "./secrets.ts";
 import type { Saves } from "./sql.ts";
@@ -56,8 +56,8 @@ function listedLoosely(names: string[], good: number): string {
   return shown >= all.length ? listed(all) : `${all.slice(0, shown).join(", ")}, and more`;
 }
 
-/** The name without its ending. The dot in "05.02-Linear-Regression.ipynb" is part of a chapter's number, which says nothing. */
-const baseOf = (path: string) => nameOfFile(path).replace(/^\d+(\.\d+)+[-_ ]+(?=\p{L})/u, "").replace(/(?<=.)\.[^]*$/, "");
+/** The name without its ending. The dot in "05.02-Linear-Regression.ipynb" is part of a chapter's number, which says nothing. Nor does the turn of a file in "0.auth.ts". */
+const baseOf = (path: string) => nameOfFile(path).replace(/^\d+(\.\d+)+[-_ ]+(?=\p{L})|^\d{1,2}\.(?!(spec|test|min)\.)(?=\p{L}[^.]*\.)/u, "").replace(/(?<=.)\.[^]*$/, "");
 /** What a test is about. In "req.baseUrl.js" the part after the dot says it. */
 const testedBy = (path: string) => wordsOf(nameOfFile(path).replace(/(?<=[a-z])IT\.(java|kt)$/, "").replace(/(\.d)?\.\w+$/, "").replace(/^test_|[._-]?(tests?|specs?)(-d)?$/gi, ""));
 const folderOf = (path: string) => path.split("/").slice(-2, -1)[0] ?? "";
@@ -413,6 +413,8 @@ function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames, s
   if (isServlet(file)) return withName("Answers when a page asks for it or sends it a form", path.replace(/(Servlet|Srv|Controller)(?=\.\w+$)/, ""));
   const framework = file.symbols?.length ? undefined : FROM_FRAMEWORKS.find(([pattern]) => pattern.test(path))?.[1];
   if (framework) return framework;
+  const fixed = fixedJobOf(file);
+  if (fixed) return `${fixed.says}${fixed.about ? `: ${wordsOf(fixed.about)}` : ""}.`;
   return withName(KINDS.find(([pattern]) => pattern.test(path))?.[1], path) ?? pageOfTheSite(path) ?? atItsAddress(file);
 }
 
@@ -748,7 +750,7 @@ function byContents(file: RepoFile, { to, from }: Around): string {
     if (file.language === "sql") return `Commands for the database: ${topic}.`;
     if (file.language === "shell") return `A script to run by hand: ${topic}.`;
     if (isComponent(file)) return `Draws a part of the screen: ${topic}.`;
-    if (/^(constants?|config|settings|env)$/i.test(base)) return `Fixed values and settings${folder ? ` for ${wordsOf(folder)}` : ""}.`;
+    if (/^(constants?|consts?|config|settings|env)$/i.test(base)) return `Fixed values and settings${folder ? ` for ${wordsOf(folder)}` : ""}.`;
     if (settings) return `Settings: ${topic.replace(/(?<=.) config$/, "")}.`;
     if (!file.bytes) return "An empty file.";
     if (HELPERS.test(base) && ["javascript", "typescript"].includes(file.language)) return `Small things that other files share.${leads.length ? ` It leads to ${listed(leads, 3)}.` : ""}`;

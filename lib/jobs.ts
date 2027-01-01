@@ -55,6 +55,9 @@ const JOBS: Job[] = [
   { says: "Work that's done in the background", kind: /_job$/, fits: at(/(^|\/)app\/jobs\//, /_job\.rb$/) },
   { says: "Sends emails", kind: /_mailer$/, fits: at(/(^|\/)app\/mailers\//, /_mailer\.rb$/) },
   { says: "Describes what the data looks like", kind: /$^/, fits: at(/(^|\/)app\/models\/(?!concerns\/)/, /\.rb$/), tells: true },
+  // Angular. "app.component.ts" holds all other parts.
+  { says: "The frame around every page of the app", kind: /^app$/, fits: (file) => /(^|\/)app\.component\.ts$/.test(file.path) && usesAny(/^@angular\/core$/)(file), alone: true },
+  { says: "Draws a part of the screen", kind: /$^/, fits: (file) => /\.component\.ts$/.test(file.path) && usesAny(/^@angular\/core$/)(file), tells: true },
   // Any of them
   { says: "Answers requests to the server", kind: /_?[cC]ontroller$/, fits: (file) => at(/(^|\/)controllers?\//i, /[cC]ontroller\.(php|rb)$/)(file) || /Controller\.(java|kt)$/.test(file.path) && (inSpring(file) || inServlets(file)) || at(/(^|\/)Controllers\//, /Controller\.cs$/)(file) && inDotnet(file), tells: true },
   { says: "Answers requests to the server", kind: /Resource$/, fits: (file) => /(^|\/)(rest|resources?)\/([^/]+\/)*\w+Resource\.(java|kt)$/.test(file.path) && inSpring(file), tells: true },
@@ -73,6 +76,68 @@ export function jobOf(file: RepoFile, main: CodeSymbol | undefined): { says: str
   if (SHARED_BY_ALL.test(base)) return undefined;
   const job = JOBS.find(({ kind, fits, alone }) => fits(file, main) && (alone || base.replace(kind, "")));
   return job && { says: job.says, about: base.replace(job.kind, "").replace(job.kind, ""), tells: !!job.tells };
+}
+
+const inDjango = usesAny(/^django$/), inNext = usesAny(/(^|[/-])next(js)?([-/]|$)/), inAngular = usesAny(/^@angular\/core$/), inNest = usesAny(/^@nestjs\/common$/), onRouter = usesAny(/^react-router(-dom)?$/);
+const has = (names: RegExp) => ({ symbols = [] }: RepoFile) => symbols.some((s) => names.test(s.name));
+
+/**
+ * Files that a toolkit puts in every project, or that it finds by their name, so their job is always the same. The part of a path
+ * called "about" comes after the sentence: "shop/apps.py" is about the shop.
+ */
+const FIXED: [where: RegExp, says: string, proves?: (file: RepoFile) => boolean][] = [
+  [/(?:^|\/)(?<about>[^/]+)\/apps\.py$/, "Tells Django about this part of the site", inDjango],
+  [/(^|\/)settings\/(?:base|common|defaults?|shared)\.py$/, "Settings that the others in this folder start from"],
+  [/(^|\/)settings\/(?:dev|development|local)\.py$/, "Settings for working on the project on your own computer"],
+  [/(^|\/)settings\/(?:prod|production|live)\.py$/, "Settings for when people really use it"],
+  [/(^|\/)settings\/staging\.py$/, "Settings for a last try before people really use it"],
+  [/(^|\/)settings\/(?:tests?|testing|ci)\.py$/, "Settings for when the tests run", (file) => !inDjango(file) && !has(/^(test|Test)/)(file)],
+  [/(^|\/)app\/Http\/Controllers\/Controller\.php$/, "Holds what all the code that answers requests shares"],
+  [/(^|\/)app\/Http\/Kernel\.php$/, "Lists what runs before a request is answered"],
+  [/(^|\/)app\/Console\/Kernel\.php$/, "Says which commands run by themselves, and when"],
+  [/(^|\/)app\/Exceptions\/Handler\.php$/, "Decides what happens when something goes wrong"],
+  [/(^|\/)app\/robots\.[jt]s$/, "Tells search engines which pages they may visit"],
+  [/(^|\/)app\/sitemap\.[jt]s$/, "Lists the site's pages for search engines"],
+  [/(^|\/)app\/(?:.+\/)?(?:opengraph|twitter)-image\.[jt]sx?$/, "Draws the picture that shows when someone shares a link to the site"],
+  [/^(?!(?:.+\/)?(?:lib|utils?|helpers?|supabase|server|auth)\/[^/]+$)(?:.+\/)?(?:middleware|proxy)\.[jt]s$/, "Runs before a page of the site opens", inNext],
+  [/(^|\/)instrumentation\.[jt]s$/, "Runs once when the server starts", has(/^register$/)],
+  [/(^|\/)app\.module\.ts$/, "Puts the server together", inNest],
+  [/(?:^|\/)(?<about>[^/]+)\.module\.ts$/, "Puts together one part of the server", inNest],
+  [/(^|\/)app(?:\.server)?\.module\.ts$/, "Puts the app together", inAngular],
+  [/(?:^|\/)(?<about>[^/]+)\.module\.ts$/, "Puts together one part of the app", inAngular],
+  [/(?:^|\/)(?<about>[^/]+)\.pipe\.ts$/, "Changes how something is shown", inAngular],
+  [/(?:^|\/)(?<about>[^/]+)\.directive\.ts$/, "Gives parts of the screen something extra", inAngular],
+  [/(?:^|\/)(?<about>[^/]+)\.interceptor\.ts$/, "Sees every request to the server, and its answer", inAngular],
+  [/(?:^|\/)(?<about>[^/]+)\.guard\.ts$/, "Says who may open a page", inAngular],
+  [/(?:^|\/)(?<about>[^/]+)\.guard\.ts$/, "Says who may ask the server for something", inNest],
+  [/(^|\/)AdminRoute\.[jt]sx?$/, "Keeps pages closed for everyone who isn't an admin", onRouter],
+  [/(^|\/)(?:(?:Private|Protected|Auth)Route|Require(?:Auth|Login))\.[jt]sx?$/, "Keeps pages closed for people who haven't logged in", onRouter],
+  [/(^|\/)(?:catchAsync|async-?[hH]andler|async-?[wW]rapper|wrapAsync|middleware\/async)\.[jt]s$/, "Passes on what goes wrong while a request is answered, so that one place can deal with it"],
+  [/(^|\/)passport\.[jt]s$/, "Says how people log in, with Passport", usesAny(/^passport(-.+)?$/)],
+  [/(^|\/)\.storybook\/main\.[cm]?[jt]sx?$/, "Settings for Storybook, which shows the parts of the screen one by one"],
+  [/(^|\/)\.storybook\/preview\.[cm]?[jt]sx?$/, "Says how Storybook shows the parts of the screen"],
+  [/(^|\/)\.storybook\/manager\.[cm]?[jt]sx?$/, "Says what Storybook itself looks like"],
+  [/(^|\/)GlobalUsings\.cs$/, "Names the packages that every file around it can use"],
+  [/(^|\/)Global\.asax\.(?:cs|vb)$/, "Runs when the site starts"],
+  [/(^|\/)Startup\.cs$/, "Puts the server together when it starts", (file) => usesAny(/^(Microsoft|Owin)$/)(file) && has(/^(Configur(e|eServices|ation)|Startup)$/)(file)],
+  [/(^|\/)App_Start\/(?:Route|WebApi)Config\.(?:cs|vb)$/, "Says which address leads to which code"],
+  [/(^|\/)App_Start\/BundleConfig\.(?:cs|vb)$/, "Puts scripts and styles together, so that pages open faster"],
+  [/(^|\/)App_Start\/FilterConfig\.(?:cs|vb)$/, "Says what runs before and after every request"],
+  [/(?:^|\/)(?<about>[^/]+)\/package-info\.java$/, "Tells Java about the folder that it's in"],
+  [/(^|\/)Constants\.(?:cs|java|kt|vb)$/, "Holds fixed values that other code uses", ({ symbols = [] }) => !symbols.some((s) => s.kind === "function" || s.kind === "method" && s.name !== "Constants")],
+  [/(^|\/)ios\/(?:.+\/)?AppDelegate\.(?:swift|mm?)$/, "Runs when the iPhone app opens"],
+  [/(^|\/)macos\/(?:.+\/)?AppDelegate\.swift$/, "Runs when the Mac app opens"],
+  [/(^|\/)macos\/(?:.+\/)?MainFlutterWindow\.swift$/, "The window of the app on a Mac"],
+  [/(^|\/)MainActivity\.(?:kt|java)$/, "Opens the app on Android", usesAny(/^(io\.flutter|com\.facebook)$/)],
+  [/(^|\/)MainApplication\.(?:kt|java)$/, "Gets the app ready on Android, before it opens", usesAny(/^com\.facebook$/)],
+  [/(^|\/)_?gitignore$/, "Becomes the .gitignore of a new project: the files that git skips"],
+  [/(^|\/)[._]?version(?:\.txt)?$/i, "Says which version this is"],
+];
+
+/** What a file is for when its toolkit gives that name a fixed job. `about` is a part of its path. */
+export function fixedJobOf(file: RepoFile): { says: string; about: string } | undefined {
+  const job = FIXED.find(([where, , proves]) => where.test(file.path) && (!proves || proves(file)));
+  return job && { says: job[1], about: job[0].exec(file.path)?.groups?.about ?? "" };
 }
 
 /** What Django's own files hold. Their names are the same in every part of a site. */
