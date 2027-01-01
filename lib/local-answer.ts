@@ -26,8 +26,11 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
   // What the question calls by its name comes first. That's what someone wants to see.
   const called = good.filter((m) => m.called);
   const middle = called.length ? undefined : (inBetween(map, good.map((m) => m.file)) ?? onTheServer(map, good));
-  const ordered = [...called.map((m) => m.file), ...inOrderOfUse(map, [...good.filter((m) => !m.called).map((m) => m.file), ...(middle ? [middle.file] : [])])];
-  const matches = new Map(good.map((m) => [m.file.path, m])), isByJob = good.some((m) => m.does);
+  const others = [...good.filter((m) => !m.called).map((m) => m.file), ...(middle ? [middle.file] : [])], byUse = inOrderOfUse(map, others);
+  const matches = new Map(good.map((m) => [m.file.path, m]));
+  const bestFirst = !called.length && ASKS_FOR_A_PLACE.test(question) && good[0]?.score > (matches.get(byUse[0].path)?.score ?? 0) * CLEARLY_BETTER;
+  const ordered = [...called.map((m) => m.file), ...(bestFirst ? others : byUse)];
+  const isByJob = good.some((m) => m.does);
   const job = good.every((m) => m.does) ? good[0]?.job : undefined;
   const fits = (one: boolean) => (job ? `here ${one ? "has" : "have"} to do with ${job}` : isByJob ? `${one ? "fits" : "fit"} your question` : `${one ? "matches" : "match"} your question by name`);
   const names = namesOfFiles(ordered.map((f) => f.path), map.files);
@@ -45,7 +48,7 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
       : stops.length === 1
       ? `One file ${fits(true)}.`
       : stops.length
-      ? `${count(good.length, "file")} ${fits(false)}${middle ? `, and ${names.get(middle.file.path)} ${middle.does ?? "connects the page with the server"}` : ""}. ${orderOf(map, ordered)}`
+      ? `${count(good.length, "file")} ${fits(false)}${middle ? `, and ${names.get(middle.file.path)} ${middle.does ?? "connects the page with the server"}` : ""}. ${bestFirst ? BEST_FIRST : orderOf(map, ordered)}`
       : "No file or function name matches your question. Try the word a programmer would use, such as \"auth\" for logging in.",
     stops,
     diagram: diagramOf(stops, map),
@@ -202,10 +205,18 @@ export function inOrderOfUse(map: RepoMap, files: RepoFile[]): RepoFile[] {
   return [...placed].reverse().map((path) => byPath.get(path)!);
 }
 
+const BEST_FIRST = "The best match comes first.";
+/**
+ * "How does login work?" asks for the way through the code. "Where are the settings?" only asks for a place, and every file that
+ * reads "settings.py" would come before it in the order of use. When those fit as well, the way through the code says more.
+ */
+const ASKS_FOR_A_PLACE = /^\W*where\b/i;
+const CLEARLY_BETTER = 1.2;
+
 /** What the order of the stops means. It's only said when it's true. */
 function orderOf(map: RepoMap, ordered: RepoFile[]): string {
   const uses = usesAmong(map, ordered);
-  if (![...uses.values()].some((paths) => paths.size)) return "The best match comes first.";
+  if (![...uses.values()].some((paths) => paths.size)) return BEST_FIRST;
   const isCircle = ordered.some((f, i) => ordered.slice(0, i).some((earlier) => uses.get(f.path)!.has(earlier.path)));
   return `Each one comes before the files it uses${isCircle ? ", unless they use each other" : ""}.`;
 }
@@ -526,7 +537,7 @@ const QUESTIONS: [question: string, subject: string][] = [
 ];
 const ABOUT_TESTS = "How is it tested?";
 /** Settings for the tools around a project, such as "eslint.config.js". */
-const FOR_TOOLS = /[.-](config|options)\.\w+$|^settings\.gradle|\.d\.ts$/;
+const FOR_TOOLS = /[.-](config|options)\.(?!php)\w+$|^settings\.gradle|\.d\.ts$/;
 
 /** Example questions this project can actually answer, judged by the names in it. */
 export function suggestQuestions(map: RepoMap, most = 3): string[] {
@@ -536,6 +547,9 @@ export function suggestQuestions(map: RepoMap, most = 3): string[] {
   // In a library for lists or a program for the terminal, "page" and "screen" are about something else when nobody gets to see a page.
   const showsPages = (question: string) => relevantFiles(map, question).some((m) => m.job === "what people see");
   const best = (question: string, fits: (path: string) => boolean) => relevantFiles(map, question, 3).find(({ file, does }) => does || (file.parsedBy !== "none" && fits(file.path)))?.score ?? 0;
+  // "NoDescriptionsOption" in a file about something else is no place to look for settings. Their file or folder is called after them.
+  const SETTINGS = new Set(["setting", "config", "configuration", "option", "preference", "env"].flatMap(wordsIn));
+  const hasSettings = (question: string) => relevantFiles(map, question, 3).some(({ file: { path } }) => !FOR_TOOLS.test(nameOfFile(path)) && path.split("/").slice(-2).flatMap(wordsIn).some((word) => SETTINGS.has(word)));
   // A game has scenes, and its "view" is what the camera sees.
   const isGame = map.files.some((f) => /(^|\/)project\.godot$|\.unity$/.test(f.path));
   // A shop has a store, and a game about git has repositories. Without a database, only words such as "save" count.
@@ -549,7 +563,7 @@ export function suggestQuestions(map: RepoMap, most = 3): string[] {
     const isNamed = about.some(({ file, name }) => !FOR_TOOLS.test(nameOfFile(file.path)) && isAbout((w) => name.has(w)));
     // One function called "toPage" says little in a big project. A file that's called after it does, or many functions.
     // And to wake up a card is a "request" too, for a board that reads them. On the web, some other file is about that as well.
-    const fits = (isNamed || (about.length * 15 >= own.length && !subject.startsWith("page")) || (isSaving && saves)) && (!subject.startsWith("request") || isOnTheWeb) && (!subject.startsWith("page") || showsPages(question));
+    const fits = (isNamed || (about.length * 15 >= own.length && !subject.startsWith("page")) || (isSaving && saves)) && (!subject.startsWith("request") || isOnTheWeb) && (!subject.startsWith("page") || showsPages(question)) && (!subject.startsWith("setting") || hasSettings(question));
     const paths = new Set(about.map(({ file }) => file.path));
     return { question, score: fits ? best(question, (path) => paths.has(path)) : 0 };
   });

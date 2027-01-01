@@ -163,10 +163,16 @@ const SHOWN = 6;
 const FOR_OTHER_SIDE = 2;
 
 /** How much settings tell about the project itself. */
-function forATool(path: string): number {
+function aboutTheProject({ path, language, symbols }: RepoFile): number {
   // "postcss-config.js" is the same as "postcss.config.js".
   const name = nameOfFile(path), tool = toolOf(name.replace(/-(?=config\.)/, "."));
-  return tool ? (BUILDS_THE_SITE.test(tool) ? 0.5 : 0.1) : OF_A_TOOL.test(name) || FOR_THE_MAKERS.test(path) ? 0.1 : 1;
+  if (tool) return BUILDS_THE_SITE.test(tool) ? 0.5 : 0.1;
+  if (OF_A_TOOL.test(name) || FOR_THE_MAKERS.test(path)) return 0.1;
+  // "setting-dates-via-git-hooks.md" is a story on a blog, and "env.d.ts" only tells TypeScript what there is.
+  if (/^(markdown|mdx)$/.test(language) || /\.d\.[cm]?ts$/.test(name)) return 0.3;
+  // "types/config.ts" says what settings look like, and "config.ts" what they are.
+  const types = symbols?.filter((s) => s.kind === "type").length;
+  return types && types > symbols!.length * 0.75 ? 0.7 : 1;
 }
 
 export interface Match {
@@ -283,7 +289,8 @@ export function wordIndex(map: RepoMap): WordIndex {
     const title = parts.pop()!.replace(/\.[^.]+$/, ""), whole = wholeWordsIn(title), name = wordsIn(title);
     // "compress/index.ts" is the file about compressing. Its folder says so, unless that's called after the whole project.
     const folder = parts.at(-1) ?? "";
-    const forFolder = /^(index|mod|init)$/.test(name.join(" ")) && folder.toLowerCase() !== map.repo.name.toLowerCase();
+    // And "settings/base.py" has the settings that hold everywhere.
+    const forFolder = (/^(index|mod|init)$/.test(name.join(" ")) || (/^(base|common|defaults?)$/i.test(title) && /^(settings|configs?)$/i.test(folder))) && folder.toLowerCase() !== map.repo.name.toLowerCase();
     if (forFolder) name.push(...wordsIn(folder));
     const said = [asSaid(forFolder ? wholeWordsIn(folder) : whole), asSaid(wholeWordsIn(parts.at(forFolder ? -2 : -1) ?? ""))];
     const inside = new Map<string, number>();
@@ -437,7 +444,9 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
     }
     if (!score) continue;
     if (aboutSaving && !answers) score *= 0.15;
-    if (aboutSettings) score *= forATool(k.file.path);
+    if (aboutSettings) score *= aboutTheProject(k.file);
+    // All that most of them do is make a package of their folder.
+    if (nameOfFile(k.file.path) === "__init__.py" && !k.file.symbols?.length) score *= 0.3;
     if (aboutPages && isNoPage(k.file)) score *= 0.05;
     else if (isBehind(k.file)) score *= 0.4;
     if (hasThing && words.every(isDoing) && !(aboutUsers && NEW_USER.some((w) => k.name.has(w)))) score *= 0.2;
