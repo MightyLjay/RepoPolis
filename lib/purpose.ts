@@ -2,7 +2,7 @@
 // project, without AI. Famous names come first, then the author's own words, then what the file's name, its
 // contents and its roads say.
 import { DOCUMENTS, FAMOUS, FROM_FRAMEWORKS, toolOf, TOOLS } from "./famous-files.ts";
-import { isBorrowed, besideTheCode, FILLED_IN, filledInto, isDrawing, isEmail, isInTests, isPageAboutTests, isStillWithoutTests, isSupporting, isTest, isTestsInOneFile, isUnread, measuresSpeed, mediaKind, pageRole, withoutPackage } from "./files.ts";
+import { isBorrowed, besideTheCode, FILLED_IN, filledInto, isDrawing, isEmail, isInTests, onlySoundsLikeATest, isStillWithoutTests, isSupporting, isTest, isTestsInOneFile, isUnread, measuresSpeed, mediaKind, pageRole, withoutPackage } from "./files.ts";
 import { filesByUse } from "./city/floors.ts";
 import { pageByFile, pageByFolder } from "./file-routes.ts";
 import { fixedJobOf, jobInDjango, jobOf } from "./jobs.ts";
@@ -191,7 +191,7 @@ const WORKFLOW = /(^|\/)\.github\/workflows\/[^/]+\.ya?ml$/;
 
 // Go only runs files that end in "_test.go". Its "test_helpers.go" is no test.
 const isTestFile = (path: string) =>
-  !PREPARES_TESTS.test(path) && !HELPS_TESTS.test(path) && !isPageAboutTests(path) && (/[._-](test|spec)s?(-d)?\.\w+$|(^|\/)test_[^/]+(?<!\.go)$|((Tests?|Specs?)\.\w+|[a-z]IT\.(java|kt))$/.test(path) || (/(^|\/)tests?\.\w+$/.test(path) && isInTests(path)) || isTestsInOneFile(path));
+  !PREPARES_TESTS.test(path) && !HELPS_TESTS.test(path) && !onlySoundsLikeATest(path) && (/[._-](test|spec)s?(-d)?\.\w+$|(^|\/)test_[^/]+(?<!\.go)$|((Tests?|Specs?)\.\w+|[a-z]IT\.(java|kt))$/.test(path) || (/(^|\/)tests?\.\w+$/.test(path) && isInTests(path)) || isTestsInOneFile(path));
 // In Python, "test_utils.py" is a test of the utils.
 const HELPS_TESTS = /(^|\/)(test-(helpers?|utils?)\.\w+|test_?(helpers?|utils?)\.(go|rs|[jt]sx?))$/i;
 /** "setupTests.js" is in every project that Create React App made, and "test_helper.rb" in every one of Rails. */

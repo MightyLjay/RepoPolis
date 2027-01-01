@@ -1,7 +1,7 @@
 // Answers without AI: which files a question is about, with facts from the map as captions.
 import { whereElse, withoutCopies } from "./copies.ts";
 import { isFrame } from "./file-routes.ts";
-import { besideTheCode, isPageAboutTests, isStillWithoutTests, isSupporting, isTest, isUnread, pageRole, pluginsIn } from "./files.ts";
+import { besideTheCode, onlySoundsLikeATest, isStillWithoutTests, isSupporting, isTest, isUnread, pageRole, pluginsIn } from "./files.ts";
 import { ownQuestions } from "./own-questions.ts";
 import { thePart, whatItShows } from "./page-parts.ts";
 import { dirOf } from "./paths.ts";
@@ -15,10 +15,12 @@ import type { CodeSymbol, RepoFile, RepoMap } from "./types.ts";
 import { howUsed, usageOf } from "./usage.ts";
 import { count, isInFolder, isReadme, nameOfFile, namesOfFiles } from "./words.ts";
 
+const ABOUT_TESTING = /\b(unit|e2e)?(test|spec)(s|ed|ing)?\b/i;
+
 export function answerBySearch(map: RepoMap, question: string): Answer {
   const good = goodMatches(map, question);
   // Guzzle keeps its tests out of its downloads. Files with "test" somewhere in them would be a wrong answer then.
-  if (/\btest(s|ed|ing)?\b/i.test(question) && map.stats.keptOut?.some((path) => isTest(`${path}/`)) && !good.some((m) => m.called || isTest(m.file.path))) {
+  if (ABOUT_TESTING.test(question) && map.stats.keptOut?.some((path) => isTest(`${path}/`)) && !good.some((m) => m.called || isTest(m.file.path))) {
     return { question, text: "The project has tests, but keeps them out of its downloads. So they can't be on this map.", stops: [], diagram: null, by: "search" };
   }
   if (!good.length && asksForTests(question)) {
@@ -43,6 +45,8 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
   const job = good.every((m) => m.does) ? good[0]?.job : undefined;
   const fits = (one: boolean) => (job ? `here ${one ? "has" : "have"} to do with ${job}` : isByJob ? `${one ? "fits" : "fit"} your question` : `${one ? "matches" : "match"} your question by name`);
   const names = namesOfFiles(ordered.map((f) => f.path), map.files);
+  // Flask handles no payments, but one of its tests is about an "order". A test only checks what other code does.
+  const onlyTests = !called.length && !ABOUT_TESTING.test(question) && good.length > 0 && good.every((m) => isTest(m.file.path));
   const why = (file: RepoFile) => (file === middle?.file ? middle.why((f) => names.get(f.path)!) : matches.get(file.path)!.does ?? found(matches.get(file.path)!.words));
   const captionOf = (file: RepoFile) => {
     const says = facts(file, map, askedPieces(map, question, file), file === middle?.file ? "" : matches.get(file.path)!.does);
@@ -56,6 +60,8 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
     question,
     text: called.length
       ? whereItIs(called, stops)
+      : onlyTests
+      ? `Only ${stops.length === 1 ? "a file for tests matches" : `${stops.length} files for tests match`} your question by name, so there may be no code for it here.`
       : stops.length === 1
       ? `One file ${fits(true)}.`
       : stops.length
@@ -673,7 +679,7 @@ export function suggestQuestions(map: RepoMap, most = 3): string[] {
   });
   // A tour of four places shows more of a project than a single file, even when that file fits its question best.
   const shown = (question: string, only?: Set<string>) => Math.min(goodMatches(map, question).filter(({ file }) => only?.has(file.path) ?? true).length, 4) + 1;
-  const usual = [...scored, { only: undefined, question: ABOUT_TESTS, score: hasOnlySampleTests(map) ? 0 : best(ABOUT_TESTS, (path) => isTest(path) || (wordsIn(path).includes("test") && !isPageAboutTests(path))) }]
+  const usual = [...scored, { only: undefined, question: ABOUT_TESTS, score: hasOnlySampleTests(map) ? 0 : best(ABOUT_TESTS, (path) => isTest(path) || (wordsIn(path).includes("test") && !onlySoundsLikeATest(path))) }]
     .filter((q) => q.score > 4)
     .map((q) => ({ ...q, score: q.score * shown(q.question, q.only) }))
     .sort((a, b) => b.score - a.score)

@@ -423,10 +423,10 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8, withTit
   const names = codeNames(question);
   if (!asked.length && !names.length) return [];
   const wanted = asked.map((word) => ({ word, same: sameWords(word) }));
-  // "AuctionSession" and "accounts.py" have to do with logging in only when something else here has.
+  // "AuctionSession" and "accounts.py" have to do with logging in only when something else here has. A test can log in to another site.
   const logins = wanted.filter(({ same }) => same.has("login"));
   const isAboutLogin = (names: Set<string> | Map<string, unknown>) => Array.from(logins[0].same.keys()).some((w) => !MAYBE_LOGIN.includes(w) && names.has(w));
-  if (logins.length && !known.some((k) => isAboutLogin(k.name) || isAboutLogin(k.folders) || isAboutLogin(k.inside))) for (const { word, same } of logins) MAYBE_LOGIN.forEach((w) => w !== stem(word) && same.delete(w));
+  if (logins.length && !known.some((k) => !isTest(k.file.path) && (isAboutLogin(k.name) || isAboutLogin(k.folders) || isAboutLogin(k.inside)))) for (const { word, same } of logins) MAYBE_LOGIN.forEach((w) => w !== stem(word) && same.delete(w));
 
   // "auth" is the word "authentication" itself, only shorter. The project's own name is in many paths and says nothing.
   const ownName = new Set(wordsIn(map.repo.name));

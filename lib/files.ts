@@ -156,21 +156,28 @@ export function isInTests(path: string): boolean {
   return TEST_FOLDER.test(kind) || TEST_FOLDER_IN_ONE_WORD.test(kind);
 }
 
-/** "add_lab_test.php" is a page about tests in a hospital. The tests of PHP code are in a folder for them, or called "LabTest.php". */
-export const isPageAboutTests = (path: string) => /[_-]tests?\.php$/i.test(path) && !isInTests(path);
+/** "specs/login/design.md" says in words how something should work. Ruby and JavaScript call their tests that, and "spec/fixtures/a.md" is a sample for those. */
+const isWritten = (path: string) => /\.(md|mdx|markdown|rst|adoc|txt)$/i.test(path) && !isInTests(path) && !SAMPLES.test(path);
+
+/**
+ * "add_lab_test.php" is a page about tests in a hospital. The tests of PHP code are in a folder for them, or called "LabTest.php".
+ * And "table_spec.py" says what a table looks like: in Python, Go and their like a test has "test" in its name.
+ */
+export const onlySoundsLikeATest = (path: string) =>
+  isWritten(path) || (/[_-]tests?\.php$|[._-]specs?\.(py|go|rs|java|kts?|cs|c|cc|cpp|h|hpp|swift|dart)$/i.test(path) && !isInTests(path));
 
 const MEASURES = /(^|\/)([\w-]+[-_])?bench(es|marks?|marking)?\/|(^|\/)(tests?|specs?)\/perf(ormance)?\//i;
 /** Something in "tests/benchmarks" or "test/perf" says how fast the code is, and not whether it works. */
 export const measuresSpeed = (path: string) => MEASURES.test(withoutPackage(path));
 
 /** A test, or something in a folder with tests. */
-export const isTest = (path: string) => isInTests(path) || (TEST_FILE.test(withoutPackage(path)) && !isPageAboutTests(path)) || isTestsInOneFile(path);
+export const isTest = (path: string) => isInTests(path) || (TEST_FILE.test(withoutPackage(path)) && !onlySoundsLikeATest(path)) || isTestsInOneFile(path);
 
 /**
  * Tests, examples and documents, and borrowed libraries: they aren't how this project works. A folder's path ends in "/".
  * A folder "demo" inside the code is often the project's own demo mode, so only one at the top counts.
  */
-export const isSupporting = (path: string) => isTest(path) || AROUND_THE_CODE.test(withoutPackage(path)) || isBorrowed(path);
+export const isSupporting = (path: string) => isTest(path) || (isWritten(path) && TEST_FILE.test(path)) || AROUND_THE_CODE.test(withoutPackage(path)) || isBorrowed(path);
 
 const WEBSITE = /^(website|site|www|homepage)\//i;
 /** "immutable-js" and "src/Immutable.js" → "immutable" */
