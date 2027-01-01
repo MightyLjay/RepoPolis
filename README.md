@@ -172,7 +172,7 @@ Tree-sitter reads JavaScript, TypeScript, Python, Go, Java, Kotlin, Scala, Rust,
 
 ## How it's checked
 
-- **On every push,** GitHub runs the type check, the linter, the unit tests, the build, and tests that walk through the site in Chrome ([the workflow](.github/workflows/ci.yml), [its runs](https://github.com/MightyLjay/RepoPolis/actions)).
+- **On every push,** GitHub runs the type check, the linter, the unit tests, the build, and tests that walk through the site in Chrome, on four machines at once ([the workflow](.github/workflows/ci.yml), [its runs](https://github.com/MightyLjay/RepoPolis/actions)).
 - **Accuracy** is measured on 15 public projects in 13 languages: [docs/accuracy.md](docs/accuracy.md).
 - **An audit** of the whole project found 37 problems: [AUDIT.md](AUDIT.md). 17 were fixed right away and the rest in seven phases, each with a report: [docs/reports](docs/reports).
 

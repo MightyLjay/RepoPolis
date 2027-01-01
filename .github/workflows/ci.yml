@@ -16,9 +16,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      NEXT_TELEMETRY_DISABLED: 1
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
@@ -32,6 +30,27 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run selftest
+
+  # Without a graphics card, all browser tests together take longer than 20 minutes. So four machines each do a part of them.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      # When one part fails, the others still say whether the rest works.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
       - run: npm run build
-      # The browser tests, on the build from the step before. GitHub's machines have Chrome already.
-      - run: npx playwright test
+      # On the build from the step before. GitHub's machines have Chrome already.
+      - run: npx playwright test --shard=${{ matrix.part }}/${{ strategy.job-total }}
