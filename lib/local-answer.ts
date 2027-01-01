@@ -545,7 +545,9 @@ export function highlightsTour(map: RepoMap): Answer {
   // Zod's top folder only has a link to its readme, which lies in "packages/zod". The one in "packages/tsc" says nothing about Zod.
   // And Redux Toolkit's is in "packages/toolkit", with the code. The one in "docs" says how to write the documents.
   const tells = (f: RepoFile) => (isOwnReadme(f, map) ? 3 : beside(f.path) ? 0 : start?.path.startsWith(`${dirOf(f.path)}/`) ? 2 : 1);
-  const readme = map.files.filter(isReadme).sort((a, b) => tells(b) - tells(a) || depth(a) - depth(b) || a.path.length - b.path.length)[0]; // "readme.md" before "readme_zh-CN.md"
+  // One deep in the project is about its own folder. Without one at the top, GitHub shows the one in "docs".
+  const readmes = map.files.filter(isReadme), isAtTop = readmes.some((f) => depth(f) === 1), isAboutAll = (f: RepoFile) => !start || tells(f) > 1 || (!isAtTop && /^(docs|\.github)\/[^/]+$/i.test(f.path));
+  const readme = readmes.filter((f) => !f.starter && isAboutAll(f)).sort((a, b) => tells(b) - tells(a) || depth(a) - depth(b) || a.path.length - b.path.length)[0]; // "readme.md" before "readme_zh-CN.md"
   add(readme, "The welcome sign", "The readme. It says what the project is for and how to run it, so start here.");
 
   const reading = filesToRead(map, code);
@@ -600,7 +602,7 @@ export function highlightsTour(map: RepoMap): Answer {
  * With AI, the AI makes the tour from any file it may read, such as documents and settings.
  */
 export const hasFirstTour = (map: RepoMap, withAi = false) =>
-  map.files.some((f) => isReadme(f) || isCode(f) || isTestCode(f) || (withAi && !isUnread(f) && !isSecretFile(f.path))) || !!filesToRead(map, []);
+  map.files.some((f) => (isReadme(f) && !f.starter) || isCode(f) || isTestCode(f) || (withAi && !isUnread(f) && !isSecretFile(f.path))) || !!filesToRead(map, []);
 
 /**
  * Each question with words for its subject. A function called "send" doesn't mean that a project sends emails, and neither

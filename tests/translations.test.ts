@@ -69,8 +69,9 @@ test("a part of a guide is as big as all its documents, but the folder of a lang
 test("finding translations stays quick with many documents and strange names", async () => {
   const map = await mapOf(Object.fromEntries(Array.from({ length: 1500 }, (_, i) => [`docs/${i % 2 ? "fr" : "en"}/${"a-".repeat(60)}${i >> 1}.md`, "# A\n"])));
   assert.equal(translationsIn(map).size, 750);
-  await quickest(200, () => {
+  const time = quickest(200, () => {
     const fresh = { ...map };
     return () => translationsIn(fresh);
   });
+  assert.ok(time < 200, `${time} ms`);
 });

@@ -167,7 +167,7 @@ export const authorsWords = (file: RepoFile) => ((["markdown", "html", "notebook
 /** True for a file with a name that means the same in every project, such as a licence or the settings of a tool. */
 export const hasFixedJob = (file: RepoFile) => !!byName(file);
 
-function byName({ path, language }: RepoFile): string | undefined {
+function byName({ path, language, starter }: RepoFile): string | undefined {
   const name = nameOfFile(path).toLowerCase();
   if (isSecretFile(path)) return "Settings that can hold passwords or keys. RepoPolis never sends it to the AI.";
   const [, , folder, setting] = /(^|\/)(application\/config|app\/Config)\/(\w+)\.php$/.exec(path) ?? [];
@@ -177,6 +177,7 @@ function byName({ path, language }: RepoFile): string | undefined {
   const wrong = /(^|\/)errors\/(.+\/)?error_(\w+)\.php$/.exec(path)?.[3];
   if (wrong) return `What ${/\/cli\//.test(path) ? "the command line shows" : "visitors see"} when something goes wrong: ${wordsOf(wrong)}.`;
   const isDocument = ["markdown", "text", "html", "other"].includes(language);
+  if (starter) return `The readme that ${starter} puts in every new project. It says little or nothing about this one.`;
   if (isDocument && /^readme/.test(name)) return path.includes("/") ? "Introduces this folder: what's in it and how to use it." : "Introduces the project: what it is and how to run it. Start here.";
   if (WORKFLOW.test(path)) return undefined; // "playwright.yml" there runs the tests, it doesn't hold their settings
   const tool = toolOf(name);
