@@ -1,6 +1,6 @@
 // Rules for which files become buildings in the city.
 import type { RepoMap, SourceFile } from "./types.ts";
-import { isReadme, nameOfFile } from "./words.ts";
+import { nameOfFile } from "./words.ts";
 
 export const LIMITS = {
   /** Biggest single file to read. Bigger files are usually generated or data. */

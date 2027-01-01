@@ -62,8 +62,8 @@ test("a file counts as the app's own as soon as someone wrote in it, or when the
   const changed = await mapOf({ ...APP, [activity]: `${APP[activity]}${"// Talks to the camera.\n".repeat(10)}fun openCamera() {\n}\n` });
   assert.ok(!changed.files.find((f) => f.path === activity)!.made);
   assert.ok(pathsFor(changed, "How does the camera work?").includes(activity));
-  const { "pubspec.yaml": _pubspec, ...without } = APP;
-  assert.ok((await mapOf(without)).files.every((f) => f.starter !== "Flutter"));
+  const without = await mapOf(Object.fromEntries(Object.entries(APP).filter(([path]) => path !== "pubspec.yaml")));
+  assert.ok(without.files.every((f) => f.starter !== "Flutter"));
   // An untouched app in a folder, and a sample test that isn't one of these files.
   const nested = await mapOf({ ...Object.fromEntries(Object.entries(APP).map(([path, text]) => [`mobile/${path}`, text])), "server/windows/runner/main.cpp": "int main() {\n  return 0;\n}\n" });
   assert.equal(nested.files.find((f) => f.path === "mobile/windows/runner/main.cpp")!.starter, "Flutter");
