@@ -1,7 +1,7 @@
 // Tells what people see of a project: its pages, windows and screens, and what goes around them. "How are pages shown?"
 // is about those, and not about "PagedResponse.java", which is page 2 of a long list.
 import { pageByFile, pageByFolder } from "./file-routes.ts";
-import { FILLED_IN, filledInto, isEmail, pageRole } from "./files.ts";
+import { FILLED_IN, filledInto, isEmail, pageOfApp, pageRole } from "./files.ts";
 import type { RepoFile, RepoMap } from "./types.ts";
 import { cutAtCapitals, nameOfFile } from "./words.ts";
 
@@ -45,7 +45,10 @@ export function showingOf(file: RepoFile): Showing | undefined {
     return byFile.is === "answer" ? undefined : byFile.is === "frame" ? { tells: 9 - 2 * Math.min(inside, 3), does: "It goes around other pages." } : { tells: (8 - Math.min(inside, 4)) * less, does: "It's a page." };
   }
   if (!FILLED_IN.test(path) && !PAGES.test(language) && web?.is !== "page" && !isInAnApp(folders, name)) return undefined;
-  const role = pageRole(path) ?? (web?.is === "part" ? "part" : AROUND.test(name) ? "layout" : undefined);
+  // Something in the folder "pages" that isn't one: "pages/home/components/Hero.jsx" is a part of it, and "pages/useCart.js" isn't to be seen.
+  const isBeside = /^(tsx|javascript|typescript)$/.test(language) && folders.some((folder) => /^(pages|screens|views)$/i.test(folder)) && !pageOfApp(path) && !/^(_app|\[|page\.|\w*layout\.)/i.test(name);
+  if (isBeside && language !== "tsx" && !file.draws) return undefined;
+  const role = pageRole(path) ?? (web?.is === "part" || isBeside ? "part" : AROUND.test(name) ? "layout" : undefined);
   // A file of Vue or Svelte outside the folders for pages is a button or a menu.
   if (role === "part" || (!role && /^(vue|svelte|astro)$/.test(language) && !folders.some((folder) => FOR_PAGES.test(folder)))) return { tells: 3 * less, does: "It's a part of a page." };
   return role === "layout" ? { tells: 9, does: "It goes around other pages." } : { tells: (/^(index|home|\+?page)\.\w/i.test(name) ? 8 : 7) * less, does: "It's a page." };

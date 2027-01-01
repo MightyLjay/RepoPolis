@@ -44,12 +44,18 @@ export const isReadme = ({ path }: { path: string }) => /^readme/i.test(nameOfFi
 /** True in a folder with the name of the project itself, such as "packages/zod" in Zod. */
 export const isInFolder = (name: string, path: string) => path.toLowerCase().split("/").slice(0, -1).includes(name.toLowerCase());
 
-/** Before each capital that starts a word: "parseURL" → "parse URL", "listIDs" → "list IDs" and "Conv2D" → "Conv 2D". */
+const THINGS = "admin|user|student|teacher|staff|customer|employee|doctor|patient|member|supplier|product|item|order|category|book|room|course|post|blog|task|job|event|recipe|expense";
+// "homepage", "checklist" and "bookmarks" are words of their own, so only pairs that say something together are here.
+const JOINED = new RegExp(`(?<![a-z])(?:(add|edit|delete|remove|update|view|manage|create|insert|search|change|reset|forgot|verify|check|save|print)((?:${THINGS})s?|categories|password|profile|accounts?|login|cart|appointments?|payments?|bill)` +
+  `|(login|logout|sign(?:in|up)|register|registration|home(?!page)|about|contact|profile|dashboard|cart|payment|main|${THINGS})(page|form|screen|list|table|details?|panel|dashboard|login|logout|home|profile|controller|window|menu|info|data|registration|signup|register))(?![a-z])`, "gi");
+
+/** Before each capital that starts a word: "parseURL" → "parse URL", "listIDs" → "list IDs" and "Conv2D" → "Conv 2D". And "loginpage" → "login page", as many people write their first files. */
 export const cutAtCapitals = (name: string) =>
   name
     .replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, "$1 $2")
     .replace(/(\p{Lu})(?![B-Z]s(?!\p{Ll}))(?=\p{Lu}\p{Ll})/gu, "$1 ") // "JSONAs" is two words, "IDs" is one
-    .replace(/(?<!\d)([1-4]) D(?!\p{L})/gu, " $1D");
+    .replace(/(?<!\d)([1-4]) D(?!\p{L})/gu, " $1D")
+    .replace(JOINED, (_, does = "", what = "", place = "", kind = "") => `${does}${place} ${what}${kind}`);
 
 // Names with a capital halfway that are one word all the same.
 const ONE_WORD = ("WiFi GitHub GitLab YouTube JavaScript TypeScript jQuery iPhone iPad iTunes iCloud iFrame iOS macOS MySQL PostgreSQL SQLite MongoDB GraphQL " +

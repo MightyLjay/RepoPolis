@@ -1,6 +1,6 @@
 // Rules for which files become buildings in the city.
 import type { RepoMap, SourceFile } from "./types.ts";
-import { isReadme } from "./words.ts";
+import { isReadme, nameOfFile } from "./words.ts";
 
 export const LIMITS = {
   /** Biggest single file to read. Bigger files are usually generated or data. */
@@ -82,6 +82,21 @@ export const pageRole = (path: string): "layout" | "part" | undefined =>
     : /(^|\/)fragments?\/(?!(.+\/)?_?(base|layout)\.)|(^|\/)WEB-INF\/tags\/(?!(.+\/)?layout\.)|(^|\/)(header|footer|nav|navbar|sidebar|topbar)\.\w+$|(^|\/)views\/.*(header|footer|navbar|sidebar|topbar)\.php$|(^|\/)Shared\/(?!_?(\w*Layout(Page)?|Error|View\w+)\.)[^/]+\.(cshtml|vbhtml|razor)$|Partial\.(cshtml|vbhtml)$/i.test(path) ? "part"
     : /(^|\/)(_includes\/(?!layouts\/)|(includes|_?partials?|_widgets?|snippets|sections|_?shortcodes|_markup)\/)|(^|\/)([Vv]iews|templates)\/(.+\/)?[Cc]omponents\/|(^|\/)_(?!base|[Ll]ayout|View(Start|Imports)|Imports)[^/]+$/.test(path) ? "part"
     : /(^|\/)_?layouts?\/|(^|\/)src\/app\.html$|(^|\/)(views|templates|WEB-INF\/tags)\/(.+\/)?_?(base|layout)\.[\w.]+$|(^|\/)(_|\w+)Layout(Page)?\.(cshtml|vbhtml|razor)$|\.master$/.test(path) ? "layout" : undefined;
+
+/** What stands beside the pages of an app, or in one: "pages/home/components/Hero.jsx", "pages/CartItem.jsx", "pages/useCart.js". */
+const IN_A_PAGE = /(^|\/)(_[^/]*|api|components?|partials|parts|sections|elements|widgets|wrappers|modals|dialogs|hooks|utils|helpers|styles?|lib|contexts?|store)\/|(^|\/)use[A-Z]\w*\.\w+$|(form|button|card|modal|dialog|drawer|item|row|cell|column|block|section|icon|header|footer|nav|navbar|sidebar|bar|menu|input|field|checkbox|select|toggle|switch|slider|tooltip|popup|toast|banner|base|layout|wrapper|container|provider|context|routes?|router|navigator|navigation|skeleton|loader|spinner|styles?|utils|helpers?|chart|graph|table)\.\w+$/i;
+/**
+ * What a page of an app is about, when its place or its name says that it's one: "pages/Cart.jsx" and "CartPage.tsx" are about the
+ * "Cart", and so is "screens/Cart/index.js". "FullScreen" and "NextPage" are a way to look at something and a button.
+ */
+export function pageOfApp(path: string): string | undefined {
+  const [, place, rest = path] = /(?:^|\/)(pages|views|screens)\/(.+)$/i.exec(path) ?? [], base = nameOfFile(path).replace(/\.\w+$/, "");
+  const about = base.replace(place ? /(?<=[a-z\d])(Page|Screen|View)$|(?<=.)[-_](page|screen|view)$/ : /(?<=[a-z\d])(Page|Screen)$|(?<=.)[-_](page|screen)$/, "");
+  if (/^(app|main|error|_\w+|\[.*)$/i.test(base) || /(full|off|split|next|prev|previous|per|sub)$/i.test(about)) return undefined;
+  if (!place) return about !== base && /\.[jt]sx$/.test(path) && !/(^|\/)(wrappers|styles?)\//i.test(path) ? about : undefined; // "models/status_page.js" keeps something about a page
+  if (about === base && IN_A_PAGE.test(rest)) return undefined;
+  return /^index$/i.test(base) ? (rest.split("/").at(-2) ?? "home") : about;
+}
 
 /** What a site sends by email looks like a page, but nobody opens it in a browser. In "admin/mails/edit.html.erb" people write one. */
 export const isEmail = (path: string) =>

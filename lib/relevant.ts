@@ -75,8 +75,8 @@ export function wordsIn(text: string): string[] {
 const wholeWordsIn = (text: string) => spaced(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 /** "addToCart" → "add cart": what's left of a name when someone says it in a question. */
 const asSaid = (words: string[]) => words.filter((w) => !SMALL_WORDS.has(w) || isUser(w)).map(stem).join(" ");
-/** Without their ending, these would be another word: "setting" isn't "set", "stripe" isn't "strip", "cors" isn't "core", and an "ordered list" isn't an order. */
-const WHOLE = new Map(Object.entries({ setting: "setting", settings: "setting", stripe: "stripe", cors: "cors", role: "role", roles: "role", controller: "controller", controllers: "controller", ordered: "ordered", ordering: "ordered" }));
+/** Without their ending, these would be another word: "setting" isn't "set", "stripe" isn't "strip", "cors" isn't "core", an "ordered list" isn't an order, and accounting isn't done with accounts that people log in with. */
+const WHOLE = new Map(Object.entries({ setting: "setting", settings: "setting", stripe: "stripe", cors: "cors", role: "role", roles: "role", controller: "controller", controllers: "controller", ordered: "ordered", ordering: "ordered", accounting: "accounting" }));
 function stem(written: string): string {
   const whole = WHOLE.get(written);
   if (whole) return whole;

@@ -2,7 +2,7 @@
 // project, without AI. Famous names come first, then the author's own words, then what the file's name, its
 // contents and its roads say.
 import { DOCUMENTS, FAMOUS, FROM_FRAMEWORKS, toolOf, TOOLS } from "./famous-files.ts";
-import { isBorrowed, besideTheCode, FILLED_IN, filledInto, isDrawing, isEmail, isInTests, onlySoundsLikeATest, isStillWithoutTests, isSupporting, isTest, isTestsInOneFile, isUnread, measuresSpeed, mediaKind, pageRole, withoutPackage } from "./files.ts";
+import { isBorrowed, besideTheCode, FILLED_IN, filledInto, isDrawing, isEmail, isInTests, onlySoundsLikeATest, isStillWithoutTests, isSupporting, isTest, isTestsInOneFile, isUnread, measuresSpeed, mediaKind, pageOfApp, pageRole, withoutPackage } from "./files.ts";
 import { filesByUse } from "./city/floors.ts";
 import { pageByFile, pageByFolder } from "./file-routes.ts";
 import { fixedJobOf, jobInDjango, jobOf } from "./jobs.ts";
@@ -777,7 +777,7 @@ function byContents(file: RepoFile, { to, from }: Around): string {
     if (file.language === "json") return `Facts for the code or a tool to read: ${topic}.`;
     if (file.language === "sql") return `Commands for the database: ${topic}.`;
     if (file.language === "shell") return `A script to run by hand: ${topic}.`;
-    if (isComponent(file)) return `Draws a part of the screen: ${topic}.`;
+    if (isComponent(file)) return pageInReact(file, []) ?? `Draws a part of the screen: ${topic}.`;
     if (/^(constants?|consts?|config|settings|env)$/i.test(base)) return `Fixed values and settings${folder ? ` for ${wordsOf(folder)}` : ""}.`;
     if (settings) return `Settings: ${topic.replace(/(?<=.) config$/, "")}.`;
     if (!file.bytes) return "An empty file.";
@@ -802,7 +802,7 @@ function byContents(file: RepoFile, { to, from }: Around): string {
   }
   if (/^(models|entities)$/i.test(base) && outer.every((s) => s.kind === "class")) return `Describes what the data looks like: ${contents}.`;
   if (outer.every((s) => s.kind === "part")) return `Draws a page with these parts: ${contents}.`;
-  if (drawsOnScreen(file, outer)) return `Draws a part of the screen: ${contents}.`;
+  if (drawsOnScreen(file, outer)) return pageInReact(file, outer) ?? `Draws a part of the screen: ${contents}.`;
   // "script.js" says nothing, but its page does.
   const page = JUST_CODE.test(base) && onPages;
   const code = page && !main ? `Code that runs on ${page}` : `The code for ${main ? wordsOf(main.name) : topic}${page ? `, on ${page}` : ""}`;
@@ -829,6 +829,17 @@ const doesSomething = ({ name }: CodeSymbol) => DOING.has(wordsOf(name).split(" 
 const isComponent = ({ language, draws }: RepoFile) => ["vue", "svelte", "astro", "tsx"].includes(language) || !!draws;
 /** In React, a part of the screen has a name with a capital. A file can also hold only a helper for one. */
 const drawsOnScreen = (file: RepoFile, outer: CodeSymbol[]) => isComponent(file) && (!["tsx", "javascript"].includes(file.language) || outer.some((s) => s.kind !== "type" && /^[A-Z]/.test(s.name)));
+
+/** "screens/CartScreen.js" → "A page of the app: cart." What else the file draws comes after it. */
+function pageInReact({ path, language }: RepoFile, outer: CodeSymbol[]): string | undefined {
+  const page = /^(tsx|javascript)$/.test(language) ? pageOfApp(path) : undefined;
+  if (!page) return undefined;
+  const short = (name: string) => wordsOf(name).replace(/(?<=.) (page|screen|view)$/, ""), inOne = (words: string) => words.toLowerCase().replaceAll(" ", "");
+  // In "signin.tsx" the name of the function has the capitals: "SignIn".
+  const about = outer.map((s) => short(s.name)).find((name) => inOne(name) === inOne(short(page))) ?? short(page), isAbout = (said: string) => inOne(said).includes(inOne(about)) || inOne(about).includes(inOne(said));
+  const also = outer.filter((s) => s.kind !== "type" && /^[A-Z][a-z]/.test(s.name) && !/(Props|Context|Styles?)$|^(Home|Index|Page|App)(Page)?$/.test(s.name)).map((s) => wordsOf(s.name)).filter((name) => !isAbout(name));
+  return `A page of the app: ${about}.${also.length ? ` It also draws: ${listed(also)}.` : ""}`;
+}
 
 /** The most telling names in a file, as words. Types say less than the code that uses them. Empty when none says anything. */
 function inside(file: RepoFile): string {
