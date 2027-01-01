@@ -77,7 +77,12 @@ export const pageRole = (path: string): "layout" | "part" | undefined =>
     : /(^|\/)views\/(.+\/)?(_?(main_?)?(template|layout)s?|master)\.php$/i.test(path) ? "layout"
     : /(^|\/)fragments?\/(?!(.+\/)?_?(base|layout)\.)|(^|\/)WEB-INF\/tags\/(?!(.+\/)?layout\.)|(^|\/)(header|footer|nav|navbar|sidebar|topbar)\.\w+$|(^|\/)views\/.*(header|footer|navbar|sidebar|topbar)\.php$|(^|\/)Shared\/(?!_?(\w*Layout(Page)?|Error|View\w+)\.)[^/]+\.(cshtml|vbhtml|razor)$|Partial\.(cshtml|vbhtml)$/i.test(path) ? "part"
     : /(^|\/)(_includes\/(?!layouts\/)|(includes|_?partials?|_widgets?|snippets|sections|_?shortcodes|_markup)\/)|(^|\/)([Vv]iews|templates)\/(.+\/)?[Cc]omponents\/|(^|\/)_(?!base|[Ll]ayout|View(Start|Imports)|Imports)[^/]+$/.test(path) ? "part"
-    : /(^|\/)_?layouts?\/|(^|\/)(views|templates|WEB-INF\/tags)\/(.+\/)?_?(base|layout)\.[\w.]+$|(^|\/)(_|\w+)Layout(Page)?\.(cshtml|vbhtml|razor)$|\.master$/.test(path) ? "layout" : undefined;
+    : /(^|\/)_?layouts?\/|(^|\/)src\/app\.html$|(^|\/)(views|templates|WEB-INF\/tags)\/(.+\/)?_?(base|layout)\.[\w.]+$|(^|\/)(_|\w+)Layout(Page)?\.(cshtml|vbhtml|razor)$|\.master$/.test(path) ? "layout" : undefined;
+
+/** What a site sends by email looks like a page, but nobody opens it in a browser. In "admin/mails/edit.html.erb" people write one. */
+export const isEmail = (path: string) =>
+  (FILLED_IN.test(path) || /\.(html?|mjml|txt)$/.test(path)) && !/(^|\/)_?(index|show|edit|create|new|list|details?|view|inbox|sent|drafts?|compose|settings|form)\.\w/i.test(path)
+  && /(^|\/)(emails?|e-mails?|email[-_]templates?|mailers?)\/|(^|\/)mails?\/(.+\/)?[^/]*(mail|reset|confirm|verif|welcome|activat|invit|notif|password)[^/]*$/i.test(path);
 
 /** True for files we don't read: images and other media, and the ones that are only here because a page links to them. */
 export const isUnread = (file: { path: string; unread?: boolean }) => !!file.unread || mediaKind(file.path) !== undefined;

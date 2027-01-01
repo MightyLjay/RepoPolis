@@ -1,7 +1,7 @@
 // Tells what people see of a project: its pages, windows and screens, and what goes around them. "How are pages shown?"
 // is about those, and not about "PagedResponse.java", which is page 2 of a long list.
 import { pageByFile, pageByFolder } from "./file-routes.ts";
-import { FILLED_IN, pageRole } from "./files.ts";
+import { FILLED_IN, isEmail, pageRole } from "./files.ts";
 import type { RepoFile, RepoMap } from "./types.ts";
 import { cutAtCapitals, nameOfFile } from "./words.ts";
 
@@ -36,7 +36,7 @@ export const isDrawn = ({ path, language }: RepoFile) => /^(vue|svelte|tsx|dart)
 /** What someone sees of this file, or nothing for a file that only works behind the pages. */
 export function showingOf(file: RepoFile): Showing | undefined {
   const { path, language, onScreen, web } = file, folders = path.split("/").slice(0, -1), name = nameOfFile(path);
-  if (file.made || !file.bytes || isNoPage(file) || /^_View(Start|Imports)\./i.test(name) || (language === "html" && KEEPS_OUT.test(file.about ?? ""))) return undefined;
+  if (file.made || !file.bytes || isNoPage(file) || isEmail(path) || /^_View(Start|Imports)\./i.test(name) || (language === "html" && KEEPS_OUT.test(file.about ?? ""))) return undefined;
   const less = WHEN_IT_GOES_WRONG.test(name) ? 0.4 : 1;
   if (onScreen === "window" || onScreen === "screen") return { tells: 7 * less, does: `It's a ${onScreen} of the app.` };
   const byFile = pageByFile(file);

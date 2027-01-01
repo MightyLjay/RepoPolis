@@ -438,11 +438,15 @@ function titleOfDocument(top: string): string | undefined {
 }
 
 const titleFrom = (written: string) => {
-  const title = plain(hideSecrets(written));
+  // "Class not fully defined {#class-not-fully-defined}" ends with the address of the heading.
+  const title = plain(hideSecrets(written.replace(/\s\{#[\w:.-]{1,200}\}\s{0,9}$/, "")));
   return /\p{L}/u.test(title) && !/\{\{|\{%/.test(title) && !tellsASecret(title) ? clip(title, 90) : undefined; // "{{ page.title }}" is filled in later
 };
 
 const SIGNS: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&apos;": "'", "&nbsp;": " ", "&middot;": "·", "&ndash;": "–", "&mdash;": "—" };
+
+/** "{{ title }}", "<%= title %>", "%VITE_APP_NAME%" and ASP.NET's "@ViewBag.Title" are filled in later. */
+const TO_FILL_IN = /[{}]|<[\w%?]|%[\w.]+%|@(View|Model|Html|\()/;
 
 /** What a web page is called in the browser's tab. */
 function titleOfPage(top: string): string | undefined {
@@ -457,5 +461,5 @@ function titleOfPage(top: string): string | undefined {
   const to = top.indexOf("</", from);
   if (!from || to < 0 || to - from > 400) return undefined;
   const title = top.slice(from, to).replace(/&(#39|\w{2,6});/g, (sign) => SIGNS[sign] ?? sign).replace(/\s+/g, " ").trim();
-  return /\p{L}/u.test(title) && !/[{}]/.test(title) && !tellsASecret(title) ? clip(title, 90) : undefined; // "{{ title }}" is filled in later
+  return /\p{L}/u.test(title) && !TO_FILL_IN.test(title) && !tellsASecret(title) ? clip(title, 90) : undefined;
 }

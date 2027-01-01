@@ -2,7 +2,7 @@
 // project, without AI. Famous names come first, then the author's own words, then what the file's name, its
 // contents and its roads say.
 import { DOCUMENTS, FAMOUS, FROM_FRAMEWORKS, toolOf, TOOLS } from "./famous-files.ts";
-import { besideTheCode, FILLED_IN, isDrawing, isInTests, isPageAboutTests, isStillWithoutTests, isSupporting, isTest, isTestsInOneFile, isUnread, measuresSpeed, mediaKind, pageRole, withoutPackage } from "./files.ts";
+import { besideTheCode, FILLED_IN, isDrawing, isEmail, isInTests, isPageAboutTests, isStillWithoutTests, isSupporting, isTest, isTestsInOneFile, isUnread, measuresSpeed, mediaKind, pageRole, withoutPackage } from "./files.ts";
 import { filesByUse } from "./city/floors.ts";
 import { pageByFile, pageByFolder } from "./file-routes.ts";
 import { fixedJobOf, jobInDjango, jobOf } from "./jobs.ts";
@@ -58,6 +58,8 @@ function listedLoosely(names: string[], good: number): string {
 
 /** The name without its ending. The dot in "05.02-Linear-Regression.ipynb" is part of a chapter's number, which says nothing. Nor does the turn of a file in "0.auth.ts". */
 const baseOf = (path: string) => nameOfFile(path).replace(/^\d+(\.\d+)+[-_ ]+(?=\p{L})|^\d{1,2}\.(?!(spec|test|min)\.)(?=\p{L}[^.]*\.)/u, "").replace(/(?<=.)\.[^]*$/, "");
+/** The same for "shop/cart.ts" and "shop/cart.css". */
+const withoutEnding = (path: string) => path.slice(0, path.length - nameOfFile(path).length) + baseOf(path);
 /** What a test is about. In "req.baseUrl.js" the part after the dot says it. */
 const testedBy = (path: string) => wordsOf(nameOfFile(path).replace(/(?<=[a-z])IT\.(java|kt)$/, "").replace(/(\.d)?\.\w+$/, "").replace(/^test_|[._-]?(tests?|specs?)(-d)?$/gi, ""));
 const folderOf = (path: string) => path.split("/").slice(-2, -1)[0] ?? "";
@@ -90,7 +92,6 @@ interface Around {
 
 export function purposesOf(map: RepoMap): Map<string, Purpose> {
   const byPath = new Map(map.files.map((f) => [f.path, f]));
-  const withoutEnding = (path: string) => path.slice(0, path.length - nameOfFile(path).length) + baseOf(path);
   const twins = new Map(map.files.filter((f) => f.parsedBy !== "none" && !isStyle(f)).map((f) => [withoutEnding(f.path), f]));
   const specs = new Set(map.files.filter((f) => isTestFile(f.path)).map((f) => specsFolder(f.path)));
   specs.delete("");
@@ -395,6 +396,12 @@ function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames, s
   const role = !file.symbols?.length || language === "html" ? pageRole(path) : undefined;
   if (role === "layout") return layoutAround(base);
   if (role) return `A part of a page: ${withFolder(path, base)}.`;
+  if (isEmail(path)) return /[-_]subject\.\w+$/.test(path) ? `The subject line of an email: ${wordsOf(base.replace(/[-_]subject$/, ""))}.` : `An email that gets sent: ${wordsOf(base.replace(/(?<=.)(?<!^(change|reset|confirm|verify|update|new|add)[-_]?)([-_]?[eE]mail|[-_]message)$/i, ""))}.`;
+  const wrong = whenItGoesWrong(file, base);
+  if (wrong) return wrong;
+  // In Angular every part of the screen has its HTML in a file of its own.
+  const drawnBy = language === "html" && from.find((f) => withoutEnding(f.path) === withoutEnding(path) && f.external.includes("@angular/core"));
+  if (drawnBy) return `What ${shortName(drawnBy)} shows on the screen.`;
   if (OPENS_THE_SITE.test(path) && !/(^|\/)(areas|admin)\//i.test(path) && !file.about) return `The ${language === "html" ? "" : "code behind the "}first page visitors see.`;
   if (language === "html" && sharesTitle && !EVERY_FOLDER_HAS.test(base)) return `A page: ${wordsOf(base)}. Its title, "${file.about}", is on other pages too.`;
   if (language === "html" && (file.about || !FILLED_IN.test(path))) return file.about ? `The page "${file.about}".` : base === "index" ? "The first page visitors see." : `A page: ${wordsOf(base)}.`;
@@ -460,6 +467,7 @@ function textsIn(path: string, known?: string): string {
 }
 
 const NOT_FOUND = "What visitors see when a page doesn't exist.";
+const NOT_ALLOWED = "What visitors see when they may not open a page.";
 const WENT_WRONG = "What visitors see when something goes wrong.";
 const pageAt = (address: string) => (address === "/" ? "The home page." : `The page at ${address}.`);
 
@@ -491,6 +499,15 @@ function pageOfTheSite(path: string): string | undefined {
 
 /** Every page has it, or it's the only one: "Layout.astro", "layouts/default.vue". */
 const FOR_ALL_PAGES = /^_?(base|baseof|boilerplate|layout|default|main|mainlayout|theme|app|application|index)$/i;
+/** "404.html" and "NotFound.jsx". A part of the screen called "Error" can also be one red line under a form, so there the name has to say more. */
+function whenItGoesWrong(file: RepoFile, base: string): string | undefined {
+  const isPage = file.language === "html" || (FILLED_IN.test(file.path) && !file.symbols?.length);
+  if (!isPage && (!isComponent(file) || /(^|\/)(cards?|ui|icons?)\//.test(file.path))) return undefined;
+  const name = base.replace(/^_/, "").replace(/[-_]?(page|screen|view)$/i, "");
+  if (/^(404|4xx|(page)?[-_]?not[-_]?found)$/i.test(name)) return NOT_FOUND;
+  if (isPage ? /^(401|403|forbidden|unauthori[sz]ed|(access|permission)[-_]?denied)$/i.test(name) : /^(forbidden|unauthori[sz]ed|(access|permission)[-_]?denied)$/i.test(name)) return NOT_ALLOWED;
+  return (isPage ? /^(5\d\d|5xx|50x|(server|internal)?[-_]?error|exception)$/i : /^(500|(server|internal)[-_]?error)$/i).test(name) || (/^error$/i.test(name) && name !== base.replace(/^_/, "")) ? WENT_WRONG : undefined;
+}
 const layoutAround = (name: string) => (FOR_ALL_PAGES.test(name) ? "The layout around the pages: what they all have in common." : `The layout for one kind of page: ${wordsOf(name)}.`);
 /** The settings that every site made with CodeIgniter has. */
 const MAIN_SETTINGS = "The main settings of the site, such as its address.";
