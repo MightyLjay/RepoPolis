@@ -13,10 +13,12 @@ const REMIX: Rules = { tool: /^(@remix-run\/(react|node|cloudflare|router)|react
 const TANSTACK: Rules = { tool: /^@tanstack\/(react|solid)-(router|start)$/, frame: /(^|\/)routes\/__root\.[jt]sx$/, pages: /(?:^|\/)routes\/(.+)\.([jt]sx?)$/ };
 const EXPO: Rules = { tool: /^expo-router$/, frame: /(^|\/)app\/_layout\.[jt]sx$/ };
 
-type File = Pick<RepoFile, "path" | "external" | "symbols">;
+type File = Pick<RepoFile, "path" | "external" | "symbols"> & Partial<Pick<RepoFile, "importedBy">>;
 /** "logout.tsx" with only a "loader" and an "action" shows nothing: parts of the screen start with a capital. */
 const drawsNothing = ({ symbols }: File) => !!symbols?.length && !symbols.some((s) => /^\p{Lu}/u.test(s.name));
-const rulesFor = ({ external }: File) => [REMIX, TANSTACK, EXPO].find(({ tool }) => external.some((name) => tool.test(name)));
+/** A page with only text in it, such as "app/routes/about.tsx", uses no package at all. No other tool has this folder, and nothing else uses the file. */
+const isPlainPage = (file: File) => /(^|\/)app\/routes\/(?!(.*\/)?(page|layout)\.)[^]*\.[jt]sx$/.test(file.path) && !file.importedBy && !!file.symbols?.length && !drawsNothing(file);
+const rulesFor = (file: File) => [REMIX, TANSTACK, EXPO].find(({ tool }) => file.external.some((name) => tool.test(name))) ?? (isPlainPage(file) ? REMIX : undefined);
 
 /** True for the file that goes around every page. */
 export const isFrame = (file: File) => !!rulesFor(file)?.frame.test(file.path);
@@ -41,4 +43,15 @@ export function pageByFile(file: File): PageByFile | undefined {
   if (last === "_layout" || (last === "route" && rules === TANSTACK)) return { is: "frame", address };
   if (last === "route" && !own.length) return undefined;
   return { is: ending.endsWith("x") && !drawsNothing(file) ? "page" : "answer", address };
+}
+
+/** Next.js and SvelteKit give every page a folder, and files in it with fixed names: "page", "layout", "error". */
+export function pageByFolder(path: string): { name: string; address: string; inSvelte: boolean; isCode: boolean } | undefined {
+  const next = /(?:^|\/)app\/(?:(.*)\/)?(page|layout|template|route|loading|error|global-error|not-found|default)\.([jt]s)x?$/.exec(path);
+  const kit = /(?:^|\/)routes\/(?:(.*)\/)?\+(page|layout|error|server)(?:@[^/.]*)?(?:\.server)?\.([jt]s|svelte)$/.exec(path);
+  const [, folder = "", name, ending] = next ?? kit ?? [];
+  if (!name) return undefined;
+  // "(shop)" groups pages and "@modal" is a part of one in Next.js: neither is in the address.
+  const address = `/${folder.split("/").filter((part) => part && !/^\(.*\)$/.test(part) && !(next && part.startsWith("@"))).join("/")}`;
+  return { name, address, inSvelte: !next, isCode: ending !== "svelte" };
 }

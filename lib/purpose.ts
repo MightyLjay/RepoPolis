@@ -4,7 +4,7 @@
 import { DOCUMENTS, FAMOUS, FROM_FRAMEWORKS, toolOf, TOOLS } from "./famous-files.ts";
 import { besideTheCode, FILLED_IN, isDrawing, isInTests, isPageAboutTests, isStillWithoutTests, isSupporting, isTest, isTestsInOneFile, isUnread, measuresSpeed, mediaKind, pageRole, withoutPackage } from "./files.ts";
 import { filesByUse } from "./city/floors.ts";
-import { pageByFile } from "./file-routes.ts";
+import { pageByFile, pageByFolder } from "./file-routes.ts";
 import { jobInDjango, jobOf } from "./jobs.ts";
 import { mainSymbol, outerSymbols, withOwners } from "./opening.ts";
 import { isSecretFile } from "./secrets.ts";
@@ -464,16 +464,11 @@ function atItsAddress(file: RepoFile): string | undefined {
   return is === "page" ? (address === "/*" ? NOT_FOUND : pageAt(address)) : is === "frame" ? frameAt(address) : is && `Answers requests to ${address}.`;
 }
 
-/** Next.js and SvelteKit give every page a folder, and files in it with fixed names. */
 function pageOfTheSite(path: string): string | undefined {
-  const next = /(?:^|\/)app\/(?:(.*)\/)?(page|layout|template|route|loading|error|global-error|not-found|default)\.[jt]sx?$/.exec(path);
-  const kit = /(?:^|\/)routes\/(?:(.*)\/)?\+(page|layout|error|server)(?:@[^/.]*)?(?:\.server)?\.([jt]s|svelte)$/.exec(path);
-  const [, folder = "", name] = next ?? kit ?? [];
+  const { name, address = "", inSvelte, isCode } = pageByFolder(path) ?? {};
   if (!name) return undefined;
-  // "(shop)" groups pages and "@modal" is a part of one in Next.js: neither is in the address.
-  const address = `/${folder.split("/").filter((part) => part && !/^\(.*\)$/.test(part) && !(next && part.startsWith("@"))).join("/")}`;
   const home = address === "/";
-  if (kit && kit[3] !== "svelte" && name !== "server") return `Gets what ${name === "layout" ? `every page${home ? "" : ` in ${address}`}` : home ? "the home page" : `the page at ${address}`} needs.`;
+  if (inSvelte && isCode && name !== "server") return `Gets what ${name === "layout" ? `every page${home ? "" : ` in ${address}`}` : home ? "the home page" : `the page at ${address}`} needs.`;
   switch (name) {
     case "page": return pageAt(address);
     case "server":

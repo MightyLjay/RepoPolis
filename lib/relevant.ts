@@ -6,7 +6,7 @@ import { filesWithTests } from "./purpose.ts";
 import { type Saving, savingFiles } from "./saving.ts";
 import { isSecretFile } from "./secrets.ts";
 import { toolOf } from "./famous-files.ts";
-import { behindThePages, isNoPage, showingOf } from "./showing.ts";
+import { behindThePages, isDrawn, isNoPage, placeInSite, showingOf } from "./showing.ts";
 import type { CodeSymbol, RepoFile, RepoMap } from "./types.ts";
 import { cutAtCapitals, cutNamesIn, nameOfFile, writtenAs } from "./words.ts";
 
@@ -488,6 +488,14 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
   const written = new Set(files.filter((f) => f.parsedBy !== "none" && !f.made && !support(f.path)).map((f) => firstName(f.path)));
   const again = new Set(files.filter((f) => (isDrawing(f.path) || /\.designer\.(cs|vb)$/i.test(f.path)) && written.has(firstName(f.path))).map((f) => f.path));
   const beside = (path: string) => again.has(path) || support(path);
+  // All pages are called "page.tsx", or have "page" in their name, so the words don't say which one comes first. Their place in the site does:
+  // they keep the same points, and share them out again.
+  if (aboutPages) {
+    const pages = [...scores.values()].filter((m) => m.job === "what people see" && !beside(m.file.path)).sort(bestFirst);
+    const points = pages.map((m) => m.score), drawsItself = pages.some((m) => m.does === "It's a page." && isDrawn(m.file));
+    const place = new Map(pages.map((m) => [m, placeInSite(m.file, m.does!, drawsItself)]));
+    pages.sort((a, b) => place.get(b)! - place.get(a)!).forEach((m, i) => (m.score = points[i] - i / 1000)); // never as many points as the one before
+  }
 
   // "How does useCart() work?" is about the file with useCart first, and then about others with a cart.
   const top = Math.max(1, ...Array.from(scores.values(), (m) => m.score));

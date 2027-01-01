@@ -533,6 +533,8 @@ export function suggestQuestions(map: RepoMap, most = 3): string[] {
   const beside = besideTheCode(map);
   // Only the project's own code. GitHub's "pull request" template doesn't say how requests work.
   const own = wordIndex(map).known.filter(({ file }) => file.parsedBy !== "none" && !file.made && !beside(file.path));
+  // In a library for lists or a program for the terminal, "page" and "screen" are about something else when nobody gets to see a page.
+  const showsPages = (question: string) => relevantFiles(map, question).some((m) => m.job === "what people see");
   const best = (question: string, fits: (path: string) => boolean) => relevantFiles(map, question, 3).find(({ file, does }) => does || (file.parsedBy !== "none" && fits(file.path)))?.score ?? 0;
   // A game has scenes, and its "view" is what the camera sees.
   const isGame = map.files.some((f) => /(^|\/)project\.godot$|\.unity$/.test(f.path));
@@ -547,7 +549,7 @@ export function suggestQuestions(map: RepoMap, most = 3): string[] {
     const isNamed = about.some(({ file, name }) => !FOR_TOOLS.test(nameOfFile(file.path)) && isAbout((w) => name.has(w)));
     // One function called "toPage" says little in a big project. A file that's called after it does, or many functions.
     // And to wake up a card is a "request" too, for a board that reads them. On the web, some other file is about that as well.
-    const fits = (isNamed || (about.length * 15 >= own.length && !subject.startsWith("page")) || (isSaving && saves)) && (!subject.startsWith("request") || isOnTheWeb);
+    const fits = (isNamed || (about.length * 15 >= own.length && !subject.startsWith("page")) || (isSaving && saves)) && (!subject.startsWith("request") || isOnTheWeb) && (!subject.startsWith("page") || showsPages(question));
     const paths = new Set(about.map(({ file }) => file.path));
     return { question, score: fits ? best(question, (path) => paths.has(path)) : 0 };
   });
