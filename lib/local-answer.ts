@@ -548,8 +548,10 @@ export function suggestQuestions(map: RepoMap, most = 3): string[] {
   const showsPages = (question: string) => relevantFiles(map, question).some((m) => m.job === "what people see");
   const best = (question: string, fits: (path: string) => boolean) => relevantFiles(map, question, 3).find(({ file, does }) => does || (file.parsedBy !== "none" && fits(file.path)))?.score ?? 0;
   // "NoDescriptionsOption" in a file about something else is no place to look for settings. Their file or folder is called after them.
-  const SETTINGS = new Set(["setting", "config", "configuration", "option", "preference", "env"].flatMap(wordsIn));
-  const hasSettings = (question: string) => relevantFiles(map, question, 3).some(({ file: { path } }) => !FOR_TOOLS.test(nameOfFile(path)) && path.split("/").slice(-2).flatMap(wordsIn).some((word) => SETTINGS.has(word)));
+  const hasPlace = (question: string, subjects: string[][][]) => {
+    const words = new Set(subjects.flatMap(([these]) => these));
+    return relevantFiles(map, question, 3).some(({ file: { path } }) => !FOR_TOOLS.test(nameOfFile(path)) && path.split("/").slice(-2).flatMap(wordsIn).some((word) => words.has(word)));
+  };
   // A game has scenes, and its "view" is what the camera sees.
   const isGame = map.files.some((f) => /(^|\/)project\.godot$|\.unity$/.test(f.path));
   // A shop has a store, and a game about git has repositories. Without a database, only words such as "save" count.
@@ -563,7 +565,7 @@ export function suggestQuestions(map: RepoMap, most = 3): string[] {
     const isNamed = about.some(({ file, name }) => !FOR_TOOLS.test(nameOfFile(file.path)) && isAbout((w) => name.has(w)));
     // One function called "toPage" says little in a big project. A file that's called after it does, or many functions.
     // And to wake up a card is a "request" too, for a board that reads them. On the web, some other file is about that as well.
-    const fits = (isNamed || (about.length * 15 >= own.length && !subject.startsWith("page")) || (isSaving && saves)) && (!subject.startsWith("request") || isOnTheWeb) && (!subject.startsWith("page") || showsPages(question)) && (!subject.startsWith("setting") || hasSettings(question));
+    const fits = (isNamed || (about.length * 15 >= own.length && !subject.startsWith("page")) || (isSaving && saves)) && (!subject.startsWith("request") || isOnTheWeb) && (!subject.startsWith("page") || showsPages(question)) && (!(subject.startsWith("setting") || (isSaving && !saves)) || hasPlace(question, subjects));
     const paths = new Set(about.map(({ file }) => file.path));
     return { question, score: fits ? best(question, (path) => paths.has(path)) : 0 };
   });

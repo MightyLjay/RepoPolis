@@ -4,6 +4,7 @@
 import { dirOf } from "./paths.ts";
 import type { ReadFile } from "./names.ts";
 import type { Resolver } from "./resolve.ts";
+import { savesIn } from "./sql.ts";
 import type { RepoFile } from "./types.ts";
 
 type OnTheWeb = NonNullable<RepoFile["web"]>;
@@ -33,11 +34,6 @@ const CALLED_LOGOUT = /(^|[/_-])(log|sign)[_-]?(out|off)\.\w+$/i;
 /** Only for who is logged in: `if (!isset($_SESSION["user"]))`, and then the visitor goes somewhere else. */
 const NOT_LOGGED_IN = /(?:!\s{0,9}isset|\bempty|!)\s{0,9}\(?\s{0,9}\$_SESSION\b|\$_SESSION\[[^\]\n]{0,80}\]\s{0,9}(?:={2,3}|!={1,2})/;
 const SENDS_ON = /\blocation\b/i;
-const CHANGES: [NonNullable<OnTheWeb["saves"]>["how"], RegExp][] = [
-  ["adds to", /\b(?:insert\s{1,9}(?:ignore\s{1,9})?|replace\s{1,9})into\s{1,9}[`"[]?(\w{1,64})/gi],
-  ["changes", /\bupdate\s{1,9}[`"[]?(\w{1,64})[`"\]]?\s{1,9}set\b/gi],
-  ["deletes from", /\bdelete\s{1,9}(?:[\w.,*]{1,100}\s{1,9})?from\s{1,9}[`"[]?(\w{1,64})/gi],
-];
 
 interface Known {
   /** Other files take this one in. */
@@ -69,13 +65,6 @@ function jobOf({ path, lines, symbols = [] }: Pick<RepoFile, "path" | "lines" | 
   if (isShown && !SENT.test(code) && NOT_LOGGED_IN.test(code) && SENDS_ON.test(code)) return { is: "guard" };
   if (ASKED.test(code) && !isShown) return { is: "answer", ...(SENT.test(code) ? { form: true } : {}), ...more };
   return isShown && brings > 1 && !ASKED.test(code) ? { is: "bundle" } : undefined;
-}
-
-/** The tables of the database that the code writes in: `INSERT INTO products (name) VALUES (…)`. */
-function savesIn(code: string): OnTheWeb["saves"] {
-  const found = CHANGES.map(([how, words]) => ({ how, tables: Array.from(code.matchAll(words), ([, table]) => table) })).filter(({ tables }) => tables.length);
-  const tables = [...new Set(found.flatMap((f) => f.tables))].slice(0, 9);
-  return tables.length ? { how: found.length === 1 ? found[0].how : "changes", tables } : undefined;
 }
 
 /**

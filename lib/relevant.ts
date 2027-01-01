@@ -7,6 +7,7 @@ import { type Saving, savingFiles } from "./saving.ts";
 import { isSecretFile } from "./secrets.ts";
 import { toolOf } from "./famous-files.ts";
 import { behindThePages, isDrawn, isNoPage, placeInSite, showingOf } from "./showing.ts";
+import { savesOf } from "./sql.ts";
 import type { CodeSymbol, RepoFile, RepoMap } from "./types.ts";
 import { cutAtCapitals, cutNamesIn, nameOfFile, writtenAs } from "./words.ts";
 
@@ -295,9 +296,10 @@ export function wordIndex(map: RepoMap): WordIndex {
     const said = [asSaid(forFolder ? wholeWordsIn(folder) : whole), asSaid(wholeWordsIn(parts.at(forFolder ? -2 : -1) ?? ""))];
     const inside = new Map<string, number>();
     for (const s of file.symbols ?? []) for (const w of wordsIn(s.name)) inside.set(w, (inside.get(w) ?? 0) + 1);
-    // A page in plain PHP has no functions with a name. What it writes in the database says what it does: add a user, change an order.
+    // A page in plain PHP has no functions with a name, and a window can be called "Form3". What it writes in the database says what it does: add a user, change an order.
     // The table "user_groups" is about groups.
-    if (file.web?.saves) for (const w of [IN_THE_DATABASE[file.web.saves.how], ...file.web.saves.tables.map((table) => table.replace(/^tbl_?/i, ""))].flatMap((name) => wordsIn(name).slice(-1))) inside.set(w, (inside.get(w) ?? 0) + 1);
+    const saves = savesOf(file);
+    if (saves) for (const w of [IN_THE_DATABASE[saves.how], ...saves.tables.map((table) => table.replace(/^tbl_?/i, ""))].flatMap((name) => wordsIn(name).slice(-1))) inside.set(w, (inside.get(w) ?? 0) + 1);
     if (file.web?.login) for (const w of ["login", "password"]) inside.set(w, (inside.get(w) ?? 0) + 8);
     return { file, name: new Set(name), title: said[0], folder: said[1], folders: new Set(parts.flatMap(wordsIn)), inside };
   });

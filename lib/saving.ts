@@ -2,6 +2,7 @@
 // writes it. "How is data saved?" is about them, and not about "store.js", which a page keeps in memory until you close it.
 import { isSupporting, isTest } from "./files.ts";
 import type { RepoFile, RepoMap } from "./types.ts";
+import { type Saves, savesOf } from "./sql.ts";
 import { cutAtCapitals, nameOfFile } from "./words.ts";
 
 export interface Saving {
@@ -29,6 +30,8 @@ const DATABASES: Record<string, RegExp> = {
   swift: /^(CoreData|SwiftData|RealmSwift|GRDB|SQLite)$/,
   dart: /^(sqflite|cloud_firestore|firebase_database|hive|hive_flutter|isar|drift|shared_preferences)$/,
 };
+/** In C# and Visual Basic only a longer name says it: "System.Data.SqlClient". */
+const DATABASES_OF_NET = /^(System\.Data\.(SqlClient|OleDb|Odbc|SQLite|SqlServerCe|OracleClient)|Microsoft\.Data\.Sql\w+|MySql\.Data|MySqlConnector|Oracle\.(ManagedDataAccess|DataAccess)|Npgsql|Dapper|MongoDB)\b/i;
 /** Frameworks with a database of their own, which their files don't name. There the place of a file tells, or its name. */
 const BY_PLACE: Record<string, RegExp> = {
   python: /(^|\/)models(\.py|\/[^/]+\.py)$/,
@@ -49,7 +52,7 @@ const ENTITY = /^((jakarta|javax)\.persistence|org\.hibernate|androidx\.room)\b/
 const WORKS_FOR = /(Service|Servlet|Controller|Config|Configuration|Manager|Util|Utils|Helper|Factory|Listener|Main|App|Application|Test)(Impl)?$/;
 
 /** "It adds to the table scores." */
-const writes = ({ how, tables }: NonNullable<NonNullable<RepoFile["web"]>["saves"]>) =>
+const writes = ({ how, tables }: Saves) =>
   tables.length > 2 ? `It ${how} ${tables.length} tables of the database.` : `It ${how} the table${tables.length > 1 ? "s" : ""} ${tables.join(" and ")}.`;
 /** Cutting a name into words takes longest, so most files are out before that. */
 const isCalledDatabase = (name: string) => /db|database|mongo|prisma|sql/i.test(name) && NAMED_SO.test(cutAtCapitals(name).toLowerCase());
@@ -60,7 +63,7 @@ const languageOf = ({ language }: RepoFile) => ({ typescript: "javascript", tsx:
 export function savingFiles(map: RepoMap): Map<string, Saving> {
   const saving = new Map<string, Saving>();
   for (const file of map.files) {
-    const { path, web } = file;
+    const { path, web } = file, saves = savesOf(file);
     if (!file.bytes || file.made || file.library || /\.d\.[cm]?ts$/.test(path) || isSupporting(path) || isTest(path)) continue;
     const language = languageOf(file), packages = DATABASES[language], name = nameOfFile(path).replace(/\.\w+$/, "");
     const isNamedSo = isCalledDatabase(name);
@@ -68,11 +71,11 @@ export function savingFiles(map: RepoMap): Map<string, Saving> {
     const add = (does: string, tells = 1) => saving.set(path, { does, tells: NOW_AND_THEN.test(path) ? 0.2 : /\.[jt]sx$/.test(path) ? 0.3 : isNamedSo ? 1.3 : tells });
     if (TABLES.test(path)) add("It lists the tables of the database.");
     else if (web?.is === "connection") add(CONNECTS, 1.3);
-    else if ((packages && file.external.some((name) => packages.test(name))) || BY_PLACE[language]?.test(path)) {
+    else if ((packages && file.external.some((name) => packages.test(name))) || (/^(c_sharp|visual_basic)$/.test(language) && file.imports.some((name) => DATABASES_OF_NET.test(name))) || BY_PLACE[language]?.test(path)) {
       const does = [name, path.split("/").at(-2) ?? ""].map((word) => JOBS.find(([job]) => job.test(lastWord(word)))?.[1]).find(Boolean)
-        ?? (isNamedSo ? CONNECTS : ENTITY.test(file.external.join("\n")) && !WORKS_FOR.test(name) ? DESCRIBES : WORKS);
+        ?? (isNamedSo ? CONNECTS : saves ? writes(saves) : ENTITY.test(file.external.join("\n")) && !WORKS_FOR.test(name) ? DESCRIBES : WORKS);
       add(does, does === WORKS ? 0.8 : does === DESCRIBES ? 0.9 : does === CONNECTS ? 1.3 : 1);
-    } else if (web?.saves) add(writes(web.saves), 0.8);
+    } else if (saves) add(writes(saves), 0.8);
   }
   if (saving.size) for (const file of map.files) {
     if (!saving.has(file.path) && file.parsedBy !== "none" && file.bytes && !file.made && !file.library && isCalledDatabase(nameOfFile(file.path).replace(/\.\w+$/, "")) && !isSupporting(file.path) && !isTest(file.path)) saving.set(file.path, { does: WORKS, tells: 1.1 });

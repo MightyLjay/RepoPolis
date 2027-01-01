@@ -18,6 +18,7 @@ import { LoadedByName } from "./php-by-name.ts";
 import { PartsOfPages } from "./php-pages.ts";
 import { VisualBasic } from "./visual-basic.ts";
 import { onScreen } from "./screens.ts";
+import { savesInProgram } from "./sql.ts";
 import { drawsWithReact } from "./symbols.ts";
 import type { District, Edge, RepoFile, RepoMap, SourceFile } from "./types.ts";
 import { isReadme, nameOfFile } from "./words.ts";
@@ -151,6 +152,8 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
   for (const { source, language } of read) {
     const file = byPath.get(source.path)!, web = language === "php" ? parts.onTheWeb(file, source.content, linked.has(file.path)) : undefined;
     if (web) file.web = web;
+    const saves = file.made || file.parsedBy === "none" ? undefined : savesInProgram(language, source.content);
+    if (saves) file.saves = saves;
   }
 
   // Busy roads: how many files lead to each file.

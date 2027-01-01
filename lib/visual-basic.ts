@@ -19,6 +19,10 @@ const ENDS = /^End[ \t]{1,9}(Class|Module|Structure|Interface|Enum|Sub|Function)
 const WITHOUT_A_NAME = /\b(Sub|Function)[ \t]{0,9}\([^()\n]{0,300}\)(?:[ \t]{1,9}As[ \t]{1,9}[\w.]{1,100})?[ \t]*$/i;
 const KINDS: Record<string, FoundSymbol["kind"]> = { sub: "function", function: "function", interface: "type", enum: "type" };
 
+/** "Imports System.IO, MySql.Data.MySqlClient" and "Imports Excel = Microsoft.Office.Interop.Excel". */
+export const importsInVisualBasic = (content: string): string[] =>
+  [...new Set(Array.from(content.matchAll(/^[ \t]*Imports[ \t]{1,9}([^\n']{1,500})/gim), ([, names]) => names.split(",").map((name) => /^(?:\w{1,100}\s{0,9}=\s{0,9})?([A-Za-z_][\w.]{0,200})$/.exec(name.trim())?.[1] ?? "")).flat().filter(Boolean))];
+
 const DEEPEST = 40;
 
 export function readVisualBasic(content: string): CodeSymbol[] {

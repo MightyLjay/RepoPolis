@@ -51,6 +51,8 @@ export class Resolver {
   private namespaces?: Map<string, string>;
   /** Every start of one of our namespaces: "Acme" and "Acme.Shop" for "Acme.Shop.Data". */
   private namespaceStarts?: Set<string>;
+  /** The names that programs in Visual Basic give to their own code. */
+  private ownBasic?: Set<string>;
 
   constructor(sources: SourceFile[]) {
     this.sources = sources;
@@ -102,6 +104,8 @@ export class Resolver {
         return this.cFamily(spec, from);
       case "c_sharp":
         return this.cSharp(spec);
+      case "visual_basic":
+        return this.visualBasic(spec);
       case "php":
         return this.php(spec, from);
       case "dart":
@@ -386,6 +390,13 @@ export class Resolver {
     const isOurs = hit && (!system || name.includes("/") || /^(.*\/)?(include|inc|src|lib)\/[^/]+$|^[^/]+$/.test(hit));
     if (isOurs) return { kind: "file", to: hit };
     return system ? { kind: "external", name } : null;
+  }
+
+  /** Visual Basic finds the project's own files by name, so only the packages of others count. "Imports Shop.My.Resources" is the project's own. */
+  private visualBasic(spec: string): Resolution {
+    this.ownBasic ??= new Set(this.sources.flatMap(({ path, content }) => (/\.vbproj$/i.test(path) ? [path.split("/").at(-1)!.replace(/\.\w+$/, "").replace(/\W/g, "_"), /<RootNamespace>([^<.]{1,200})/.exec(content)?.[1] ?? ""] : /\.vb$/i.test(path) ? Array.from(content.matchAll(/^[ \t]*Namespace[ \t]{1,9}(\w{1,200})/gim), ([, name]) => name) : []).map((name) => name.toLowerCase())));
+    const name = spec.split(".")[0];
+    return this.ownBasic.has(name.toLowerCase()) ? null : { kind: "external", name };
   }
 
   /** C# doesn't care about folders: `using Shop.Data` means every file that says `namespace Shop.Data`. */

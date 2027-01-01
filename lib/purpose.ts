@@ -8,6 +8,7 @@ import { pageByFile, pageByFolder } from "./file-routes.ts";
 import { jobInDjango, jobOf } from "./jobs.ts";
 import { mainSymbol, outerSymbols, withOwners } from "./opening.ts";
 import { isSecretFile } from "./secrets.ts";
+import type { Saves } from "./sql.ts";
 import type { CodeSymbol, RepoFile, RepoMap } from "./types.ts";
 import { asOneWord, cutAtCapitals, isReadme, nameOfFile, startsAsOneWord } from "./words.ts";
 
@@ -153,7 +154,9 @@ function purposeOf(file: RepoFile, roads: Around): Purpose {
   const placed = inGame ?? byPlace(file, roads);
   if (placed && file.opensGame) return { text: `${placed} The game starts here.`, by: "map" };
   if (placed) return { text: placed, by: "map" };
-  const holds = byContents({ ...file, symbols: file.symbols && withOwners(file.symbols) }, roads);
+  const contents = byContents({ ...file, symbols: file.symbols && withOwners(file.symbols) }, roads);
+  // "A window of the app: form3." says little. "It adds to the table books." does.
+  const holds = file.saves && /^(An? |The (code|main)|Draws a part|What it does|Judging|Where the program)/.test(contents) ? `${contents}${inTheDatabase(file.saves)}` : contents;
   return { text: /program starts/.test(holds) ? holds : holds + canRun(file, roads), by: "map" };
 }
 
@@ -413,11 +416,13 @@ function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames, s
   return withName(KINDS.find(([pattern]) => pattern.test(path))?.[1], path) ?? pageOfTheSite(path) ?? atItsAddress(file);
 }
 
+const inTheDatabase = ({ how, tables }: Saves) => ` It ${how} the table${tables.length > 1 ? "s" : ""} ${listed(tables, 3)}.`;
+
 /** A class that a website made with Java runs for an address. "doGet" is what it does when someone opens that, and "doPost" when they send something. */
 /** A file of a site in plain PHP, by what it does when a visitor asks for it. */
 function forVisitors({ path }: RepoFile, { is, form, login, saves }: NonNullable<RepoFile["web"]>, to: RepoFile[]): string {
   const base = baseOf(path), folder = folderOf(path), topic = withFolder(path, base);
-  const database = saves ? ` It ${saves.how} the table${saves.tables.length > 1 ? "s" : ""} ${listed(saves.tables, 3)}.` : "";
+  const database = saves ? inTheDatabase(saves) : "";
   switch (is) {
     case "page": {
       const withForm = login ? " with a form to log in" : form ? " with a form" : "";
