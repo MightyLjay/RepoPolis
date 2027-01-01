@@ -1,6 +1,6 @@
 // A folder from the visitor's own computer: read by a worker, with WebAssembly, and never sent anywhere.
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import type { RepoMap } from "../../lib/types.ts";
 import { ask, expect, expectCity, panel, pickFolder, searchBox, test } from "./browser.ts";
 import { SHOP } from "./project.ts";
@@ -68,6 +68,56 @@ test("a reload forgets the folder, and says why", async ({ page }) => {
   await page.goto("/folder");
   await expect(page.getByRole("heading", { name: "No folder open" })).toBeVisible();
 });
+
+for (const [device, width, height] of [["a small phone", 320, 640], ["a laptop", 1366, 768]] as const) {
+  test(`on ${device}, no name is so long that a part of it can't be read`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height });
+    const spoken = "loaves_of_every_baker_are_kept_apart_until_they_are_paid", typed = "k" + "e".repeat(24) + "p" + "t".repeat(24);
+    await pickFolder(page, info.outputPath("names"), {
+      [`src/${spoken}.py`]: `def ${spoken}_and_then_some():\n    pass\n\ndef bread_${typed}():\n    pass\n`,
+      "src/loaves_of_today.py": `from ${spoken} import ${spoken}_and_then_some\n\ndef loaves_of_${spoken}():\n    pass\n`,
+      [`src/loaves_${typed}.py`]: `"""The loaves of https://example.com/${typed}/${typed}."""\nimport loaves_of_today\n\ndef loaves_${typed}():\n    """Bakes https://example.com/${typed}/${typed}."""\n    pass\n`,
+    });
+    await expectCity(page);
+    await expect(page.getByRole("img", { name: /^A 3D city with 3 buildings/ })).toBeVisible(); // Windows leaves out a file whose whole path is too long
+    /** Every line of text that goes on past the edge of its box, where nobody can read it. One that ends in "…" says itself that there's more. */
+    const cutOff = (box: Locator) => box.evaluate((root) => {
+      const edge = root.getBoundingClientRect().right, found: string[] = [], texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      while (texts.nextNode()) {
+        const range = document.createRange(), by = texts.currentNode.parentElement!;
+        if (by.closest("pre, svg, .visually-hidden") || getComputedStyle(by).textOverflow === "ellipsis") continue;
+        range.selectNodeContents(texts.currentNode);
+        if (Array.from(range.getClientRects()).some((line) => line.width > 1 && line.right > edge)) found.push(`${by.className || by.tagName}: ${texts.currentNode.textContent}`);
+      }
+      return found;
+    });
+    const question = "Where are the loaves?", answer = panel(page, question);
+    await ask(page, question);
+    for (const name of [spoken, typed]) await expect(answer.locator(".stop-caption").filter({ hasText: name }).first()).toBeVisible();
+    const stops = await answer.locator(".stop-caption").count();
+    expect.soft(await cutOff(answer), "in the answer").toEqual([]);
+
+    await answer.getByRole("button", { name: "Start the tour" }).click();
+    const card = page.locator(".tour-bar");
+    for (let stop = 1; stop <= stops; stop++) {
+      await expect(card).toContainText(`Stop ${stop} of ${stops}`);
+      expect.soft(await cutOff(card), `at stop ${stop}`).toEqual([]);
+      await card.getByRole("button", { name: stop < stops ? "Next stop" : "Finish" }).click();
+    }
+    await ask(page, `What does loaves_${typed} do?`);
+    await expect(page.locator(".panel .lead").first()).toContainText(typed);
+    expect.soft(await cutOff(page.locator(".panel")), "in an answer that names a function").toEqual([]);
+    for (const name of [spoken, `loaves_${typed}`]) {
+      await searchBox(page).fill(`${name.slice(0, 20)}`);
+      await page.getByRole("option").filter({ hasText: `${name}.py` }).first().click();
+      await expect(panel(page, `${name}.py`)).toBeVisible();
+      expect.soft(await cutOff(page.locator(".panel")), `about ${name}`).toEqual([]);
+    }
+    await page.getByRole("button", { name: "List", exact: true }).click();
+    await page.getByRole("button", { name: "What is each file for?" }).or(page.locator(".file-guide summary")).first().click();
+    expect.soft(await cutOff(page.locator(".list-page")), "in the list").toEqual([]);
+  });
+}
 
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 360, height: 700 } });

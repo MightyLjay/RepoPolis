@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import type { Answer } from "../lib/tour.ts";
 import { DiagramView } from "./diagram.tsx";
-import { LongName } from "./long-name.tsx";
+import { LongName, Sentence } from "./long-name.tsx";
 import { Panel } from "./place-panel.tsx";
 
 interface Props {
@@ -27,7 +27,7 @@ export function AnswerPanel({ answer, names, note, night, stop, onStop, onGo, on
   return (
     <Panel key={answer.question} title={answer.question} isQuestion focus onClose={onClose}>
       {note && <p className="note">{note}</p>}
-      {answer.text.split(/\n+/).map((paragraph, i) => <p key={i} className="lead">{paragraph}</p>)}
+      {answer.text.split(/\n+/).map((paragraph, i) => <p key={i} className="lead"><Sentence text={paragraph} /></p>)}
       {answer.stops.length > 0 && (
         <div className="panel-actions">
           {stop === null && <button type="button" className="primary" onClick={() => onStop(0)}>Start the tour</button>}
@@ -46,7 +46,7 @@ export function AnswerPanel({ answer, names, note, night, stop, onStop, onGo, on
                   <span>
                     <strong><LongName text={s.title} /></strong>
                     {!s.title.endsWith(names.get(s.path)!) && <span className="path"><LongName text={names.get(s.path)!} /></span>}
-                    <span className="stop-caption">{s.caption}</span>
+                    <span className="stop-caption"><Sentence text={s.caption} /></span>
                   </span>
                 </button>
               </li>

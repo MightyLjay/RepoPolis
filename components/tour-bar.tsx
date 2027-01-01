@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { Stop } from "../lib/tour.ts";
-import { LongName } from "./long-name.tsx";
+import { LongName, Sentence } from "./long-name.tsx";
 
 interface Props {
   stops: Stop[];
@@ -60,7 +60,7 @@ export function TourBar({ stops, names, current, onStop, onFinish, onOpenFile, o
           <span className="visually-hidden"> Stop {current + 1} of {stops.length}.</span>
           {!stop.title.endsWith(names.get(stop.path)!) && <span className="path"><LongName text={names.get(stop.path)!} /></span>}
         </p>
-        <p className="tour-caption">{stop.caption}</p>
+        <p className="tour-caption"><Sentence text={stop.caption} /></p>
       </div>
       <div className="tour-buttons">
         <button type="button" onClick={() => onOpenFile(stop.path)}>Look inside</button>

@@ -173,7 +173,7 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
 .panel h3 { font-size: 1rem; font-weight: 700; }
 .panel h3 .muted { font-weight: 400; }
 .panel .muted { font-size: 0.875rem; }
-.lead { font-size: 1rem; }
+.lead { font-size: 1rem; overflow-wrap: anywhere; }
 .purpose { font-size: 1.0625rem; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 .panel-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .preview { max-width: 100%; max-height: 220px; object-fit: contain; justify-self: start; background: repeating-conic-gradient(var(--paper-2) 0 25%, var(--paper) 0 50%) 0 0 / 16px 16px; border: 1px solid var(--line); border-radius: 8px; }
@@ -196,7 +196,7 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
 .floor .swatch { margin-right: 7px; }
 .floor code { flex: 1; min-width: 0; font-size: 0.875rem; overflow-wrap: anywhere; } /* a long name goes on, because its end is often what tells it apart */
 .floor .muted { flex: none; font-size: 0.75rem; }
-.floor-about { flex: 0 0 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-bottom: 2px; font-size: 0.84375rem; line-height: 1.35; }
+.floor-about { flex: 0 0 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-bottom: 2px; font-size: 0.84375rem; line-height: 1.35; overflow-wrap: anywhere; }
 .floor.inner code { padding-left: 14px; }
 .by-ai { margin-right: 2px; padding: 0 4px; border: 1px solid; border-radius: 4px; font-size: 0.6875rem; font-weight: 700; text-decoration: none; }
 
@@ -218,10 +218,10 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
 .city-start { z-index: 1; margin-top: auto; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .city-start button { min-height: 48px; padding: 10px 22px 8px; border-radius: 24px; font-size: 1rem; font-weight: 700; white-space: nowrap; box-shadow: var(--shadow); }
 .explain { justify-self: start; min-height: 44px; }
-.explanation { padding: 14px 16px 12px; background: var(--lamplight); border-radius: 10px; }
+.explanation { padding: 14px 16px 12px; background: var(--lamplight); border-radius: 10px; overflow-wrap: anywhere; }
 .explanation h3 { font-size: 1.1875rem; font-weight: 800; }
 .explanation dl { display: grid; gap: 8px; margin-top: 2px; font-size: 0.9375rem; }
-.explanation dt { font-size: 0.875rem; font-weight: 600; overflow-wrap: anywhere; }
+.explanation dt { font-size: 0.875rem; font-weight: 600; }
 .diagram { margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
 /* When there's more to the side, that side has a shadow. It lies still, and a cover in the panel's own colour moves over it at the end. */
 .diagram > div { overflow-x: auto; background: linear-gradient(to right, var(--paper) 40%, transparent) left / 28px 100% local, linear-gradient(to left, var(--paper) 40%, transparent) right / 28px 100% local, linear-gradient(to right, color-mix(in srgb, var(--ink) 35%, transparent), transparent) left / 14px 100% scroll, linear-gradient(to left, color-mix(in srgb, var(--ink) 35%, transparent), transparent) right / 14px 100% scroll; background-repeat: no-repeat; }
@@ -241,9 +241,9 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
 .stops button[aria-current] { background: var(--lamplight); }
 /* A ring as well, so the current stop doesn't depend on colour alone. */
 .stops button[aria-current] .stop-number { outline: 2px solid var(--ink); outline-offset: 2px; }
-.stops strong { display: block; font-size: 1rem; font-weight: 700; }
+.stops strong { display: block; font-size: 1rem; font-weight: 700; overflow-wrap: anywhere; }
 .stops .path { display: block; }
-.stop-caption { display: block; margin-top: 3px; color: var(--muted); }
+.stop-caption { display: block; margin-top: 3px; color: var(--muted); overflow-wrap: anywhere; }
 .stop-number { flex: none; display: inline-grid; place-items: center; width: 1.625rem; height: 1.625rem; padding-top: 2px; border-radius: 50%; background: var(--lamp); color: #1c1300; font-size: 0.875rem; font-weight: 800; }
 .tour-bar { position: absolute; z-index: 4; left: 50%; bottom: 18px; translate: -50%; width: min(37.5rem, calc(100vw - 24px)); display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 16px 18px 14px; background: var(--paper); border-radius: 16px; box-shadow: var(--shadow); }
 .explorer:has(.panel) .tour-bar { left: calc((100% - var(--panel) - 14px) / 2); width: min(37.5rem, calc(100vw - var(--panel) - 64px)); }
@@ -251,8 +251,8 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
 .tour-progress span { flex: 1; height: 4px; border-radius: 2px; background: var(--line); }
 .tour-progress .done { background: var(--lamp); }
 .tour-title { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; font-size: 1.1875rem; }
-.tour-title strong { font-weight: 800; }
-.tour-caption { margin-top: 6px; max-height: 26dvh; overflow-y: auto; font-size: 1rem; } /* the building has to stay in sight above it */
+.tour-title strong { min-width: 0; font-weight: 800; overflow-wrap: anywhere; }
+.tour-caption { margin-top: 6px; max-height: 26dvh; overflow-y: auto; font-size: 1rem; overflow-wrap: anywhere; } /* the building has to stay in sight above it */
 .tour-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .tour-buttons .primary { margin-left: auto; } /* with large text on a phone it goes to a line of its own */
 .tour-buttons button { white-space: nowrap; }
