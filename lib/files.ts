@@ -186,13 +186,15 @@ export const pluginsIn = ({ repo, files }: Pick<RepoMap, "repo" | "files">) => p
 /**
  * Like `isSupporting`, and it also knows the plugins of a game and the website about a library: Retrofit's holds 678 files, more than its code.
  * In other projects the website is the product. Then nothing outside it has the name of the project, as "Retrofit.java"
- * does, and it holds no settings of Docusaurus, which only makes sites with documentation.
+ * does, no example takes in the project by its name, and it holds no settings of Docusaurus, which only makes sites with documentation.
  */
 export function besideTheCode({ repo, files }: Pick<RepoMap, "repo" | "files">): (path: string) => boolean {
   const name = plainName(repo.name), isPlugin = pluginsOf(files, name);
   if (isPlugin) return (path) => isSupporting(path) || isPlugin(path);
   if (!files.some((f) => WEBSITE.test(f.path))) return isSupporting;
-  const isAbout = files.some(({ path, parsedBy }) =>
+  // import { initTRPC } from "@trpc/server", in "examples/minimal/server/index.ts"
+  const isOwn = (taken: string) => taken.split("/", 2).some((part, i) => (i === 0 || taken.startsWith("@")) && plainName(part) === name);
+  const isAbout = files.some(({ path, parsedBy, imports }) => /^examples?\//i.test(path) && !!name && imports.some((i) => !i.startsWith(".") && isOwn(i))) || files.some(({ path, parsedBy }) =>
     WEBSITE.test(path) ? /^[^/]+\/docusaurus\.config\.\w+$/.test(path) : parsedBy !== "none" && !isSupporting(path) && plainName(path.replace(/\.[^./]+$/, "")) === name);
   return isAbout ? (path) => isSupporting(path) || WEBSITE.test(path) : isSupporting;
 }

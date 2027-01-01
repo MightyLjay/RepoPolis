@@ -349,9 +349,11 @@ function doorForOthers(map: RepoMap, door: RepoFile, doors: RepoFile[], isBeside
     .filter((f) => of(f).examples >= 3 || (of(f).tests >= 3 && of(f).tests > of(f).code && depth(f) <= depth(door) && !opened.has(f.path)))
     .sort((a, b) => Number(isInOwn(b, map)) - Number(isInOwn(a, map)) || of(b).examples - of(a).examples || of(b).tests - of(a).tests)[0];
   if (!best || best === door || (isInOwn(door, map) && !isInOwn(best, map))) return undefined;
-  // Of two doors that examples use, the one with the project's own name or closest to the top is the main one.
-  if (of(door).examples >= 3 && isInOwn(door, map) === isInOwn(best, map) && depth(door) <= depth(best)) return undefined;
-  return of(best).examples + of(best).tests > of(door).examples + of(door).tests ? best : undefined;
+  // Of two doors that examples use, the one with the project's own name or closest to the top is the main one. tRPC has a package for
+  // the server, one for the browser and one for each toolkit, all at the same height. Most examples and tests take in the one for the server.
+  const all = (f: RepoFile) => of(f).examples + of(f).tests, isClear = depth(door) === depth(best) && of(best).examples > of(door).examples && all(best) > all(door) * 2;
+  if (of(door).examples >= 3 && isInOwn(door, map) === isInOwn(best, map) && depth(door) <= depth(best) && !isClear) return undefined;
+  return all(best) > all(door) ? best : undefined;
 }
 
 /**
@@ -514,11 +516,13 @@ export function highlightsTour(map: RepoMap): Answer {
     if (file && !stops.some((s) => s.path === file.path)) stops.push({ path: file.path, title, caption: [caption, whereElse(map, file)].filter(Boolean).join(" ") });
   };
 
+  const door = frontDoor(map, code, leaving, beside), start = door?.file;
   // Zod's top folder only has a link to its readme, which lies in "packages/zod". The one in "packages/tsc" says nothing about Zod.
-  const readme = map.files.filter(isReadme).sort((a, b) => Number(isOwnReadme(b, map)) - Number(isOwnReadme(a, map)) || depth(a) - depth(b) || a.path.length - b.path.length)[0]; // "readme.md" before "readme_zh-CN.md"
+  // And Redux Toolkit's is in "packages/toolkit", with the code. The one in "docs" says how to write the documents.
+  const tells = (f: RepoFile) => (isOwnReadme(f, map) ? 3 : beside(f.path) ? 0 : start?.path.startsWith(`${dirOf(f.path)}/`) ? 2 : 1);
+  const readme = map.files.filter(isReadme).sort((a, b) => tells(b) - tells(a) || depth(a) - depth(b) || a.path.length - b.path.length)[0]; // "readme.md" before "readme_zh-CN.md"
   add(readme, "The welcome sign", "The readme. It says what the project is for and how to run it, so start here.");
 
-  const door = frontDoor(map, code, leaving, beside), start = door?.file;
   if (door) add(door.file, "The front door", `${[door.why, inOwnWords(door.file)].filter(Boolean).join(" ")}${leaving.get(door.file.path) ? ` It leads to ${count(leaving.get(door.file.path)!, "other place")}.` : ""}`);
 
   // Protocol code that a tool made can be used by everything, but nobody reads or changes it. Some projects have nothing else.

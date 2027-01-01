@@ -134,6 +134,10 @@ test("a note for whoever reads the code with a tool isn't what its author says a
   assert.equal(await about("This file is not used to build this module. It is only used during editing."), undefined);
   assert.equal(await about("LLM/AI Agent: documentation is available in llm-docs."), undefined);
   assert.match((await about("This file passes on everything that other packages may use."))!, /^This file passes on/);
+  // Redux Toolkit says this about one line with an import, and tRPC puts a warning on top.
+  assert.equal(await about("This must remain here so that the build script does not have to import this into each file."), undefined);
+  assert.equal(await about("DO NOT IMPORT FROM THIS FILE."), undefined);
+  assert.match((await about("This must be the first code that runs in the shop."))!, /^This must be the first code/);
 });
 
 test("a project that's too big for one map keeps its readme and the files that name its packages", () => {
@@ -163,6 +167,25 @@ test("Next.js starts at the command that people run, and its tour at its own rea
   };
   assert.equal((await stop("The front door", files, "next.js"))?.path, "packages/next/src/bin/next.ts");
   assert.equal((await stop("The welcome sign", files, "next.js"))?.path, "packages/next/README.md");
+});
+
+test("the tour of a library starts at the package that its examples use, and not at the website about it", async () => {
+  const use = (...names: string[]) => names.map((name) => `import { ${name} } from "@trpc/${name}";\n`).join("") + "export const app = 1;\n";
+  const pack = (name: string, more = "") => ({ [`packages/${name}/package.json`]: `{ "name": "@trpc/${name}", "main": "src/index.ts" }`, [`packages/${name}/src/index.ts`]: `${more}export { ${name} } from "./${name}";\n`, [`packages/${name}/src/${name}.ts`]: `export function ${name}() {}\n` });
+  const site = { "www/src/routes/__root.tsx": 'import { Outlet } from "@tanstack/react-router";\nimport { Top } from "../top";\nexport const Route = () => <><Top /><Outlet /></>;\n', "www/src/top.tsx": "export function Top() {\n  return <h1>Shop</h1>;\n}\n" };
+  const packages = { ...pack("query", 'export * from "./links";\nexport * from "./cache";\n'), "packages/query/src/links.ts": "export const links = 1;\n", "packages/query/src/cache.ts": "export const cache = 1;\n", ...pack("server") };
+  const examples = many(9, (i) => [`examples/shop${i}/index.ts`, use(...(i < 4 ? ["query", "server"] : ["server"]))]);
+  assert.equal((await stop("The front door", { ...site, ...packages, ...examples }, "trpc"))?.path, "packages/server/src/index.ts");
+  // Without examples that use the project by its name, the website is the project.
+  assert.equal((await stop("The front door", { ...site, ...packages }, "trpc"))?.path, "www/src/routes/__root.tsx");
+});
+
+test("without a readme at the top, the tour starts at the one beside the code", async () => {
+  const files = { "docs/README.md": "# How to write the docs\n", "examples/shop/README.md": "# Shop\n", "packages/toolkit/README.md": "# Redux Toolkit\n", "packages/toolkit/src/index.ts": 'export * from "./slice";\n', "packages/toolkit/src/slice.ts": "export function slice() {}\n", "packages/codemods/README.md": "# Codemods\n" };
+  assert.equal((await stop("The welcome sign", files, "redux-toolkit"))?.path, "packages/toolkit/README.md");
+  // The one at the top is always about the whole project.
+  assert.equal((await stop("The welcome sign", { ...files, "README.md": "# Redux Toolkit\n" }, "redux-toolkit"))?.path, "README.md");
+  assert.equal((await stop("The welcome sign", { "docs/README.md": "# Notes\n", "main.py": "def main():\n    pass\n" }))?.path, "docs/README.md");
 });
 
 test("libraries by other people that a C project builds itself aren't its own code", async () => {

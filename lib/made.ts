@@ -16,6 +16,7 @@ const SAYS_SO = [
   /^@?(auto(matically)?[- ]?)?generated( file| code| automatically)?( (by|from|with|using|during|on)\b|\s?[^\w\s]|$)/i,
   /^(\W*(this|the|these|contents? of|all|source|configuration|config|file|code|module|class|types?|schema)\b)+ (is |are |was |were |has been |have been )?(an? )?(auto(matically)?[- ]?)?generated( automatically| file| code)?( (by|from|with|using|via|on|and)\b|[.,;!]|$)/i,
   /^this file has been converted from https?:/i,
+  /\((auto[- ]?)?generated( file| code)?\)\W*$/i,
   /\bdo not (edit|modify|change)( (this|the) file)?( manually| by hand| directly)?(:|\W*$)|\bfile should not be edited\b/i,
 ];
 

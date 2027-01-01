@@ -1002,6 +1002,7 @@ test("a folder's sign writes a name the way people know it", () => {
   assert.equal(plainFolderName("My Game/Assets"), "Assets");
   assert.equal(plainFolderName("web/assets/scripts"), "Helper scripts");
   assert.equal(plainFolderName("2D Movement/Assets/Prefabs2D"), "Prefabs2D");
+  assert.deepEqual(["www", "shop/public_html", "Shop.Web/wwwroot"].map(plainFolderName), ["Website", "Shop: website", "Shop Web: public files"]);
 });
 
 test("the search list finds a name the way people paste or say it", async () => {
