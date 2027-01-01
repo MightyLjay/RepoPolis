@@ -27,9 +27,37 @@ test("questions also come from classes and pages that are called after what they
 });
 
 test("a name that makes no good question gives none", async () => {
-  const names = ["check_sorted", "add_btn", "update", "move_left", "load_tmp", "draw_xyz", "handle_click", "read_int", "insert_stu", "set_color", "open_add_window", "draw_bombing"];
+  const names = ["check_sorted", "add_btn", "update", "move_left", "load_tmp", "draw_xyz", "handle_click", "read_int", "insert_stu", "set_color", "open_add_window", "draw_bombing", "move_back", "remove_front", "insert_after", "plot_tree_interactive"];
   const small = await mapOf({ "tools.py": names.map((name) => `def ${name}():\n    return 1\n`).join("\n") });
   assert.deepEqual(suggestQuestions(small), []);
+});
+
+test("a part of the screen that's called after a thing isn't something you do", async () => {
+  const site = { "src/IssueCard.js": "export function IssueCard() {\n  return <p>1</p>;\n}\n", "src/LikeCounter.jsx": "export default function LikeCounter() {\n  return <p>1</p>;\n}\n", "src/store.js": "export function addPatient() {}\n" };
+  assert.deepEqual(suggestQuestions(await mapOf(site)), ["How is a patient added?"]);
+  // A bank does issue a card.
+  assert.deepEqual(suggestQuestions(await mapOf({ "bank.py": "def issue_card():\n    return 1\n" })), ["How is a card issued?"]);
+});
+
+test("a question with a tour of several places comes before one that leads to a single file", async () => {
+  const bank = {
+    "app/errors.ts": "export function showErrors() {}\nexport class TooLittleError {}\n",
+    "app/payment.ts": 'import { payNow } from "./pay-by-card.ts";\nexport function startPayment() { payNow(); }\n',
+    "app/pay-by-card.ts": 'import { checkout } from "./checkout.ts";\nexport function payNow() { checkout(); }\n',
+    "app/checkout.ts": "export function checkout() {}\n",
+    ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`app/part${i}.ts`, `export function part${i}() {}\n`])),
+  };
+  assert.deepEqual(suggestQuestions(await mapOf(bank)).slice(0, 2), ["How are payments handled?", "How are errors handled?"]);
+});
+
+test("a project isn't asked about something that only shares a word with it", async () => {
+  const others = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`sorts/sort_${i}.py`, `def sort_${i}():\n    return ${i}\n`]));
+  const asked = async (files: Record<string, string>) => suggestQuestions(await mapOf({ ...others, ...files }), 11).join(" ");
+  // A session with a database isn't a login, a page rank isn't a page, and some libraries only read SQL.
+  assert.doesNotMatch(await asked({ "orm/session.py": "class Session:\n    def exec(self):\n        pass\n" }), /logging in/);
+  const inMemory = Object.fromEntries(["rank", "table", "fault"].map((name) => [`memory/page_${name}.py`, `def page_${name}():\n    return 1\n\ndef next_page():\n    return 2\n`]));
+  assert.doesNotMatch(await asked({ ...inMemory, "games/window.py": "import tkinter as tk\nclass Board(tk.Tk):\n    def draw(self):\n        pass\n" }), /pages/);
+  assert.doesNotMatch(await asked({ "sql/dates.py": "def read_sql():\n    return 1\n", "sql/times.py": "def sql_time():\n    return 1\n" }), /data saved/);
 });
 
 test("a project that the usual questions fit keeps them, and a game isn't asked about its pages", async () => {

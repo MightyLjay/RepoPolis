@@ -23,11 +23,15 @@ const THING_TOO = /^(book|record|store)$/;
 /** Other names this short are mostly cut off, such as "stu" for a student. */
 const SHORT = /^(bid|bill|bot|bug|bus|car|cat|day|dog|fee|fly|gem|job|log|map|pet|tag|tax)$/, LETTERS = /^(bmi|csv|gif|gpa|otp|pdf|pin|sms)$/i;
 /** After one of these, a name says how or where: "load_data_from_file". */
-const FROM_HERE = /^(and|as|at|by|for|from|if|in|into|of|on|or|to|using|when|with)$/;
+const FROM_HERE = /^(after|and|as|at|before|between|by|for|from|if|in|into|of|on|or|to|using|when|with)$/;
 /** Words that say too little, are cut short, or are about the parts of a window instead of what the project does. */
-const VAGUE = new Set(("all anim appt arg args array bar base bin bit bits bool box btn button buttons byte bytes callback cell char class cls code component components config connect ctx css current default div double down element elements event events field fields file files flag float form frame " +
-  "func function functions get gui handler header html icon img index init instance int item items json key keys label layout left line list listener loader menu method msg name nav new node nodes num number nums obj object objects old option options page panel param params " +
-  "path props rand random ref result results right row rows self set show start stat state status stop str string strings stuff tab table temp test tests thing things time tmp type uid up val value values var variable variables view widget widgets xml").split(" "));
+const VAGUE = new Set(("all anim appt arg args array back bar base bin bit bits bool bottom box btn button buttons byte bytes callback cell char class cls code component components config connect ctx css current default div double down element elements end event events field fields file files flag float form frame front " +
+  "func function functions get gui handler head header html icon img index init instance int item items json key keys label layout left line list listener loader menu method middle msg name nav new node nodes num number nums obj object objects old option options page panel param params " +
+  "path props rand random rear ref result results right row rows self set show start stat state status stop str string strings stuff tab table tail temp test tests thing things time tmp top type uid up val value values var variable variables view widget widgets xml").split(" "));
+/** "plot_tree_interactive" says how, after the thing. */
+const SAYS_HOW = /(?<!^(arch|dr|h|ol|nat))ive$|(?:ful|less|ously)$/;
+/** A part of the screen called "IssueCard" is a card for an issue. Nobody issues a card there. */
+const THING_FIRST = /^(Count|Deal|Display|Issue|Like|Place|Play|Record|Return|Share|Store)(?=[A-Z])/;
 /** In a project with more functions than this, a thing has to be in the names of two. Otherwise it's a small part of the whole. */
 const FEW = 40;
 /** Each one looks through every file, and a big project has thousands of functions. */
@@ -44,7 +48,7 @@ function askAbout(name: string, shared?: string, words = partsOf(name)): { quest
   const rest = words.slice(at + 1), end = rest.findIndex((w) => FROM_HERE.test(w));
   const object = end < 0 ? rest : rest.slice(0, end), thing = object.at(-1);
   const isWord = (w: string) => LETTERS.test(w) || SHORT.test(w) || (/^[a-z]{4,}$/.test(w) && /[aeiouy]/.test(w) && !VAGUE.has(w) && (!DONE.has(w) || THING_TOO.test(w)));
-  if (!thing || object.length > 2 || !object.every(isWord) || /ed$|(?<!^(book|build|draw|list|meet|paint|rat|r|sett|train))ing$/.test(thing)) return null;
+  if (!thing || object.length > 2 || !object.every(isWord) || /ed$|(?<!^(book|build|draw|list|meet|paint|rat|r|sett|train))ing$/.test(thing) || SAYS_HOW.test(thing)) return null;
   const said = object.map((w) => (LETTERS.test(w) ? w.toUpperCase() : w)).join(" ");
   const many = /[^su]s$/.test(thing), article = many || NOT_COUNTED.test(thing) ? "" : ONLY_ONE.test(thing) || (object[1] && THE_ONE.test(object[0])) ? "the " : /^([aeio]|SMS)/.test(said) ? "an " : "a ";
   return { question: `How ${many ? "are" : "is"} ${article}${said} ${DONE.get(words[at])}?`, verb: words[at], thing: wordsIn(thing).join(" ") };
@@ -56,9 +60,10 @@ export function ownQuestions(map: RepoMap, own: WordIndex["known"], most: number
   let functions = 0;
   for (const { file, name, inside } of own) {
     for (const word of new Set([...name, ...inside.keys()])) named.set(word, (named.get(word) ?? 0) + Math.max(inside.get(word) ?? 0, 1));
-    const pieces = (file.symbols ?? []).filter((s) => s.kind === "function" || s.kind === "method");
+    const drawn = /^(javascript|typescript|tsx|vue|svelte|astro)$/.test(file.language) && THING_FIRST;
+    const pieces = (file.symbols ?? []).filter((s) => (s.kind === "function" || s.kind === "method") && !(drawn && drawn.test(s.name)));
     // A small website often has a page for everything you can do: "add_book.php".
-    const page = askAbout(nameOfFile(file.path).replace(/\..*$/, ""));
+    const page = drawn && drawn.test(nameOfFile(file.path)) ? null : askAbout(nameOfFile(file.path).replace(/\..*$/, ""));
     if (page) ideas.push({ ...page, lines: file.lines });
     functions += pieces.length;
     // In C, the names often start with the same word: "editorInsertRow", "editorMoveCursor".

@@ -527,7 +527,7 @@ export const hasFirstTour = (map: RepoMap, withAi = false) =>
  * the first word and not the second, because "search params" are the end of an address.
  */
 const QUESTIONS: [question: string, subject: string][] = [
-  ["How does logging in work?", "login signin auth authentication password session"],
+  ["How does logging in work?", "login signin auth authentication"],
   ["How are payments handled?", "pay payment checkout billing invoice stripe"],
   ["How are errors handled?", "error exception"],
   ["How is data saved?", "save store storage database db sql persist repository"],
@@ -548,7 +548,7 @@ export function suggestQuestions(map: RepoMap, most = 3): string[] {
   // Only the project's own code. GitHub's "pull request" template doesn't say how requests work.
   const own = wordIndex(map).known.filter(({ file }) => file.parsedBy !== "none" && !file.made && !beside(file.path));
   // In a library for lists or a program for the terminal, "page" and "screen" are about something else when nobody gets to see a page.
-  const showsPages = (question: string) => relevantFiles(map, question).some((m) => m.job === "what people see");
+  const showsPages = (question: string) => relevantFiles(map, question, 3).some((m) => m.job === "what people see");
   const best = (question: string, fits: (path: string) => boolean) => relevantFiles(map, question, 3).find(({ file, does }) => does || (file.parsedBy !== "none" && fits(file.path)))?.score ?? 0;
   // "NoDescriptionsOption" in a file about something else is no place to look for settings. Their file or folder is called after them.
   const hasPlace = (question: string, subjects: string[][][]) => {
@@ -557,12 +557,12 @@ export function suggestQuestions(map: RepoMap, most = 3): string[] {
   };
   // A game has scenes, and its "view" is what the camera sees.
   const isGame = map.files.some((f) => /(^|\/)project\.godot$|\.unity$/.test(f.path));
-  // A shop has a store, and a game about git has repositories. Without a database, only words such as "save" count.
+  // A shop has a store, a game about git has repositories, and some libraries only read SQL. Without a database, only words such as "save" count.
   const saves = wordIndex(map).saving.size > 0;
   const isOnTheWeb = wordIndex(map).answering.size > 0 || own.some(({ name, inside }) => ["http", "respons"].some((w) => name.has(w) || inside.has(w)));
   const scored = QUESTIONS.filter(([, subject]) => !isGame || !subject.startsWith("page")).map(([question, subject]) => {
     const isSaving = subject.startsWith("save");
-    const subjects = subject.split(" ").filter((word) => !isSaving || saves || !/^(store|repository)$/.test(word)).map((words) => words.split("-").map(wordsIn));
+    const subjects = subject.split(" ").filter((word) => !isSaving || saves || !/^(store|repository|sql)$/.test(word)).map((words) => words.split("-").map(wordsIn));
     const isAbout = (has: (word: string) => boolean) => subjects.some(([these, ...not]) => these.every(has) && !not.flat().some(has));
     const about = own.filter(({ file, name, inside }) => !(subject.startsWith("page") && isNoPage(file)) && (isAbout((w) => name.has(w)) || isAbout((w) => name.has(w) || inside.has(w))));
     const isNamed = about.some(({ file, name }) => !FOR_TOOLS.test(nameOfFile(file.path)) && isAbout((w) => name.has(w)));
@@ -572,8 +572,11 @@ export function suggestQuestions(map: RepoMap, most = 3): string[] {
     const paths = new Set(about.map(({ file }) => file.path));
     return { question, score: fits ? best(question, (path) => paths.has(path)) : 0 };
   });
+  // A tour of four places shows more of a project than a single file, even when that file fits its question best.
+  const shown = (question: string) => Math.min(goodMatches(map, question).length, 4) + 1;
   const usual = [...scored, { question: ABOUT_TESTS, score: best(ABOUT_TESTS, (path) => isTest(path) || (wordsIn(path).includes("test") && !isPageAboutTests(path))) }]
     .filter((q) => q.score > 4)
+    .map((q) => ({ ...q, score: q.score * shown(q.question) }))
     .sort((a, b) => b.score - a.score)
     .slice(0, most)
     .map((q) => q.question);

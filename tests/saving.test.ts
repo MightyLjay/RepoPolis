@@ -55,6 +55,15 @@ test("a page in plain PHP says which table it writes in", async () => {
   assert.match(stops.find((s) => s.path === "config.php")!.caption, /^It connects the code to the database\. /);
 });
 
+test("Firebase and Appwrite keep data too, and a date from java.sql isn't a database", async () => {
+  const draw = { "src/Saved.jsx": "export function Saved() { return <p>saved</p>; }\n", "src/format.js": "export function formatData() {}\n" };
+  assert.deepEqual(await names({ ...draw, "src/posts.js": 'import { addDoc, collection } from "firebase/firestore";\nexport function createPost() { addDoc(collection()); }\n', "src/auth.js": 'import { signInWithPopup } from "firebase/auth";\nexport function enter() { signInWithPopup(); }\n' }), ["posts.js"]);
+  assert.deepEqual(await names({ ...draw, "src/api.js": 'import { Databases } from "appwrite";\nexport function createPost() { new Databases(); }\n' }), ["api.js"]);
+  const lesson = { "src/Main.java": "import java.sql.Struct;\nimport java.util.Arrays;\npublic class Main { void run() {} }\n", "src/Pie.java": "import java.sql.Date;\npublic class Pie { Date baked; }\n" };
+  assert.ok(!suggestQuestions(await mapOf(lesson)).includes(asks));
+  assert.ok(suggestQuestions(await mapOf({ ...lesson, "src/Store.java": "import java.sql.*;\npublic class Store { Connection open() { return null; } }\n" })).includes(asks));
+});
+
 test("a shop with a store, or a page that only remembers, doesn't get the question", async () => {
   const other = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`src/part${i}.js`, `export const draw${i} = () => ${i};\n`]));
   const theme = { ...other, "sections/store-availability.js": "export const showStore = () => 1;\n", "src/store.js": "export const store = {};\nexport const useStore = () => store;\n", "src/repository.js": "export const repository = () => 1;\n" };

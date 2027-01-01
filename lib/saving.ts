@@ -21,7 +21,7 @@ const JOBS: [name: RegExp, does: string][] = [
 ];
 /** Packages that a file only uses to save something, and to get it back. */
 const DATABASES: Record<string, RegExp> = {
-  javascript: /^(mongoose|mongodb|mysql2?|pg|pg-promise|postgres|sqlite3|better-sqlite3|mssql|oracledb|sequelize|knex|typeorm|objection|@mikro-orm\/.+|@prisma\/client|drizzle-orm|redbean-node|@nestjs\/(typeorm|mongoose|sequelize)|@libsql\/client|@neondatabase\/serverless|@vercel\/postgres|@planetscale\/database|@electric-sql\/pglite|@supabase\/supabase-js|nedb|lowdb|dexie|idb|idb-keyval|localforage|expo-sqlite|@react-native-async-storage\/async-storage)(\/.+)?$/,
+  javascript: /^(mongoose|mongodb|mysql2?|pg|pg-promise|postgres|sqlite3|better-sqlite3|mssql|oracledb|sequelize|knex|typeorm|objection|@mikro-orm\/.+|@prisma\/client|drizzle-orm|redbean-node|@nestjs\/(typeorm|mongoose|sequelize)|@libsql\/client|@neondatabase\/serverless|@vercel\/postgres|@planetscale\/database|@electric-sql\/pglite|@supabase\/supabase-js|(node-|react-native-)?appwrite|@react-native-firebase\/(firestore|database)|nedb|lowdb|dexie|idb|idb-keyval|localforage|expo-sqlite|@react-native-async-storage\/async-storage)(\/.+)?$/,
   python: /^(sqlite3|sqlalchemy|flask_sqlalchemy|sqlmodel|pymongo|motor|mongoengine|flask_pymongo|psycopg2?|asyncpg|aiosqlite|aiosql|aiomysql|pymysql|MySQLdb|mysql|flask_mysqldb|peewee|tortoise|pony|supabase)\b/,
   java: /^(java\.sql|javax\.sql|(jakarta|javax)\.persistence|org\.hibernate|org\.jooq|org\.mybatis|com\.mongodb|androidx\.room|android\.database|io\.realm)\b/,
   go: /^(database\/sql|gorm\.io\/.+|go\.mongodb\.org\/.+|github\.com\/(jinzhu\/gorm|jmoiron\/sqlx|jackc\/pgx|mattn\/go-sqlite3|go-sql-driver\/mysql|lib\/pq|uptrace\/bun)(\/.+)?)$/,
@@ -30,6 +30,10 @@ const DATABASES: Record<string, RegExp> = {
   swift: /^(CoreData|SwiftData|RealmSwift|GRDB|SQLite)$/,
   dart: /^(sqflite|cloud_firestore|firebase_database|hive|hive_flutter|isar|drift|shared_preferences)$/,
 };
+/** Of these only the whole name says it: an app can use Firebase for its database, or only to log people in. */
+const DATABASES_OF_FIREBASE = /^@?firebase\/(firestore|database)(\/|$)/;
+/** An editor adds "import java.sql.Struct" by itself when someone writes "struct", and a date isn't a database yet. */
+const ONLY_A_TYPE = /^java\.sql\.(Struct|Array|Ref|Date|Time|Timestamp|Types)$/;
 /** In C# and Visual Basic only a longer name says it: "System.Data.SqlClient". */
 const DATABASES_OF_NET = /^(System\.Data\.(SqlClient|OleDb|Odbc|SQLite|SqlServerCe|OracleClient)|Microsoft\.Data\.Sql\w+|MySql\.Data|MySqlConnector|Oracle\.(ManagedDataAccess|DataAccess)|Npgsql|Dapper|MongoDB)\b/i;
 /** Frameworks with a database of their own, which their files don't name. There the place of a file tells, or its name. */
@@ -56,6 +60,10 @@ const writes = ({ how, tables }: Saves) =>
   tables.length > 2 ? `It ${how} ${tables.length} tables of the database.` : `It ${how} the table${tables.length > 1 ? "s" : ""} ${tables.join(" and ")}.`;
 /** Cutting a name into words takes longest, so most files are out before that. */
 const isCalledDatabase = (name: string) => /db|database|mongo|prisma|sql/i.test(name) && NAMED_SO.test(cutAtCapitals(name).toLowerCase());
+const hasOnlyItsTypes = ({ imports }: RepoFile) => {
+  const fromSql = imports.filter((name) => name.startsWith("java.sql"));
+  return fromSql.length > 0 && fromSql.every((name) => ONLY_A_TYPE.test(name));
+};
 const lastWord = (name: string) => cutAtCapitals(name).toLowerCase().split(/[^a-z0-9]+/).filter((word) => word && word !== "impl").at(-1) ?? "";
 const languageOf = ({ language }: RepoFile) => ({ typescript: "javascript", tsx: "javascript", kotlin: "java" })[language as string] ?? language;
 
@@ -71,7 +79,7 @@ export function savingFiles(map: RepoMap): Map<string, Saving> {
     const add = (does: string, tells = 1) => saving.set(path, { does, tells: NOW_AND_THEN.test(path) ? 0.2 : /\.[jt]sx$/.test(path) ? 0.3 : isNamedSo ? 1.3 : tells });
     if (TABLES.test(path)) add("It lists the tables of the database.");
     else if (web?.is === "connection") add(CONNECTS, 1.3);
-    else if ((packages && file.external.some((name) => packages.test(name))) || (/^(c_sharp|visual_basic)$/.test(language) && file.imports.some((name) => DATABASES_OF_NET.test(name))) || BY_PLACE[language]?.test(path)) {
+    else if ((packages && file.external.some((name) => packages.test(name) && !(name === "java.sql" && hasOnlyItsTypes(file)))) || (language === "javascript" && file.imports.some((name) => DATABASES_OF_FIREBASE.test(name))) || (/^(c_sharp|visual_basic)$/.test(language) && file.imports.some((name) => DATABASES_OF_NET.test(name))) || BY_PLACE[language]?.test(path)) {
       const does = [name, path.split("/").at(-2) ?? ""].map((word) => JOBS.find(([job]) => job.test(lastWord(word)))?.[1]).find(Boolean)
         ?? (isNamedSo ? CONNECTS : saves ? writes(saves) : ENTITY.test(file.external.join("\n")) && !WORKS_FOR.test(name) ? DESCRIBES : WORKS);
       add(does, does === WORKS ? 0.8 : does === DESCRIBES ? 0.9 : does === CONNECTS ? 1.3 : 1);
