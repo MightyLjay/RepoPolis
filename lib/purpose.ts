@@ -7,6 +7,7 @@ import { filesByUse } from "./city/floors.ts";
 import { pageByFile, pageByFolder } from "./file-routes.ts";
 import { fixedJobOf, jobInDjango, jobOf } from "./jobs.ts";
 import { isAnyTitle, mainSymbol, outerSymbols, withOwners } from "./opening.ts";
+import { isFromFlutter, jobInFlutter } from "./platforms.ts";
 import { isSecretFile } from "./secrets.ts";
 import type { Saves } from "./sql.ts";
 import type { CodeSymbol, RepoFile, RepoMap } from "./types.ts";
@@ -145,6 +146,12 @@ export function nextToExplain(files: RepoFile[], isDone: (path: string) => boole
 const isStyle = ({ language }: RepoFile) => ["css", "scss", "less"].includes(language);
 
 function purposeOf(file: RepoFile, roads: Around): Purpose {
+  if (!isFromFlutter(file) || isReadme(file)) return purposeByItself(file, roads);
+  const text = jobInFlutter(file.path) ?? purposeByItself(file, roads).text;
+  return { text: / in every /.test(text) ? text : `${text} Flutter puts this file in every project.`, by: "map" };
+}
+
+function purposeByItself(file: RepoFile, roads: Around): Purpose {
   if (file.library) return { text: `A library by other people, copied into this project: ${file.library}.`, by: "map" };
   const inGame = inAGame(file.path, roads.game);
   // "manifest.json" is about something else in a game than on a website.
@@ -162,7 +169,7 @@ function purposeOf(file: RepoFile, roads: Around): Purpose {
 }
 
 /** What the author wrote about a file. The title of a page or a document isn't a sentence, so that one gets a sentence around it. */
-export const authorsWords = (file: RepoFile) => ((["markdown", "html", "notebook"].includes(file.language) && pageRole(file.path) !== "part") || file.library || byName(file) ? undefined : file.about);
+export const authorsWords = (file: RepoFile) => ((["markdown", "html", "notebook"].includes(file.language) && pageRole(file.path) !== "part") || file.library || isFromFlutter(file) || byName(file) ? undefined : file.about);
 
 /** True for a file with a name that means the same in every project, such as a licence or the settings of a tool. */
 export const hasFixedJob = (file: RepoFile) => !!byName(file);
@@ -179,7 +186,7 @@ function byName({ path, language, starter, setsUp }: RepoFile): string | undefin
   const isDocument = ["markdown", "text", "html", "other"].includes(language);
   if (starter && isReadme({ path })) return `The readme that ${starter} puts in every new project. It says little or nothing about this one.`;
   // Angular and Ruby on Rails also write one for each new part that someone adds.
-  if (starter) return `The test that ${starter} ${/^(Angular|Ruby)/.test(starter) && !/(^|\/)app\.[^/]+$/.test(path) ? "writes for every new part of an app" : "puts in every new project"}. It says little or nothing about this one.`;
+  if (starter && isTest(path)) return `The test that ${starter} ${/^(Angular|Ruby)/.test(starter) && !/(^|\/)app\.[^/]+$/.test(path) ? "writes for every new part of an app" : "puts in every new project"}. It says little or nothing about this one.`;
   if (isDocument && /^readme/.test(name)) return path.includes("/") ? "Introduces this folder: what's in it and how to use it." : `Introduces the project: what it is${setsUp ? " and how to run it" : ""}. Start here.`;
   if (WORKFLOW.test(path)) return undefined; // "playwright.yml" there runs the tests, it doesn't hold their settings
   const tool = toolOf(name);

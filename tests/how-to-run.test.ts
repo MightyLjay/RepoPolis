@@ -37,6 +37,9 @@ test('"How do I run it?" shows the steps first, then what the project needs and 
   for (const question of ["How do I run this project locally?", "how to install", "How do I start the app?", "How do I set this up?", "What do I need to install first?", "Which command starts the app?", "How do I get started?"]) {
     assert.deepEqual(pathsFor(map, question), stops.map((s) => s.path), question);
   }
+  // "setup" without an ending is a script, and nothing says what it does.
+  const more = await mapOf({ ...SHOP, "docs/setup.md": "# Setup\n", setup: "#!/bin/sh\n" });
+  assert.deepEqual(pathsFor(more, "How do I run it?").filter((path) => /setup/.test(path)), ["docs/setup.md"]);
   // These are about something else.
   assert.ok(pathsFor(map, "How do I run a job?").includes("jobs/run.js"));
   assert.equal(answerBySearch(map, "Where does the app start?").text, "It starts in server.js. The other stop shows what opens after that.");

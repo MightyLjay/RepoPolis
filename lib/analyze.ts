@@ -19,6 +19,7 @@ import { PartsOfPages } from "./php-pages.ts";
 import { VisualBasic } from "./visual-basic.ts";
 import { onScreen } from "./screens.ts";
 import { savesInProgram } from "./sql.ts";
+import { fromFlutter } from "./platforms.ts";
 import { starterOf } from "./starter-readmes.ts";
 import { starterTestOf } from "./starter-tests.ts";
 import { drawsWithReact } from "./symbols.ts";
@@ -145,6 +146,7 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
   }
 
   for (const file of [...madeFromSass(files), ...drawnBeside(files)]) file.made = true;
+  for (const file of fromFlutter(files)) Object.assign(file, { made: true, starter: file.starter ?? "Flutter" });
 
   const byPath = new Map(files.map((f) => [f.path, f]));
   for (const { to } of edges) {

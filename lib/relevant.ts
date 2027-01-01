@@ -11,6 +11,7 @@ import { isSecretFile } from "./secrets.ts";
 import { toolOf } from "./famous-files.ts";
 import { behindThePages, isDrawn, isNoPage, placeInSite, showingOf } from "./showing.ts";
 import { savesOf } from "./sql.ts";
+import { ABOUT_PLATFORMS, isFromFlutter, setsUpTheApp } from "./platforms.ts";
 import { asksToRun, howToRun, type Step } from "./running.ts";
 import { asksForStart, type Start, whereItStarts } from "./starting.ts";
 import { inOneLanguage, translationsIn } from "./translations.ts";
@@ -175,6 +176,8 @@ const FOR_THE_MAKERS = /(^|\/)\.(vscode|idea|github|gitlab|circleci|devcontainer
 const SHOWN = 6;
 /** What the file gets where the project starts. All that open after it get a little less, and are shown too. */
 const FOR_STARTING = 20;
+/** And the files where a phone app is set up, when someone asks for settings. A file with "settings" in its name gets far more. */
+const FOR_SET_UP = 2;
 /** So many of those are kept for the side that would be missing. */
 const FOR_OTHER_SIDE = 2;
 
@@ -382,7 +385,7 @@ export function askedPieces(map: RepoMap, question: string, file: RepoFile): Cod
 }
 
 /** Nobody wrote a test for this project yet. There's only the sample that came with Laravel, or with Flutter. */
-export const hasOnlySampleTests = (map: RepoMap) => map.files.some((f) => f.starter && !isReadme(f)) && !filesWithTests(map).length;
+export const hasOnlySampleTests = (map: RepoMap) => map.files.some((f) => f.starter && isTest(f.path)) && !filesWithTests(map).length;
 
 /** In a project without tests that we know, these still say how it's tested: "test.c" at the top, "run-tests.sh", "docs/TESTING.md" and GitHub's "test.yml". */
 const ABOUT_ITS_TESTS = /^((scripts?|tools?|bin|ci)\/)?(run[-_]?)?(all[-_]?)?tests?\.(sh|bat|cmd|ps1|c|cc|cpp|html?)$|(^|\/)(how[-_]to[-_]test|testing([-_]guide)?)\.(mdx?|rst|adoc|txt)$|^\.github\/workflows\/[^/]*(?<![a-z])tests?(?![a-z])[^/]*\.ya?ml$/i;
@@ -496,6 +499,7 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8, withTit
   const aboutRequests = ABOUT_REQUESTS.test(question) && answering.size > 0 && asked.every((w) => ONLY_REQUESTS.has(stem(w)));
   const aboutSaving = ABOUT_SAVING.test(question) && saving.size > 0 && asked.length > 0 && asked.every((w) => ONLY_SAVING.has(stem(w)));
   const aboutSettings = asked.length > 0 && asked.every((w) => ABOUT_SETTINGS.has(stem(w)));
+  const aboutPlatforms = ABOUT_PLATFORMS.test(question), hasFlutter = files.some((f) => /(^|\/)pubspec\.yaml$/.test(f.path) && !isSupporting(f.path));
   const aboutPages = asked.length > 0 && asked.every((w) => ABOUT_PAGES.has(stem(w)));
   const isBehind = aboutPages ? behindThePages(map, (file) => !isSupporting(file.path)) : () => false;
   const hasThing = wanted.some(({ word, same }) => !isDoing(word) && [...same.keys()].some((w) => common.has(w)));
@@ -527,7 +531,12 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8, withTit
       score = Math.max(score, shows.tells);
       if (!words.length) words.push(...asked);
     }
+    const setUp = aboutSettings && hasFlutter ? setsUpTheApp(k.file.path) : undefined;
+    if (setUp) score = Math.max(score, FOR_SET_UP);
+    if (setUp && !words.length) words.push(...asked);
     if (!score) continue;
+    // "win32_window.cpp" answers requests from Windows, but the app is written in Dart.
+    if (!aboutPlatforms && isFromFlutter(k.file)) continue;
     if (aboutSaving && !answers) score *= 0.15;
     if (aboutSettings) score *= aboutTheProject(k.file);
     // All that most of them do is make a package of their folder.
@@ -563,7 +572,7 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8, withTit
     if (k.file.made) score *= 0.4;
     // "add_submitter_to_stories.rb" once changed the database. How a story is submitted is in the code that does it.
     if (!aboutDatabase && /(^|[/_-])(migrations?|migrate)\//i.test(k.file.path)) score *= 0.4;
-    scores.set(k.file.path, { file: k.file, score, words, exact, ...(answers ? { does: answers.does, job: aboutSaving ? "saving data" : "answering requests" } : shows && { does: shows.does, job: "what people see" }) });
+    scores.set(k.file.path, { file: k.file, score, words, exact, ...(answers ? { does: answers.does, job: aboutSaving ? "saving data" : "answering requests" } : shows ? { does: shows.does, job: "what people see" } : setUp && { does: setUp }) });
   }
 
   // Files next to a good match often matter too, so let some of the score travel along the roads.

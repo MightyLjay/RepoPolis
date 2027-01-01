@@ -52,7 +52,7 @@ const PACKAGES: { of: RegExp; files: RegExp[]; why: string }[] = [
 /** Flutter and React Native put a project for each kind of phone or computer inside the app. Their own tools build those. */
 const PLATFORM = /(^|\/)(android|ios|macos|linux|windows)\//;
 const SIDES = /^(client|server|front-?end|back-?end|web|api|app|ui)$/i;
-const DOCUMENT = /^(install(ation|ing)?|set[-_ ]?up|getting[-_ ]?started|quick[-_ ]?start|how[-_ ]?to[-_ ]?(run|install)|run(ning)?|develop(ment|ing)|local[-_ ]?(setup|development))([-_ ]?(guide|instructions|steps|locally))?(\.(md|markdown|rst|txt|adoc))?$/i;
+const DOCUMENT = /^(install(ation|ing)?|set[-_ ]?up|getting[-_ ]?started|quick[-_ ]?start|how[-_ ]?to[-_ ]?(run|install)|run(ning)?|develop(ment|ing)|local[-_ ]?(setup|development))([-_ ]?(guide|instructions|steps|locally))?\.(md|markdown|rst|txt|adoc)$|^install$/i; // a file called "setup" is a script
 const TO_FILL_IN = /^\.?env[._-]?(example|sample|template|dist)$|^\.env\.\w+\.(example|sample|template)$|^example\.env$|(env|config|settings|secrets?|credentials)[._-](example|sample|template)\.\w+$/i;
 const COMPOSE = /^(docker-)?compose\.ya?ml$/i, DOCKERFILE = /^(docker|container)file$/i;
 const SCRIPT = /^(run|start|launch|install|setup|bootstrap|dev|serve|init)([-_]?(app|all|dev|server|local|project|windows|linux|mac))?\.(sh|bat|cmd|ps1|command|pyw)$|^((gnu)?makefile|justfile|taskfile\.ya?ml)$/i;

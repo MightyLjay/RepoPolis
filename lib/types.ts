@@ -44,7 +44,7 @@ export interface RepoFile {
   runs?: string;
   /** Only for a readme: it gives the steps to install or run the project. */
   setsUp?: true;
-  /** Only for a readme or a test: the toolkit that put it in the new project, such as "Vite", when nobody wrote anything in it since. */
+  /** The toolkit that put this file in the new project, such as "Vite", when nobody wrote anything in it since. Known for readmes, tests and Flutter's own files. */
   starter?: string;
   /** Only for a scene of a game made with Unity or Godot: the game starts here, as its settings say. */
   opensGame?: true;
