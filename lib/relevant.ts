@@ -199,7 +199,7 @@ export interface Match {
   /** What this file does for what the question is about, such as requests or pages: "It answers requests." */
   does?: string;
   /** What all such files have to do with. */
-  job?: "answering requests" | "saving data" | "what people see";
+  job?: "answering requests" | "saving data" | "what people see" | "testing";
 }
 
 /** "a user", "the new user", "users" */
@@ -267,8 +267,13 @@ function isCalled(piece: CodeSymbol, name: string): boolean {
 
 /** "How does logging in work?" and "Is there a login?" */
 export const asksForLogin = (question: string) => askedWords(question).length > 0 && askedWords(question).every((word) => stem(word) === "login");
+/** What people say with "tests" when they mean all of them: "Does it have unit tests?", "How do I run the test suite?" */
+const WITH_TESTS = new Set(["unit", "integration", "e2e", "end", "automated", "suite", "suites", "coverage", "run", "running", "exist"]);
 /** "How is it tested?" and "Where are the tests?", but not "How is the cart tested?" */
-export const asksForTests = (question: string) => askedWords(question).length > 0 && askedWords(question).every((word) => stem(word) === "test");
+export const asksForTests = (question: string) => {
+  const asked = askedWords(question);
+  return asked.some((word) => stem(word) === "test") && asked.every((word) => stem(word) === "test" || WITH_TESTS.has(word));
+};
 /** True for questions about the whole project, such as "How does this work?" */
 export const isGeneral = (question: string) => askedWords(question).length === 0;
 
@@ -371,6 +376,19 @@ export function askedPieces(map: RepoMap, question: string, file: RepoFile): Cod
 /** Nobody wrote a test for this project yet. There's only the sample that came with Laravel, or with Flutter. */
 export const hasOnlySampleTests = (map: RepoMap) => map.files.some((f) => f.starter && !isReadme(f)) && !filesWithTests(map).length;
 
+/** In a project without tests that we know, these still say how it's tested: "test.c" at the top, "run-tests.sh", "docs/TESTING.md" and GitHub's "test.yml". */
+const ABOUT_ITS_TESTS = /^((scripts?|tools?|bin|ci)\/)?(run[-_]?)?(all[-_]?)?tests?\.(sh|bat|cmd|ps1|c|cc|cpp|html?)$|(^|\/)(how[-_]to[-_]test|testing([-_]guide)?)\.(mdx?|rst|adoc|txt)$|^\.github\/workflows\/[^/]*(?<![a-z])tests?(?![a-z])[^/]*\.ya?ml$/i;
+
+/**
+ * "How is it tested?" for a project without files of tests. A box that someone can check, a patient's "lab_test.php" and
+ * "checkFileType" would all match, and say nothing about it. In Rust the tests can stand in the code itself.
+ */
+function withoutTestFiles(map: RepoMap, question: string): Match[] {
+  const inside = map.files.filter((f) => f.tests && !isSupporting(f.path) && !f.made && !f.library).sort((a, b) => b.importedBy - a.importedBy || b.lines - a.lines);
+  if (inside.length) return inside.slice(0, SHOWN).map((file) => ({ file, score: 1, words: [], exact: true, does: "Its own tests are in the same file.", job: "testing" }));
+  return relevantFiles(map, question, map.files.length).filter(({ file: { path } }) => isTest(path) || ABOUT_ITS_TESTS.test(path)).slice(0, SHOWN);
+}
+
 /**
  * The matches that are worth showing. "LoginScreen.jsx" fits "How does logging in work?" so well that "authMiddleware.js"
  * looks poor beside it, but the password is checked on the server. So a side with hardly any files is compared with its own best.
@@ -378,6 +396,7 @@ export const hasOnlySampleTests = (map: RepoMap) => map.files.some((f) => f.star
 export function goodMatches(map: RepoMap, question: string): Match[] {
   // "TestCase.php" and "jest-e2e.json" get tests ready. Without tests they would be a wrong answer.
   if (asksForTests(question) && hasOnlySampleTests(map)) return [];
+  if (asksForTests(question) && !filesWithTests(map).length) return withoutTestFiles(map, question);
   const matches = relevantFiles(map, question, SHOWN);
   const good = matches.filter((m) => m.score >= matches[0].score * 0.3);
   const other = otherSide(map, question, good, matches, FOR_OTHER_SIDE);

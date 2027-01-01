@@ -53,6 +53,9 @@ const SEARCHING_MS = 8_000;
 const turnOf = ({ path }: SourceFile) => (isSupporting(path) ? 2 : 0) + (languageOf(path) === "html" ? 1 : 0);
 
 /** What a file does when someone runs it, and not when another file uses it. */
+/** In Rust the tests of a file often stand in the file itself: `#[cfg(test)]` and then `mod tests { … }`. */
+const HOLDS_TESTS = /^[ \t]*#\[cfg\((?:all\()?test\b[^\n]*\n(?:[ \t]*#\[[^\n]*\n){0,4}[ \t]*(?:pub(?:\(\w+\))? )?mod \w+ ?\{/m;
+export const holdsTests = (language: string, code: string) => language === "rust" && HOLDS_TESTS.test(code);
 const SAYS_HOW_IT_STARTS: Record<string, RegExp> = { python: /^if[ \t(]+__name__[ \t]*==[ \t]*["']__main__["']/m, ruby: /^if[ \t(]+__FILE__[ \t]*==[ \t]*\$(?:0|PROGRAM_NAME)\b/m };
 
 /** Hears now and then how many files have been read, out of how many. */
@@ -133,6 +136,7 @@ export async function buildRepoMap(input: AnalyzeInput, parser: CodeParser, read
       ...(language === "javascript" && drawsWithReact(source.path, source.content) ? { draws: true } : {}),
       ...(seen ? { onScreen: seen } : {}),
       ...(SAYS_HOW_IT_STARTS[language]?.test(source.content) || basic.opens(source.path) ? { starts: true } : {}),
+      ...(holdsTests(language, source.content) ? { tests: true } : {}),
       ...(library || isMade(source.path, source.content, input.repo.name) ? { made: true } : {}),
       ...(library ? { library } : {}),
       ...(refs.symbols ? { symbols: refs.symbols } : {}),

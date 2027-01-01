@@ -8,7 +8,7 @@ import { dirOf } from "./paths.ts";
 import { jobOf } from "./jobs.ts";
 import { authorsWords, filesWithTests, isProgram, isSketch, OPENS_AN_APP, purposesOf, roleOf } from "./purpose.ts";
 import { filesToRead, type Reading, readingStops } from "./reading.ts";
-import { askedPieces, asksForLogin, asksForTests, goodMatches, hasOnlySampleTests, isGeneral, relevantFiles, type Match, wordIndex, wordsIn } from "./relevant.ts";
+import { askedPieces, asksForLogin, asksForTests, goodMatches, isGeneral, relevantFiles, type Match, wordIndex, wordsIn } from "./relevant.ts";
 import { isSecretFile } from "./secrets.ts";
 import { isNoPage } from "./showing.ts";
 import { diagramOf, type Answer, type Stop } from "./tour.ts";
@@ -697,7 +697,7 @@ export function suggestQuestions(map: RepoMap, most = 3): string[] {
   });
   // A tour of four places shows more of a project than a single file, even when that file fits its question best.
   const shown = (question: string, only?: Set<string>) => Math.min(goodMatches(map, question).filter(({ file }) => only?.has(file.path) ?? true).length, 4) + 1;
-  const usual = [...scored, { only: undefined, question: ABOUT_TESTS, score: hasOnlySampleTests(map) ? 0 : best(ABOUT_TESTS, (path) => isTest(path) || (wordsIn(path).includes("test") && !onlySoundsLikeATest(path))) }]
+  const usual = [...scored, { only: undefined, question: ABOUT_TESTS, score: goodMatches(map, ABOUT_TESTS).length ? best(ABOUT_TESTS, (path) => isTest(path) || (wordsIn(path).includes("test") && !onlySoundsLikeATest(path))) : 0 }]
     .filter((q) => q.score > 4)
     .map((q) => ({ ...q, score: q.score * shown(q.question, q.only) }))
     .sort((a, b) => b.score - a.score)

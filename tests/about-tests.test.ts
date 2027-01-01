@@ -1,9 +1,10 @@
 // "How is it tested?" leads to the tests themselves. And when there are none, RepoPolis says so.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { holdsTests } from "../lib/analyze.ts";
 import { answerBySearch, highlightsTour, suggestQuestions } from "../lib/local-answer.ts";
 import { purposesOf } from "../lib/purpose.ts";
-import { mapOf } from "./helpers.ts";
+import { mapOf, quickest } from "./helpers.ts";
 
 const lines = (n: number, line: (i: number) => string) => Array.from({ length: n }, (_, i) => line(i)).join("\n");
 const QUESTION = "How is it tested?";
@@ -35,6 +36,55 @@ test("without any tests the answer says that, and a question about something els
   assert.equal(answerBySearch(map, QUESTION).text, "There are no tests on this map.");
   assert.equal(answerBySearch(map, "Are there any tests?").text, "There are no tests on this map.");
   assert.doesNotMatch(answerBySearch(map, "How are emails sent?").text, /tests/);
+});
+
+test("what only checks something is no test, so a project without tests is said to have none", async () => {
+  // A shop from a course, a hospital, and a window with a box for "show password": none of them has a test.
+  const shop = await mapOf({
+    "backend/routes/uploadRoutes.js": "import path from 'path';\n\nfunction checkFileType(file, cb) {\n  cb(null, path.extname(file.originalname));\n}\n\nexport default checkFileType;\n",
+    "backend/server.js": "import upload from './routes/uploadRoutes.js';\n\nupload();\n",
+    "frontend/src/setupTests.js": "import '@testing-library/jest-dom/extend-expect';\n",
+    "frontend/src/pages/Verify.js": "export function verifyAccount() {\n  return true;\n}\n",
+  });
+  const hospital = await mapOf({
+    "admin/patient_lab_test.php": "<?php\nfunction add_lab_test() {\n  return 1;\n}\n",
+    "src/util/TestDBConnection.java": "public class TestDBConnection {\n  public static void main(String[] args) {}\n}\n",
+    "Login.vb": "Public Class Login\n    Private Sub Showpass_CheckedChanged(sender As Object, e As EventArgs)\n    End Sub\nEnd Class\n",
+  });
+  for (const map of [shop, hospital]) {
+    for (const question of [QUESTION, "Does it have unit tests?", "How do I run the tests?", "Is there a test suite?"]) {
+      const { text, stops } = answerBySearch(map, question);
+      assert.deepEqual([text, stops.map((s) => s.path)], ["There are no tests on this map.", []], question);
+    }
+    assert.ok(!suggestQuestions(map).includes(QUESTION));
+  }
+  // This asks for the file, and not for tests of it.
+  assert.equal(answerBySearch(shop, "How is an upload checked?").stops[0]?.path, "backend/routes/uploadRoutes.js");
+});
+
+test("without a test that we know, files that are about testing still say how it's done", async () => {
+  const found = async (path: string, text = "x\n") => answerBySearch(await mapOf({ "src/shop.c": "int check_price(void) {\n  return 1;\n}\n", [path]: text }), QUESTION).stops.map((s) => s.path);
+  for (const path of ["test.c", "tools/run-tests.sh", "docs/TESTING.md", ".github/workflows/test.yml", ".github/workflows/unit-tests.yml"]) assert.deepEqual(await found(path), [path]);
+  for (const path of [".github/workflows/latest.yml", "check.txt", "app/controllers/Test.php", "docs/lab-testing-prices.md"]) assert.deepEqual(await found(path), [], path);
+});
+
+test("in Rust the tests can stand in the code itself", async () => {
+  const withTests = (name: string, mark = "#[cfg(test)]\nmod tests {") => `pub fn ${name}(a: u32) -> u32 {\n    a + 1\n}\n\n${mark}\n    use super::*;\n\n    #[test]\n    fn adds_one() {\n        assert_eq!(${name}(1), 2);\n    }\n}\n`;
+  const code = { "src/main.rs": "mod cart;\nmod till;\n\nfn main() {\n    cart::total(1);\n}\n\nfn check_args() -> bool {\n    true\n}\n", "src/till.rs": withTests("pay", "#[cfg(all(test, unix))]\n#[allow(unused)]\npub(crate) mod checks {") };
+  const map = await mapOf({ ...code, "src/cart.rs": withTests("total") });
+  const { text, stops } = answerBySearch(map, QUESTION);
+  assert.deepEqual(stops.map((s) => s.path).sort(), ["src/cart.rs", "src/till.rs"]);
+  assert.match(text, /^2 files here have to do with testing\./);
+  assert.match(stops[0].caption, /^Its own tests are in the same file\./);
+  // `mod tests;` says that they're in a file of their own, and that one is the answer.
+  const apart = await mapOf({ ...code, "src/cart.rs": "pub fn total(a: u32) -> u32 {\n    a + 1\n}\n\n#[cfg(test)]\nmod tests;\n", "src/cart/tests.rs": "use super::*;\n\n#[test]\nfn adds_one() {\n    assert_eq!(total(1), 2);\n}\n" });
+  assert.equal(apart.files.find((f) => f.path === "src/cart.rs")?.tests, undefined);
+  assert.equal(answerBySearch(apart, QUESTION).stops[0]?.path, "src/cart/tests.rs");
+});
+
+test("looking for tests inside Rust code stays quick in a file that's made to slow us down", () => {
+  const hostile = ["#[cfg(test)]\n".repeat(60_000), `#[cfg(test)]\n${"#[allow(a)]\n".repeat(60_000)}`, `#[cfg(test${" ".repeat(700_000)}`];
+  for (const text of hostile) assert.ok(quickest(200, () => () => holdsTests("rust", text)) < 200);
 });
 
 test("tests in a language that we don't read are tests, and not sample data", async () => {

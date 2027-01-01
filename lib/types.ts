@@ -48,6 +48,8 @@ export interface RepoFile {
   opensGame?: true;
   /** Only in Python and Ruby: the file says itself what to do when someone runs it, with `if __name__ == "__main__":`. */
   starts?: true;
+  /** Only in Rust, where tests often stand under the code that they try: this file holds tests of its own. */
+  tests?: true;
   /** Only for JavaScript, where the name of the file doesn't always say it: it draws a part of the screen, with React or something like it. */
   draws?: true;
   /** What people see of this file when they use the program: a window on a computer, a screen on a phone, a part of one of those, or something in a game. */
