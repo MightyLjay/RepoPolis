@@ -5,11 +5,14 @@ import { isSupporting, isUnread } from "./files.ts";
 import { isAnyTitle } from "./opening.ts";
 import { dirOf } from "./paths.ts";
 import { hasFixedJob } from "./purpose.ts";
+import { translationsIn } from "./translations.ts";
 import type { RepoFile, RepoMap } from "./types.ts";
 import { count, isReadme, nameOfFile } from "./words.ts";
 
 export interface Reading {
   files: RepoFile[];
+  /** The same with every translation of a document. */
+  all: RepoFile[];
   kind: "document" | "file";
 }
 
@@ -27,33 +30,21 @@ const isUnreadCode = (f: RepoFile) => f.parsedBy === "none" && (f.language === "
 /** False when "no other file uses it" could be wrong: a Lua file can be used by another one, and a document can have links to it. */
 export const knowsUsers = (f: RepoFile) => f.language !== "markdown" && !isUnreadCode(f);
 
-const OF_A_TRANSLATION = /(^|\/)(translations?|i18n|l10n|locales?)\//i;
-/** "README-zh-Hans.md", "intro_pt-BR.md" and "intro.french.md", next to the same document without that. */
-const IN_A_LANGUAGE = /^(.+?)(?:[-_.][a-z]{2}(?:[-_](?:[a-z]{2}|hans|hant|latn|cyrl))?|\.[a-z]{5,12}(?:-[a-z]{5,12})?)(\.\w+)$/i;
-
-function isTranslated(map: RepoMap): (file: RepoFile) => boolean {
-  const paths = new Set(map.files.map((f) => f.path.toLowerCase()));
-  return ({ path }) => {
-    const [, name, ending] = IN_A_LANGUAGE.exec(nameOfFile(path)) ?? [];
-    return OF_A_TRANSLATION.test(path) || (!!name && paths.has(`${path.slice(0, -nameOfFile(path).length)}${name}${ending}`.toLowerCase()));
-  };
-}
-
 const linesOf = (files: RepoFile[]) => files.reduce((sum, f) => sum + f.lines, 0);
 
 /** What someone would read in a project with hardly any code of its own. Nothing when the code is what it's about. */
 export function filesToRead(map: RepoMap, code: RepoFile[]): Reading | undefined {
-  const translated = isTranslated(map);
+  const translations = translationsIn(map);
   const own = map.files.filter((f) => f.parsedBy === "none" && f.lines > 0 && !f.made && !isUnread(f) && !NOT_ITS_OWN.test(f.path) && (isReadme(f) ? f.path.includes("/") : !hasFixedJob(f)));
-  const documents = own.filter((f) => f.language === "markdown" && !translated(f));
+  const inEveryLanguage = own.filter((f) => f.language === "markdown"), documents = inEveryLanguage.filter((f) => !translations.has(f.path));
   if (code.length) {
     // The header and the footer around the pages of a course say nothing about it. Nor does a script that checks its links.
     const pieces = code.filter((f) => f.language !== "html").length;
-    return documents.length >= ENOUGH && documents.length > pieces * 5 && linesOf(documents) > linesOf(code) * 10 ? { files: documents, kind: "document" } : undefined;
+    return documents.length >= ENOUGH && inEveryLanguage.length > pieces * 5 && linesOf(inEveryLanguage) > linesOf(code) * 10 ? { files: documents, all: inEveryLanguage, kind: "document" } : undefined;
   }
   const written = own.filter((f) => (isUnreadCode(f) || (f.language === "other" && WRITTEN.test(f.path))) && !isSupporting(f.path));
-  if (written.length >= ENOUGH && written.length > documents.length) return { files: written, kind: "file" };
-  return documents.length >= ENOUGH ? { files: documents, kind: "document" } : undefined;
+  if (written.length >= ENOUGH && written.length > documents.length) return { files: written, all: written, kind: "file" };
+  return documents.length >= ENOUGH ? { files: documents, all: inEveryLanguage, kind: "document" } : undefined;
 }
 
 /** The number that a part of a book or a course starts with: "ch2.md", "day-03.md", "01_intro.md". Not "17.03.md", a version. */
@@ -62,23 +53,27 @@ function placeInBook(file: RepoFile): number | undefined {
   return number === undefined ? undefined : Number(number);
 }
 
-const titled = ({ language, about }: RepoFile) => (language === "markdown" && about && !isAnyTitle(about) ? ` It's called "${about.replaceAll('"', "'")}".` : "");
+const titled = ({ language, about }: RepoFile) => (language === "markdown" && about && !isAnyTitle(about) ? ` It's called "${about.replaceAll('"', "'").replace(/(?<=[^.])\.$/, "")}".` : "");
 
 const longest = (files: RepoFile[]) => files.reduce((a, b) => (b.lines > a.lines ? b : a));
 
 /** The biggest folders, each with the file that someone would open first, and then the longest file of all. */
-export function readingStops(map: RepoMap, { files, kind }: Reading): { file: RepoFile; title: string; caption: string }[] {
+export function readingStops(map: RepoMap, { files, all, kind }: Reading): { file: RepoFile; title: string; caption: string }[] {
   const folders = new Map<string, RepoFile[]>();
   for (const file of files) folders.set(file.district, [...(folders.get(file.district) ?? []), file]);
-  const biggest = [...folders].filter(([, inside]) => inside.length > 1).sort((a, b) => b[1].length - a[1].length).slice(0, MOST_FOLDERS);
+  // The folder "fr" only has what the folder "en" has too. But "free-courses-fr.md" stands next to "free-courses-en.md".
+  const translations = translationsIn(map), home = new Map(map.files.map((f) => [f.path, f.district])), size = new Map<string, number>();
+  for (const { path, district } of all) if (home.get(translations.get(path) ?? path) === district) size.set(district, (size.get(district) ?? 0) + 1);
+  const biggest = [...folders].filter(([path]) => (size.get(path) ?? 0) > 1).sort(([a], [b]) => size.get(b)! - size.get(a)!).slice(0, MOST_FOLDERS);
   const names = biggest.map(([path]) => map.districts.find((d) => d.path === path)?.label || plainFolderName(path));
   const stops = biggest.map(([path, inside], i) => {
     const readme = inside.find((f) => isReadme(f) && dirOf(f.path) === path);
     const inOrder = inside.filter((f) => placeInBook(f) !== undefined).sort((a, b) => placeInBook(a)! - placeInBook(b)! || a.path.localeCompare(b.path));
     const first = inOrder.length > 1 && placeInBook(inOrder[0])! <= 1 ? inOrder[0] : undefined;
     const file = readme ?? first ?? longest(inside);
-    const why = readme ? "Its readme says what's in it." : first ? "They begin with this one." : `This is the longest of them, with ${count(file.lines, "line")}.`;
-    return { file, title: names.indexOf(names[i]) === i ? names[i] : path, caption: `${inside.length.toLocaleString("en-US")} of its ${kind}s are in ${path === "(root)" ? "the top folder" : "this folder"}. ${why}${titled(file)}` };
+    const why = readme ? "Its readme says what's in it." : first ? "They begin with this one." : inside.length === 1 ? "This is the original." : `This is the longest of them, with ${count(file.lines, "line")}.`;
+    const number = size.get(path)!, translated = number > inside.length;
+    return { file, title: names.indexOf(names[i]) === i ? names[i] : path, caption: `${translated ? "With translations, " : ""}${number.toLocaleString("en-US")} of its ${kind}s are in ${path === "(root)" ? "the top folder" : "this folder"}. ${why}${titled(file)}` };
   });
   const last = longest(files);
   return [...stops, { file: last, title: "The longest read", caption: `The longest of all these ${kind}s, with ${count(last.lines, "line")}.${titled(last)}` }];

@@ -3,14 +3,17 @@
 import { type Answering, answeringFiles } from "./answering.ts";
 import { withoutCopies } from "./copies.ts";
 import { besideTheCode, isDrawing, isStillWithoutTests, isSupporting, isTest, isUnread, measuresSpeed } from "./files.ts";
-import { filesWithTests } from "./purpose.ts";
+import { isAnyTitle } from "./opening.ts";
+import { filesWithTests, hasFixedJob } from "./purpose.ts";
+import { filesToRead } from "./reading.ts";
 import { type Saving, savingFiles } from "./saving.ts";
 import { isSecretFile } from "./secrets.ts";
 import { toolOf } from "./famous-files.ts";
 import { behindThePages, isDrawn, isNoPage, placeInSite, showingOf } from "./showing.ts";
 import { savesOf } from "./sql.ts";
+import { inOneLanguage, translationsIn } from "./translations.ts";
 import type { CodeSymbol, RepoFile, RepoMap } from "./types.ts";
-import { cutAtCapitals, cutNamesIn, nameOfFile, writtenAs } from "./words.ts";
+import { cutAtCapitals, cutNamesIn, isReadme, nameOfFile, writtenAs } from "./words.ts";
 
 const SMALL_WORDS = new Set(("a against all an and any are as at be between by can come comes coming could do does doing done each every find for from function functions get gets go goes happen happening happens handle handled handles handling has have how i if in into is it " +
   "its just know like look made make makes me most my need of on one or our out over part place please project right remember code file files app application program repo repository see should show shown " +
@@ -75,7 +78,7 @@ function stem(written: string): string {
   // "cookie" gets a "y" too, or it would be another word than "cookies". And "validator" and "validation" are about "validate".
   const base = word.replace(/(ies|ied|ie)$/, "y").replace(/s$/, "")
     .replace(/(?<=\w{3})err?(ing|ed|er)$/, "er") // "filtered", "transferred" and "renderer" are about "filter", "transfer" and "render"
-    .replace(/(ing|ers|er|ed|e|(?<=\w{3}[st])(ion|or))$/, "");
+    .replace(/(ing|ers|er|ed|e|(?<=\w{3}[cst])ion|(?<=\w{3}[st])or)$/, "");
   return (base.length < 3 ? word.replace(/s$/, "") : base).replace(/(?<=\w\w)([bdglmnprt])\1$/, "$1"); // "running" → "runn" → "run", but "added" → "add"
 }
 
@@ -262,10 +265,14 @@ export const isGeneral = (question: string) => askedWords(question).length === 0
 
 export interface WordIndex {
   files: RepoFile[];
-  /** `title` and `folder` are the file's name and its folder's, the way people say them. */
-  known: { file: RepoFile; name: Set<string>; title: string; folder: string; folders: Set<string>; inside: Map<string, number> }[];
+  /** `title` and `folder` are the file's name and its folder's, the way people say them. `heading` has the words of a document's own title. */
+  known: { file: RepoFile; name: Set<string>; heading: Set<string>; title: string; folder: string; folders: Set<string>; inside: Map<string, number> }[];
   /** How many files each word is in. */
   common: Map<string, number>;
+  /** How many documents have it in their title. */
+  inTitles: Map<string, number>;
+  /** In a book or a guide: the documents, which are what a question is about. */
+  toRead?: Set<string>;
   /** In a project with code for the browser and code for the server: which of them a file belongs to. */
   sideOf?: (file: RepoFile) => Side | undefined;
   /** Whether two files are parts of one website. */
@@ -302,13 +309,19 @@ export function wordIndex(map: RepoMap): WordIndex {
     const saves = savesOf(file);
     if (saves) for (const w of [IN_THE_DATABASE[saves.how], ...saves.tables.map((table) => table.replace(/^tbl_?/i, ""))].flatMap((name) => wordsIn(name).slice(-1))) inside.set(w, (inside.get(w) ?? 0) + 1);
     if (file.web?.login) for (const w of ["login", "password"]) inside.set(w, (inside.get(w) ?? 0) + 8);
-    return { file, name: new Set(name), title: said[0], folder: said[1], folders: new Set(parts.flatMap(wordsIn)), inside };
+    // "ch7.md" says nothing, and its title "Using Closures" does. A readme or a list of changes only has the project's name there.
+    const hasTitle = /^(markdown|notebook)$/.test(file.language) && !!file.about && !isAnyTitle(file.about) && !isReadme(file) && !hasFixedJob(file) && !FORM_ON_GITHUB.test(file.path);
+    const heading = new Set(hasTitle ? wordsIn(file.about!) : []);
+    return { file, name: new Set(name), heading, title: said[0], folder: said[1], folders: new Set(parts.flatMap(wordsIn)), inside };
   });
   // A word that's everywhere says little: "flask" in the flask project, for example.
   const common = new Map<string, number>();
   for (const k of known) for (const w of new Set([...k.name, ...k.folders, ...k.inside.keys()])) common.set(w, (common.get(w) ?? 0) + 1);
-  const sides = sidesOf(map, files.filter((f) => f.parsedBy !== "none" && !isSupporting(f.path)));
-  const index: WordIndex = { files, known, common, ...sides, answering: answeringFiles(map, (file) => sides.sideOf?.(file) === "browser"), saving: savingFiles(map) };
+  const inTitles = new Map<string, number>();
+  for (const k of known) for (const w of k.heading) inTitles.set(w, (inTitles.get(w) ?? 0) + 1);
+  const code = files.filter((f) => f.parsedBy !== "none" && !isSupporting(f.path)), sides = sidesOf(map, code);
+  const reading = filesToRead(map, code), toRead = reading?.kind === "document" ? new Set(reading.all.map((f) => f.path)) : undefined;
+  const index: WordIndex = { files, known, common, inTitles, toRead, ...sides, answering: answeringFiles(map, (file) => sides.sideOf?.(file) === "browser"), saving: savingFiles(map) };
   indexes.set(map, index);
   return index;
 }
@@ -388,8 +401,8 @@ function otherSide(map: RepoMap, question: string, shown: Match[], all: Match[],
 const ABOUT_LOOKS = new Set(["css", "style", "stylesheet", "scss", "sass", "look", "design", "theme", "colour", "color", "font", "layout", "dark", "light", "animation", "responsive", "button", "spacing"].map(stem));
 const LOGGING_OUT = /\b(log|sign)(g?ing|ged|ned|s)?[ -]?out\b/i;
 
-export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[] {
-  const { files, known: all, common, answering, saving } = wordIndex(map);
+export function relevantFiles(map: RepoMap, question: string, limit = 8, withTitles = !!wordIndex(map).toRead): Match[] {
+  const { files, known: all, common, inTitles, toRead, answering, saving } = wordIndex(map);
   // Django wants an empty "__init__.py" in every folder. There's nothing to see in it, unless someone asks for it by its name.
   const known = all.filter(({ file }) => file.bytes || isUnread(file));
   const asked = askedWords(question, (word) => common.has(stem(word)));
@@ -401,7 +414,7 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
   const ownName = new Set(wordsIn(map.repo.name));
   const itself = (asked: string, w: string) => (asked.startsWith(w) || w.startsWith(asked)) && !ownName.has(asked);
 
-  const rarity = (w: string) => Math.log(1 + files.length / (1 + (common.get(w) ?? 0)));
+  const rarity = (w: string) => Math.log(1 + files.length / (1 + (common.get(w) ?? inTitles.get(w) ?? 0)));
 
   const aboutTests = asked.some((w) => BESIDE_THE_CODE.has(stem(w)));
   const tests = asked.some((w) => stem(w) === "test") ? new Set(filesWithTests(map)) : undefined;
@@ -418,7 +431,7 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
   const aboutPages = asked.length > 0 && asked.every((w) => ABOUT_PAGES.has(stem(w)));
   const isBehind = aboutPages ? behindThePages(map, (file) => !isSupporting(file.path)) : () => false;
   const hasThing = wanted.some(({ word, same }) => !isDoing(word) && [...same.keys()].some((w) => common.has(w)));
-  const scores = new Map<string, Match>();
+  const scores = new Map<string, Match>(), translations = translationsIn(map);
   for (const k of known) {
     let score = 0;
     const words: string[] = [];
@@ -426,7 +439,7 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
     for (const { word, same } of wanted) {
       let best = 0;
       for (const [w, weight] of same) {
-        const place = (k.name.has(w) ? 6 : 0) + (k.inside.has(w) ? 2 + Math.log2(k.inside.get(w)!) : 0) + (k.folders.has(w) ? 2 : 0);
+        const place = (k.name.has(w) ? 6 : withTitles && k.heading.has(w) ? 5 : 0) + (k.inside.has(w) ? 2 + Math.log2(k.inside.get(w)!) : 0) + (k.folders.has(w) ? 2 : 0);
         if (!place) continue;
         best = Math.max(best, place * weight * rarity(w));
         if (itself(stem(word), w)) exact = true;
@@ -468,6 +481,7 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
     score *= 1 + Math.log2(1 + k.file.importedBy) * 0.08;
     if (k.file.parsedBy === "none" && !aboutTests) score *= 0.6;
     if (!aboutGitHub && FORM_ON_GITHUB.test(k.file.path)) score *= 0.1;
+    if (translations.has(k.file.path)) score *= 0.3; // a question in another language fits hardly anything else
     // "verify-commit.js" checks something too, and an example can have tests, but the project's own tests show how it's tested.
     // What helps those, or what they compare with, says less than the tests themselves, so these come a little forward.
     if (tests) {
@@ -500,7 +514,7 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
   const firstName = (path: string) => nameOfFile(path).split(".")[0].toLowerCase();
   const written = new Set(files.filter((f) => f.parsedBy !== "none" && !f.made && !support(f.path)).map((f) => firstName(f.path)));
   const again = new Set(files.filter((f) => (isDrawing(f.path) || /\.designer\.(cs|vb)$/i.test(f.path)) && written.has(firstName(f.path))).map((f) => f.path));
-  const beside = (path: string) => again.has(path) || support(path);
+  const beside = (path: string) => again.has(path) || (support(path) && !toRead?.has(path)); // the "docs" of a guide are what it's about
   // All pages are called "page.tsx", or have "page" in their name, so the words don't say which one comes first. Their place in the site does:
   // they keep the same points, and share them out again.
   if (aboutPages) {
@@ -534,7 +548,9 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
 
   const sorted = [...called.values(), ...[...scores.values()].filter((m) => !called.has(m.file.path)).sort(bestFirst)];
   // The same file from another folder says nothing new. But "Where is error.tsx?" asks for every one of them.
-  const once = (matches: Match[]) => (names.length ? matches : withoutCopies(map, matches, (m) => m.file));
+  const once = (matches: Match[]) => (names.length ? matches : withoutCopies(map, inOneLanguage(map, matches), (m) => m.file));
+  // Next to code, the title of a document only counts when no name fits the question.
+  if (!sorted.length && !withTitles) return relevantFiles(map, question, limit, true);
   const main = once(sorted.filter((m) => m.called || aboutTests || !beside(m.file.path)));
   if (!main.length) return once(sorted).slice(0, limit);
   // Flask itself has sessions but no login. The app in its tutorial has one, and that's what someone asking about it wants to see.

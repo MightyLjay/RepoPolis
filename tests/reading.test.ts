@@ -59,7 +59,7 @@ test("a translation isn't a part of its own, and a version isn't a chapter", asy
     "_vendor/moby/api.md": text("Engine API", 2000),
     "_vendor/moby/spec.md": text("Image spec", 2000),
   });
-  assert.deepEqual(short(guide), ["The welcome sign: README.md", "Releases: releases/18.09.md", "Security: security/headers.md"]);
+  assert.deepEqual(short(guide), ["The welcome sign: README.md", "Security: security/headers.md", "Releases: releases/18.09.md"]);
   // Nothing but translations of the readme: there's nowhere else to go.
   const only = await tour({ "README.md": text("A plan"), "translations/README-de.md": text("Ein Plan"), "translations/README-it.md": text("Un piano"), "translations/README-fr.md": text("Un plan") });
   assert.equal(only.stops.length, 1);

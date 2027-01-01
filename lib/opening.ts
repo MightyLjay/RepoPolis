@@ -431,7 +431,7 @@ function titleOfNotebook(content: string): string | undefined {
 }
 
 /** The name of a part that many documents have. The file's own name says more: "accordion.md" starts with "Usage". */
-export const isAnyTitle = (title: string) => /^((table of )?contents?|index|(basic |example )?usage|overview|examples?|input|output|description|summary|introduction|(bug )?fixes|(minor |major |patch )?changes|features|title( here)?|process|how-to at a glance|notes?)[:.!]?$/i.test(title);
+export const isAnyTitle = (title: string) => /^((table of )?contents?|index|(basic |example )?usage|overview|examples?|input|output|description|summary|introduction|(bug )?fixes|(minor |major |patch )?changes|features|title( here)?|process|how-to at a glance|notes?|read ?me)[:.!]?$/i.test(title);
 
 function titleOfDocument(top: string): string | undefined {
   const lines = top.replace(/^\uFEFF/, "").split("\n").map((l) => l.trim().slice(0, 1000));
