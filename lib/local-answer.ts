@@ -3,7 +3,7 @@ import { isFrame } from "./file-routes.ts";
 import { besideTheCode, isPageAboutTests, isStillWithoutTests, isSupporting, isTest, isUnread, pageRole, pluginsIn } from "./files.ts";
 import { ownQuestions } from "./own-questions.ts";
 import { thePart, whatItShows } from "./page-parts.ts";
-import { authorsWords, filesWithTests, isProgram, isSketch, OPENS_AN_APP, roleOf } from "./purpose.ts";
+import { authorsWords, filesWithTests, isProgram, isSketch, OPENS_AN_APP, purposesOf, roleOf } from "./purpose.ts";
 import { askedPieces, asksForTests, goodMatches, isGeneral, relevantFiles, type Match, wordIndex, wordsIn } from "./relevant.ts";
 import { isSecretFile } from "./secrets.ts";
 import { isNoPage } from "./showing.ts";
@@ -37,9 +37,12 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
   const names = namesOfFiles(ordered.map((f) => f.path), map.files);
   const why = (file: RepoFile) => (file === middle?.file ? middle.why((f) => names.get(f.path)!) : matches.get(file.path)!.does ?? found(matches.get(file.path)!.words));
   const captionOf = (file: RepoFile) => {
-    const says = facts(file, map, askedPieces(map, question, file));
+    const isTold = file === middle?.file || !!matches.get(file.path)!.does;
+    const says = facts(file, map, askedPieces(map, question, file), isTold);
     // "It answers requests to the server: orders." says it already.
-    return says.startsWith(why(file).slice(0, -1)) ? says : `${why(file)} ${says}`;
+    if (says.startsWith(why(file).slice(0, -1))) return says;
+    const called = why(file) === "It's a page." ? asInTheList(file, map) : undefined; // It's the page "Our pies".
+    return `${called?.startsWith("It's the page \"") ? called : why(file)} ${says}`;
   };
   const stops = ordered.map((file): Stop => ({ path: file.path, title: names.get(file.path)!, caption: captionOf(file) }));
   return {
@@ -143,12 +146,26 @@ function leadsTo(file: RepoFile, map: RepoMap): string | undefined {
   return `It leads on to ${left > 0 ? `${names[0]}, ${names[1]} and ${count(left, "other file")}` : names.join(" and ")}.`;
 }
 
+const listed = new WeakMap<RepoMap, ReturnType<typeof purposesOf>>();
+const DOES = /^(Answers|Checks|Connects|Controls|Describes|Draws|Gets|Helps|Holds|Keeps|Lists|Makes|Runs|Says|Shows|Starts|Tells)(?= )/;
+
+/** What the list of files says about this one, as part of a caption: "It draws a part of the screen: search icon." */
+function asInTheList(file: RepoFile, map: RepoMap): string | undefined {
+  if (!listed.has(map)) listed.set(map, purposesOf(map));
+  const { text, by } = listed.get(map)!.get(file.path)!;
+  // The name stands above the caption already.
+  if (by !== "map" || /^(Judging by|The front door|(A|An) \w+, judging)/.test(text)) return undefined;
+  const says = text.replace(/ (It leads to|Behind it:) .*$/, "");
+  return DOES.test(says) ? `It ${says[0].toLowerCase()}${says.slice(1)}` : /^(An?|The (page|layout|template)) /.test(says) ? `It's ${says[0].toLowerCase()}${says.slice(1)}` : says;
+}
+
 /**
  * What its author wrote, or else "It holds 12 named pieces, such as login and logout." And then "7 other files use it."
  * With one or two pieces that the question is about, it starts with "Look at resetPassword on line 62."
  * A page is told by what people see of it: 'It shows a menu and a form called "login".'
+ * `isTold` is for a caption that says what the file does already.
  */
-function facts(file: RepoFile, map: RepoMap, asked: CodeSymbol[] = []): string {
+function facts(file: RepoFile, map: RepoMap, asked: CodeSymbol[] = [], isTold = false): string {
   const pieces = [...new Set([...asked, ...(file.symbols ?? []).filter((s) => ((s.kind !== "method" && file.language !== "gdscript") || !s.name.startsWith("_")) && s.name !== "Props")])];
   const parts = pieces.filter((s) => s.kind === "part"), names = [...new Set(pieces.filter((s) => s.kind !== "part").map((s) => s.name))];
   // "Tree::Tree" and "Tree::~Tree" only make a tree in C++ and clean it up again.
@@ -156,7 +173,7 @@ function facts(file: RepoFile, map: RepoMap, asked: CodeSymbol[] = []): string {
   const look = names.length + parts.length > 2 && asked.length > 0 && asked.length <= 2 ? `Look at ${asked.map((s) => `${s.kind === "part" ? thePart(s.name) : s.name} on line ${s.line}`).join(" and ")}.` : "";
   const leads = pieces.length ? undefined : leadsTo(file, map);
   const role = pieces.length ? undefined : roleOf(file, !!leads);
-  const job = role && `It ${role[0].toLowerCase()}${role.slice(1)}`;
+  const job = role ? `It ${role[0].toLowerCase()}${role.slice(1)}` : pieces.length || isTold ? undefined : asInTheList(file, map);
   const holds = [look, inOwnWords(file)].filter(Boolean).join(" ") || (pieces.length ? [parts.length && whatItShows(parts, asked), names.length && `${parts.length ? "Its code" : "It"} holds ${names.length > 2 ? `${names.length} named pieces, such as ${one} and ${two}` : names.join(" and ")}.`].filter(Boolean).join(" ") : [job, leads].filter(Boolean).join(" ") || `It has ${count(file.lines, "line")}.`);
   return `${holds} ${howUsed(usageOf(map).get(file.path))}`.trim();
 }
@@ -401,9 +418,11 @@ function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, numbe
   if (other) return { file: other, why: "Tests and examples use the project through this file, so that's where other people's code comes in." };
   // A project can be a collection of small programs, like one for every algorithm. None of them starts all the others.
   // A script in "bin" or "scripts" is a tool that comes with it.
-  const programs = code.filter((f) => isProgram(f) && !/(^|\/)\./.test(f.path) && !(f.starts && /(^|\/)(bin|scripts?|tools?)\//.test(f.path))), alone = programs.filter((f) => !f.importedBy);
+  // Rust runs a "build.rs" before it makes the program.
+  const programs = code.filter((f) => isProgram(f) && !/(^|\/)(\.|build\.rs$)/.test(f.path) && !(f.starts && /(^|\/)(bin|scripts?|tools?)\//.test(f.path))), alone = programs.filter((f) => !f.importedBy);
   const kinds = new Set(programs.map((f) => f.language));
-  if (alone.length >= 10 && alone.length * 5 >= code.filter((f) => kinds.has(f.language)).length) {
+  const leadsFar = named && !alone.includes(named) && programs.includes(named) && (depth(named) <= 2 || isInOwn(named, map)) && reach(named) > 3; // the tool that checks all those small programs
+  if (!leadsFar && alone.length >= 10 && alone.length * 5 >= code.filter((f) => kinds.has(f.language)).length) {
     const one = named && alone.includes(named) ? named : first(alone)!;
     return { file: one, isGuess: true, why: `The project holds ${count(alone.length, "separate program")}. This one is a place to begin.` };
   }
@@ -444,7 +463,7 @@ function firstScene(map: RepoMap): { file: RepoFile; why: string; isGuess?: bool
 }
 
 // What a first tour can stop at.
-const isCode = (f: RepoFile) => !isUnread(f) && f.parsedBy !== "none" && !isSupporting(f.path);
+const isCode = (f: RepoFile) => !isUnread(f) && f.parsedBy !== "none" && !isSupporting(f.path) && f.lines > 0;
 const isTestCode = (f: RepoFile) => f.parsedBy !== "none" && !isSketch(f) && isTest(f.path) && !isStillWithoutTests(f);
 
 /** What the stops of a first tour tell, with only what this tour really has. */

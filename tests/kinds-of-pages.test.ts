@@ -73,4 +73,6 @@ test("a title with a gap that's filled in later isn't shown as the title", () =>
   for (const gap of ["<%= title %>", "Edit <%= pet.name %>", "%VITE_APP_NAME%", '@ViewData["Title"] - Shop', "<?= $title ?>", "{{ title }}"]) assert.equal(title("views/a.html", gap), undefined, gap);
   assert.equal(title("views/a.html", "100% cotton shirts & more @ the shop"), "100% cotton shirts & more @ the shop");
   assert.equal(openingWords("docs/errors.md", "# Class not fully defined {#class-not-fully-defined}\n\nText.\n"), "Class not fully defined");
+  assert.equal(openingWords("docs/first-steps.md", "# First Steps { #first-steps }\n\nText.\n"), "First Steps");
+  assert.equal(openingWords("docs/rules.md", "# Write { #id } after a title\n\nText.\n"), "Write { #id } after a title");
 });

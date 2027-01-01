@@ -301,7 +301,7 @@ function firstSentence(comment: string[], name: string): string | undefined {
     if (open) paragraphs.push(open);
     open = "";
   };
-  for (const line of lines) {
+  for (const line of withShortLists(lines)) {
     const readOn = READ_ON.test(line);
     if (readOn && ONLY_NAMES.test(open.trim())) open = "";
     if (readOn || TOOL_LINE.test(line) || SIGNED.test(line)) {
@@ -336,6 +336,19 @@ function firstSentence(comment: string[], name: string): string | undefined {
     if (saysSomething(first) && !tellsASecret(shown) && hideSecrets(first) === first) return shown;
   }
   return undefined;
+}
+
+/** "This quiz tests:" says little without the few words below it, "- Generics" and "- Traits". A longer list stays out. */
+function withShortLists(lines: string[]): string[] {
+  const all: string[] = [];
+  for (let at = 0; at < lines.length; at++) {
+    const items: string[] = [];
+    if (/\p{L}.*:$/u.test(lines[at])) for (let next = at + 1; /^[-*•] /.test(lines[next] ?? ""); next++) items.push(lines[next].slice(2).replace(/[.,;]$/, "").trim());
+    const isShort = items.length > 1 && items.length <= 5 && items.every((item) => /^\p{L}[\p{L}\p{N}' -]*$/u.test(item) && item.split(" ").length <= 4) && !/\S/.test(lines[at + items.length + 1] ?? "");
+    all.push(isShort ? `${lines[at]} ${items.slice(0, -1).join(", ")} and ${items.at(-1)}.` : lines[at]);
+    if (isShort) at += items.length;
+  }
+  return all;
 }
 
 /**
@@ -438,8 +451,8 @@ function titleOfDocument(top: string): string | undefined {
 }
 
 const titleFrom = (written: string) => {
-  // "Class not fully defined {#class-not-fully-defined}" ends with the address of the heading.
-  const title = plain(hideSecrets(written.replace(/\s\{#[\w:.-]{1,200}\}\s{0,9}$/, "")));
+  // "Class not fully defined {#class-not-fully-defined}" ends with the address of the heading. Some write "{ #first-steps }".
+  const title = plain(hideSecrets(written.replace(/\s\{\s?#[\w:.-]{1,200}\s?\}\s{0,9}$/, "")));
   return /\p{L}/u.test(title) && !/\{\{|\{%/.test(title) && !tellsASecret(title) ? clip(title, 90) : undefined; // "{{ page.title }}" is filled in later
 };
 

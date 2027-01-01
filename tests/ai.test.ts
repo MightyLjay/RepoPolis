@@ -320,8 +320,8 @@ test("a first tour starts at the file that the readme runs, or that says itself 
   assert.match(await door({ ...code, ...readme("Then run `python sample.py`.") }), /^sample\.py: The readme says/);
   assert.match(await door({ ...code, ...readme("streamlit run .\\sample.py") }), /^sample\.py: The readme says/);
   assert.match(await door({ "src/shop/web.py": "import shop.cart\n", "src/shop/cart.py": "size = 1\n", "src/shop/pay.py": "import shop.web\nimport shop.cart\n", ...readme("    uvicorn shop.web:site --reload") }), /^src\/shop\/web\.py: The readme says/);
-  assert.match(await door({ "bot.js": "", "deploy.js": 'require("./bot.js");\n', ...readme("node bot.js") }), /^bot\.js: The readme says/);
-  assert.match(await door({ "bot.js": "", "deploy.js": 'require("./bot.js");\n', "loadtest/storm.js": "", ...readme("node loadtest/storm.js") }), /^deploy\.js: No file has a name/);
+  assert.match(await door({ "bot.js": "console.log(1);\n", "deploy.js": 'require("./bot.js");\n', ...readme("node bot.js") }), /^bot\.js: The readme says/);
+  assert.match(await door({ "bot.js": "console.log(1);\n", "deploy.js": 'require("./bot.js");\n', "loadtest/storm.js": "", ...readme("node loadtest/storm.js") }), /^deploy\.js: No file has a name/);
   // These commands are about something else.
   for (const line of ["python -m pip install model", "python setup.py install", "python other.py", "pip install train.py-tools", "ipython train.pyx"]) assert.match(await door({ ...code, ...readme(line) }), /^bench\.py: No file has a name/, line);
 

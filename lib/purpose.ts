@@ -92,7 +92,7 @@ interface Around {
 
 export function purposesOf(map: RepoMap): Map<string, Purpose> {
   const byPath = new Map(map.files.map((f) => [f.path, f]));
-  const twins = new Map(map.files.filter((f) => f.parsedBy !== "none" && !isStyle(f)).map((f) => [withoutEnding(f.path), f]));
+  const twins = new Map(map.files.filter((f) => f.parsedBy !== "none" && !isStyle(f) && !isTestFile(f.path)).map((f) => [withoutEnding(f.path), f]));
   const specs = new Set(map.files.filter((f) => isTestFile(f.path)).map((f) => specsFolder(f.path)));
   specs.delete("");
   const testsHaveNames = namedTests(map.files);
@@ -754,7 +754,7 @@ function byContents(file: RepoFile, { to, from }: Around): string {
   const onPages = pages.length && pages.length === from.length ? `the page${pages.length > 1 ? "s" : ""} ${listed(pages, 2)}` : !from.length && FOR_PAGES.test(file.path) ? "the site's pages" : "";
   if (!outer.length && file.parsedBy !== "none" && file.bytes && !settings) {
     if (onPages) return `Code that runs on ${onPages}${JUST_CODE.test(base) ? "" : `, judging by its name about: ${topic}`}.${leads.length ? ` It leads to ${listed(leads, 3)}.` : ""}`;
-    if (base === "index" && folder && !leads.length && !everything.length && !isComponent(file)) return `The front door of the folder ${folder}.`;
+    if (base === "index" && folder && !leads.length && !everything.length && !isComponent(file)) return /^(constants?|consts?)$/i.test(folder) ? "Fixed values that other files use." : `The front door of the folder ${folder}.`;
   }
   if (base === "__init__") return leads.length ? `The front door of the folder ${folder}. Behind it: ${listed(leads)}.` : `Makes the folder ${folder || "it's in"} a package that other Python code can use.`;
   const role = !isTestFile(file.path) && roleOf(file, leads.length > 0);

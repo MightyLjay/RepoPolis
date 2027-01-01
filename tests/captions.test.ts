@@ -1,0 +1,89 @@
+// What a stop says about a file without functions, such as a page, a style sheet or a list of fixed values.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { answerBySearch, highlightsTour } from "../lib/local-answer.ts";
+import { openingWords } from "../lib/opening.ts";
+import { purposesOf } from "../lib/purpose.ts";
+import { mapOf, quickest } from "./helpers.ts";
+
+type Files = Parameters<typeof mapOf>[0];
+const tour = async (files: Files) => highlightsTour(await mapOf(files)).stops;
+const numbered = (n: number, line: (i: number) => string) => Array.from({ length: n }, (_, i) => line(i)).join("\n");
+
+test("a stop says what a file is for, and not only how many lines it has", async () => {
+  const site = {
+    "src/index.js": 'import { App } from "./App";\nimport "./theme.css";\nApp();\n',
+    "src/App.js": 'import { ADD } from "./constants";\nexport function App() { return ADD; }\n',
+    "src/cart.js": 'import { ADD } from "./constants";\nimport "./theme.css";\nexport function addToCart() { return ADD; }\n',
+    "src/constants/index.js": 'export const ADD = "ADD";\nexport const REMOVE = "REMOVE";\n',
+    "src/theme.css": numbered(60, (i) => `.part-${i} { color: red; }`),
+  };
+  const stops = await tour(site), of = (path: string) => stops.find((s) => s.path === path)?.caption ?? "";
+  assert.match(of("src/constants/index.js"), /^Fixed values that other files use\. 2 other files use it\./);
+  // The list of files says the same about it.
+  assert.equal(purposesOf(await mapOf(site)).get("src/constants/index.js")!.text, "Fixed values that other files use.");
+  assert.match(of("src/theme.css"), /How things look: colours, sizes and layout/);
+
+  const { stops: found } = answerBySearch(await mapOf({ "src/search/search-icon.svelte": "<svg></svg>\n", "src/draw.js": "export function draw() {}\n" }), "How does searching work?");
+  assert.match(found[0].caption, /^Found by "searching"\. It draws a part of the screen: search icon\./);
+});
+
+test("a caption doesn't say the same thing twice", async () => {
+  const shop = {
+    "config.php": '<?php\n$conn = mysqli_connect("localhost", "root", "", "shop");\n',
+    "add-pie.php": '<?php\ninclude "config.php";\nmysqli_query($conn, "INSERT INTO pies (name) VALUES (\'apple\')");\n',
+    "index.php": "<?php include 'config.php'; ?>\n<html><body><h1>Pies</h1><a href='add-pie.php'>Add</a></body></html>\n",
+  };
+  for (const { caption } of answerBySearch(await mapOf(shop), "How is data saved?").stops) {
+    assert.equal(caption.match(/adds to the table|to (the|its) database/g)?.length ?? 1, 1, caption);
+  }
+  // A page that has a title is called by it.
+  const pages = { "templates/list.html": "<html><head><title>Our pies</title></head><body><p>Pies</p></body></html>\n", "templates/one.html": "<html><body><p>Pie</p></body></html>\n" };
+  const says = new Map(answerBySearch(await mapOf(pages), "How are pages shown?").stops.map((s) => [s.path, s.caption]));
+  assert.match(says.get("templates/list.html")!, /^It's the page "Our pies"\. (?!It's)/);
+  assert.match(says.get("templates/one.html")!, /^It's a page\. (?!It's)/);
+});
+
+test("a first tour doesn't stop at an empty file", async () => {
+  const use = (name: string) => `import shop\nfrom shop.cart import Cart\n\ndef ${name}():\n    return Cart()\n`;
+  const stops = await tour({ "shop/__init__.py": "", "shop/cart.py": "class Cart:\n    pass\n", "pay.py": use("pay"), "send.py": use("send"), "wrap.py": use("wrap") });
+  assert.ok(stops.some((s) => s.path === "shop/cart.py"));
+  assert.ok(!stops.some((s) => s.path === "shop/__init__.py"), stops.map((s) => s.path).join());
+});
+
+test("a course with many small programs starts at the program that runs them, and not at Rust's build script", async () => {
+  const main = "fn main() {\n    println!(\"1\");\n}\n";
+  const exercises = Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`exercises/lesson${i}.rs`, main]));
+  const course = {
+    ...exercises,
+    "Cargo.toml": '[package]\nname = "course"\n',
+    "build.rs": main,
+    "src/main.rs": "mod check;\nmod list;\nmod watch;\nuse check::check;\n\nfn main() {\n    check();\n}\n",
+    "src/check.rs": "use crate::DEBUG;\npub fn check() {}\n",
+    "src/list.rs": "pub fn list() {}\n",
+    "src/watch.rs": "pub fn watch() {}\n",
+  };
+  const door = async (files: Files) => (await tour(files)).find((s) => s.title === "The front door")!;
+  const start = await door(course);
+  assert.equal(start.path, "src/main.rs");
+  assert.match(start.caption, /^The program starts here/);
+  // Without it, one of the lessons is a place to begin.
+  const lessons = await door({ ...exercises, "build.rs": main });
+  assert.match(lessons.path, /^exercises\//);
+  assert.match(lessons.caption, /14 separate programs/);
+});
+
+test("an author's sentence that leads to a short list comes with that list", () => {
+  const about = (text: string) => openingWords("quiz.rs", `${text}\n\nfn main() {}\n`);
+  assert.equal(about("// This quiz tests:\n// - Generics\n// - Traits\n//\n// An imaginary school has a new system."), "This quiz tests: Generics and Traits.");
+  assert.equal(about("// Shows the shop's pages:\n// - the cart,\n// - the list of pies,\n// - one pie."), "Shows the shop's pages: the cart, the list of pies and one pie.");
+  // A list with more to read isn't part of the sentence.
+  assert.equal(about("// Keeps what you want to buy:\n// - every pie is one line, with how many you want of it\n// - and its price"), "Keeps what you want to buy.");
+  const long = `// This quiz tests:\n${numbered(4000, () => "// - Generics")}\n// -`;
+  assert.ok(quickest(300, () => () => about(long)) < 300);
+});
+
+test("a style sheet belongs to its page, and not to the page's test", async () => {
+  const says = purposesOf(await mapOf({ "src/App.js": "export function App() { return 1; }\n", "src/App.test.js": 'import { App } from "./App";\ntest("it works", () => App());\n', "src/App.css": "p { color: red; }\n" }));
+  assert.equal(says.get("src/App.css")!.text, "How App.js looks: its colours, sizes and layout.");
+});
