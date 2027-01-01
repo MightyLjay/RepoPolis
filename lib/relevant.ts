@@ -11,6 +11,7 @@ import { isSecretFile } from "./secrets.ts";
 import { toolOf } from "./famous-files.ts";
 import { behindThePages, isDrawn, isNoPage, placeInSite, showingOf } from "./showing.ts";
 import { savesOf } from "./sql.ts";
+import { asksForStart, type Start, whereItStarts } from "./starting.ts";
 import { inOneLanguage, translationsIn } from "./translations.ts";
 import type { CodeSymbol, RepoFile, RepoMap } from "./types.ts";
 import { cutAtCapitals, cutNamesIn, isReadme, nameOfFile, writtenAs } from "./words.ts";
@@ -171,6 +172,8 @@ const FOR_THE_MAKERS = /(^|\/)\.(vscode|idea|github|gitlab|circleci|devcontainer
 
 /** An answer shows this many files, and the AI reads as many. */
 const SHOWN = 6;
+/** What the file gets where the project starts. All that open after it get a little less, and are shown too. */
+const FOR_STARTING = 20;
 /** So many of those are kept for the side that would be missing. */
 const FOR_OTHER_SIDE = 2;
 
@@ -200,6 +203,8 @@ export interface Match {
   does?: string;
   /** What all such files have to do with. */
   job?: "answering requests" | "saving data" | "what people see" | "testing";
+  /** Set when the project starts in this file. */
+  starts?: Pick<Start, "isGuess" | "side">;
 }
 
 /** "a user", "the new user", "users" */
@@ -398,6 +403,7 @@ export function goodMatches(map: RepoMap, question: string): Match[] {
   if (asksForTests(question) && hasOnlySampleTests(map)) return [];
   if (asksForTests(question) && !filesWithTests(map).length) return withoutTestFiles(map, question);
   const matches = relevantFiles(map, question, SHOWN);
+  if (matches.some((m) => m.starts)) return matches;
   const good = matches.filter((m) => m.score >= matches[0].score * 0.3);
   const other = otherSide(map, question, good, matches, FOR_OTHER_SIDE);
   return matches.filter((m) => good.includes(m) || other.includes(m));
@@ -449,7 +455,13 @@ const SIGNING_UP = /\bsign(s|ed|ing)?[ -]?up\b|\bregist/i;
 const LOGGING_OUT = /\b(log|sign)(g?ing|ged|ned|s)?[ -]?out\b/i;
 
 export function relevantFiles(map: RepoMap, question: string, limit = 8, withTitles = !!wordIndex(map).toRead): Match[] {
-  const { files, known: all, common, inTitles, toRead, answering, saving } = wordIndex(map);
+  const { files, known: all, common, inTitles, toRead, answering, saving, sideOf, isTogether } = wordIndex(map);
+  const start = toRead ? undefined : asksForStart(map, question);
+  // Without one that answers requests, "Where does the server start?" is about something else.
+  if (start && !(start.kind === "first" && start.side === "server" && !sideOf && !answering.size)) {
+    const opens = whereItStarts(map, start, SHOWN, sideOf, isTogether);
+    if (opens.length) return opens.slice(0, limit).map(({ file, why, isFirst, isGuess, side }, i) => ({ file, score: FOR_STARTING - i, words: [], exact: true, does: why, ...(isFirst ? { starts: { isGuess, side } } : {}) }));
+  }
   // Django wants an empty "__init__.py" in every folder. There's nothing to see in it, unless someone asks for it by its name.
   const known = all.filter(({ file }) => file.bytes || isUnread(file));
   const asked = askedWords(question, (word) => common.has(stem(word)));
