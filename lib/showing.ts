@@ -1,5 +1,6 @@
 // Tells what people see of a project: its pages, windows and screens, and what goes around them. "How are pages shown?"
 // is about those, and not about "PagedResponse.java", which is page 2 of a long list.
+import { pageByFile } from "./file-routes.ts";
 import { FILLED_IN, pageRole } from "./files.ts";
 import type { RepoFile, RepoMap } from "./types.ts";
 import { cutAtCapitals, nameOfFile } from "./words.ts";
@@ -32,6 +33,11 @@ export function showingOf(file: RepoFile): Showing | undefined {
   if (file.made || !file.bytes || isNoPage(file)) return undefined;
   const less = WHEN_IT_GOES_WRONG.test(name) ? 0.4 : 1;
   if (onScreen === "window" || onScreen === "screen") return { tells: 7 * less, does: `It's a ${onScreen} of the app.` };
+  const byFile = pageByFile(file);
+  if (byFile) {
+    const inside = byFile.address.split("/").filter(Boolean).length; // "/settings/profile" is two steps away from the home page, and tells less about the site
+    return byFile.is === "answer" ? undefined : byFile.is === "frame" ? { tells: 9 - 2 * Math.min(inside, 3), does: "It goes around other pages." } : { tells: (8 - Math.min(inside, 4)) * less, does: "It's a page." };
+  }
   if (!FILLED_IN.test(path) && !PAGES.test(language) && web?.is !== "page" && !isInAnApp(folders, name)) return undefined;
   const role = pageRole(path) ?? (web?.is === "part" ? "part" : AROUND.test(name) ? "layout" : undefined);
   // A file of Vue or Svelte outside the folders for pages is a button or a menu.

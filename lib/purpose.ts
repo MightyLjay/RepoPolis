@@ -2,8 +2,9 @@
 // project, without AI. Famous names come first, then the author's own words, then what the file's name, its
 // contents and its roads say.
 import { DOCUMENTS, FAMOUS, FROM_FRAMEWORKS, toolOf, TOOLS } from "./famous-files.ts";
-import { besideTheCode, FILLED_IN, isDrawing, isInTests, isPageAboutTests, isStillWithoutTests, isSupporting, isTestsInOneFile, isUnread, mediaKind, pageRole, withoutPackage } from "./files.ts";
+import { besideTheCode, FILLED_IN, isDrawing, isInTests, isPageAboutTests, isStillWithoutTests, isSupporting, isTest, isTestsInOneFile, isUnread, measuresSpeed, mediaKind, pageRole, withoutPackage } from "./files.ts";
 import { filesByUse } from "./city/floors.ts";
+import { pageByFile } from "./file-routes.ts";
 import { mainSymbol, outerSymbols, withOwners } from "./opening.ts";
 import { isSecretFile } from "./secrets.ts";
 import type { CodeSymbol, RepoFile, RepoMap } from "./types.ts";
@@ -56,7 +57,7 @@ function listedLoosely(names: string[], good: number): string {
 /** The name without its ending. The dot in "05.02-Linear-Regression.ipynb" is part of a chapter's number, which says nothing. */
 const baseOf = (path: string) => nameOfFile(path).replace(/^\d+(\.\d+)+[-_ ]+(?=\p{L})/u, "").replace(/(?<=.)\.[^]*$/, "");
 /** What a test is about. In "req.baseUrl.js" the part after the dot says it. */
-const testedBy = (path: string) => wordsOf(nameOfFile(path).replace(/(\.d)?\.\w+$/, "").replace(/^test_|[._-]?(tests?|specs?)(-d)?$/gi, ""));
+const testedBy = (path: string) => wordsOf(nameOfFile(path).replace(/(?<=[a-z])IT\.(java|kt)$/, "").replace(/(\.d)?\.\w+$/, "").replace(/^test_|[._-]?(tests?|specs?)(-d)?$/gi, ""));
 const folderOf = (path: string) => path.split("/").slice(-2, -1)[0] ?? "";
 
 /** "tests/cart/test.ts" is about the cart. */
@@ -179,7 +180,7 @@ const WORKFLOW = /(^|\/)\.github\/workflows\/[^/]+\.ya?ml$/;
 
 // Go only runs files that end in "_test.go". Its "test_helpers.go" is no test.
 const isTestFile = (path: string) =>
-  !PREPARES_TESTS.test(path) && !HELPS_TESTS.test(path) && !isPageAboutTests(path) && (/[._-](test|spec)s?(-d)?\.\w+$|(^|\/)test_[^/]+(?<!\.go)$|(Tests?|Specs?)\.\w+$/.test(path) || (/(^|\/)tests?\.\w+$/.test(path) && isInTests(path)) || isTestsInOneFile(path));
+  !PREPARES_TESTS.test(path) && !HELPS_TESTS.test(path) && !isPageAboutTests(path) && (/[._-](test|spec)s?(-d)?\.\w+$|(^|\/)test_[^/]+(?<!\.go)$|((Tests?|Specs?)\.\w+|[a-z]IT\.(java|kt))$/.test(path) || (/(^|\/)tests?\.\w+$/.test(path) && isInTests(path)) || isTestsInOneFile(path));
 // In Python, "test_utils.py" is a test of the utils.
 const HELPS_TESTS = /(^|\/)(test-(helpers?|utils?)\.\w+|test_?(helpers?|utils?)\.(go|rs|[jt]sx?))$/i;
 /** "setupTests.js" is in every project that Create React App made, and "test_helper.rb" in every one of Rails. */
@@ -220,6 +221,24 @@ function namedTests(files: RepoFile[]): (path: string) => boolean {
     const { all, named } = counts.get(kindOf(path)) ?? { all: 1, named: 0 };
     return named >= 3 && named / all >= (path.includes("__tests__/") ? 0.5 : 0.1);
   };
+}
+
+/** In a folder with tests, what only helps them by its name or by its place. */
+const HELPS_NEARBY = /(^|\/)(support|setup|mocks?|common|shared|config)|helper|util/i;
+const helpsByName = (path: string) => nameOfFile(path).startsWith("__init__.") || /(^|[/.])Test[A-Z]\w*\//.test(path) || HELPS_NEARBY.test(path.replace(/^.*?(tests?|specs?|e2e)\//i, ""));
+/** reveal.js has a page for each of its tests: "test/test-markdown.html". */
+const RUNS_TESTS = /(^|[/_-])(qunit|mocha|jasmine|chai)([/.-]|$)/i;
+const isTestPage = ({ path, language, imports, external }: RepoFile) => language === "html" && isInTests(path) && [...imports, ...external].some((name) => RUNS_TESTS.test(name));
+
+/** The files that hold tests: not what helps those, what they're tried on, or what measures speed. */
+export function filesWithTests(map: RepoMap): RepoFile[] {
+  const haveNames = namedTests(map.files), used = new Set(map.edges.filter((e) => e.type === "import").map((e) => e.to));
+  return map.files.filter((f) => {
+    const { path } = f;
+    if (f.parsedBy === "none" || !isTest(path) || f.made || f.library || isSketch(f) || isStillWithoutTests(f) || measuresSpeed(path) || isSample(path, haveNames(path))) return false;
+    if (isTestPage(f) || isTestFile(path)) return true;
+    return !isStyle(f) && f.language !== "html" && !used.has(path) && !PREPARES_TESTS.test(path) && !PREPARES_NEARBY.test(path) && !HELPS_TESTS.test(path) && !helpsByName(path);
+  });
 }
 
 /** In Rails and Laravel every kind of thing has a folder with these pages, so the folder says what they're about. */
@@ -309,6 +328,7 @@ function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames, s
 
   const isData = ["json", "yaml", "toml", "text", "other"].includes(language);
   const isPage = isStyle(file) || ["html", "pug", "markdown"].includes(language);
+  if (isInTests(path) && measuresSpeed(path) && !isData) return "Helps to measure how fast the code is.";
   if (isSketch(file)) return undefined; // "SPIFFS_Test" tries out a part of the board, and has no tests in it
   if (isTestFile(path) && file.parsedBy !== "none" && !isPage) {
     if (isStillWithoutTests(file)) return "A place for tests. There are none in it yet.";
@@ -321,6 +341,7 @@ function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames, s
   if (HELPS_TESTS.test(path)) return helpsTests;
   if (PREPARES_TESTS.test(path)) return "Gets everything ready before the tests run.";
   if (isInTests(path) || FOR_TESTS.test(path) || amongSpecs) {
+    if (isTestPage(file)) return `A page that runs tests in the browser${/^tests?\.\w+$/i.test(nameOfFile(path)) ? "" : `: ${wordsOf(base.replace(/^tests?[-_.]|[-_]?tests?$/i, ""))}`}.`;
     if (isData || isPage || file.parsedBy === "none" || isSample(path, testsHaveNames)) return "Sample data for the tests.";
     if (PREPARES_NEARBY.test(path)) return "Gets everything ready before the tests run.";
     if (/(^|\/)(global[-_.]?)?teardown\.\w+$/i.test(path)) return "Cleans up after the tests.";
@@ -329,8 +350,7 @@ function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames, s
       const about = base === "index" ? "" : wordsOf(base).replace(/ factory$/, "");
       return `Makes sample data for the tests${about ? `: ${about}` : ""}.`;
     }
-    const helps = from.length > 0 || base === "__init__" || /(^|[/.])Test[A-Z]\w*\//.test(path) || /(^|\/)(support|setup|mocks?|common|shared|config)|helper|util/i.test(path.replace(/^.*?(tests?|specs?|e2e)\//i, ""));
-    if (helps) return helpsTests;
+    if (from.length > 0 || helpsByName(path)) return helpsTests;
     return `${testsHaveNames ? "Part of the tests" : "Checks that this works"}: ${testedBy(path) || wordsOf(base)}.`;
   }
 
@@ -374,7 +394,7 @@ function byPlace(file: RepoFile, { to, from, twin, amongSpecs, testsHaveNames, s
   if (isServlet(file)) return withName("Answers when a page asks for it or sends it a form", path.replace(/(Servlet|Srv|Controller)(?=\.\w+$)/, ""));
   const framework = file.symbols?.length ? undefined : FROM_FRAMEWORKS.find(([pattern]) => pattern.test(path))?.[1];
   if (framework) return framework;
-  return withName(KINDS.find(([pattern]) => pattern.test(path))?.[1], path) ?? pageOfTheSite(path);
+  return withName(KINDS.find(([pattern]) => pattern.test(path))?.[1], path) ?? pageOfTheSite(path) ?? atItsAddress(file);
 }
 
 /** A class that a website made with Java runs for an address. "doGet" is what it does when someone opens that, and "doPost" when they send something. */
@@ -420,6 +440,14 @@ const NOT_FOUND = "What visitors see when a page doesn't exist.";
 const WENT_WRONG = "What visitors see when something goes wrong.";
 const pageAt = (address: string) => (address === "/" ? "The home page." : `The page at ${address}.`);
 
+const frameAt = (address: string) => `The frame around every page${address === "/" ? "" : ` in ${address}`}.`;
+
+/** The same for Remix, React Router, TanStack and Expo, where the name of a file is its address. */
+function atItsAddress(file: RepoFile): string | undefined {
+  const { is, address = "" } = pageByFile(file) ?? {};
+  return is === "page" ? (address === "/*" ? NOT_FOUND : pageAt(address)) : is === "frame" ? frameAt(address) : is && `Answers requests to ${address}.`;
+}
+
 /** Next.js and SvelteKit give every page a folder, and files in it with fixed names. */
 function pageOfTheSite(path: string): string | undefined {
   const next = /(?:^|\/)app\/(?:(.*)\/)?(page|layout|template|route|loading|error|global-error|not-found|default)\.[jt]sx?$/.exec(path);
@@ -435,7 +463,7 @@ function pageOfTheSite(path: string): string | undefined {
     case "server":
     case "route": return `Answers requests to ${address}.`;
     case "layout":
-    case "template": return `The frame around every page${home ? "" : ` in ${address}`}.`;
+    case "template": return frameAt(address);
     case "loading": return `What visitors see while ${home ? "a page" : address} loads.`;
     case "not-found": return NOT_FOUND;
     case "default": return undefined;

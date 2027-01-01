@@ -141,6 +141,10 @@ export function isInTests(path: string): boolean {
 /** "add_lab_test.php" is a page about tests in a hospital. The tests of PHP code are in a folder for them, or called "LabTest.php". */
 export const isPageAboutTests = (path: string) => /[_-]tests?\.php$/i.test(path) && !isInTests(path);
 
+const MEASURES = /(^|\/)([\w-]+[-_])?bench(es|marks?|marking)?\/|(^|\/)(tests?|specs?)\/perf(ormance)?\//i;
+/** Something in "tests/benchmarks" or "test/perf" says how fast the code is, and not whether it works. */
+export const measuresSpeed = (path: string) => MEASURES.test(withoutPackage(path));
+
 /** A test, or something in a folder with tests. */
 export const isTest = (path: string) => isInTests(path) || (TEST_FILE.test(withoutPackage(path)) && !isPageAboutTests(path)) || isTestsInOneFile(path);
 

@@ -1,7 +1,8 @@
 // Answers without AI: which files a question is about, with facts from the map as captions.
+import { isFrame } from "./file-routes.ts";
 import { besideTheCode, isPageAboutTests, isStillWithoutTests, isSupporting, isTest, isUnread, pageRole, pluginsIn } from "./files.ts";
 import { ownQuestions } from "./own-questions.ts";
-import { authorsWords, isProgram, isSketch, OPENS_AN_APP, roleOf } from "./purpose.ts";
+import { authorsWords, filesWithTests, isProgram, isSketch, OPENS_AN_APP, roleOf } from "./purpose.ts";
 import { askedPieces, goodMatches, isGeneral, relevantFiles, type Match, wordIndex, wordsIn } from "./relevant.ts";
 import { isSecretFile } from "./secrets.ts";
 import { isNoPage } from "./showing.ts";
@@ -172,6 +173,8 @@ export function inOrderOfUse(map: RepoMap, files: RepoFile[]): RepoFile[] {
 }
 
 const FIRST_NAMES = /^(main|index|app|server|cli|__main__|manage|program|lib|mod|start|run)(\.[^.]+)?$|^(page|layout)\.[jt]sx?$/i; // "page.tsx" opens a Next.js app, "page.html" is just a page
+/** "mocks/index.js" starts a pretend server, for trying things out without the real one. */
+const STANDS_IN = /(^|\/)(__)?(mocks?|msw|fakes?)(__)?\//i;
 /** Where every visit to a site starts, by the rules of Ruby on Rails, of CodeIgniter, and of Laravel and Symfony. No other name comes before these. */
 const ADDRESSES = "This file says which code answers which address, so every visit to the site starts here.";
 const FIRST_OF_A_SITE = new Map([
@@ -198,6 +201,13 @@ function layoutOfAll(code: RepoFile[]): RepoFile | undefined {
   if (pages.length * 3 < code.length || pages.some((f) => !pageRole(f.path) && /^((content|src)\/)?index\.\w+$/.test(f.path))) return undefined;
   return pages.filter((f) => AROUND_ALL.test(f.path)).sort((a, b) => a.path.localeCompare(b.path))[0];
 }
+
+/** What goes around every page of a site made with Remix, or of an app made with Expo. A project with several of those, or with an "index.html", starts somewhere else. */
+const frameOf = (code: RepoFile[]): RepoFile | undefined => {
+  if (code.some((f) => nameOfFile(f.path) === "index.html")) return undefined;
+  const frames = code.filter(isFrame);
+  return frames.length === 1 ? frames[0] : undefined;
+};
 
 /**
  * The "urls.py" of a Django site. Each of its apps can have one too, but the first one is named in the settings, or lies next
@@ -287,6 +297,8 @@ function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, numbe
   }
   const around = layoutOfAll(allCode);
   if (around) return { file: around, why: "This layout goes around the pages of the site, so you see it wherever you are." };
+  const frame = frameOf(allCode);
+  if (frame) return { file: frame, why: "This file goes around every page, so you see it wherever you are." };
   const addresses = addressesOfDjango(map, allCode);
   if (addresses) return { file: addresses, why: ADDRESSES };
   const stem = (f: RepoFile) => nameOfFile(f.path).replace(/\.[^.]+$/, "");
@@ -321,7 +333,7 @@ function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, numbe
   const plain = project.replace(/[-.](js|ts|py|go|rs|rb|php|net|swift)$/, ""); // "Immutable.js" in the project immutable-js
   // The settings of a program in Visual Basic name its first window. Another one can be called "main".
   const saysFirst = (f: RepoFile) => f.language === "visual_basic" && !!f.starts, isSaid = code.some(saysFirst);
-  const withName = code.filter((f) => isSaid && f.language === "visual_basic" ? saysFirst(f) : isFirst(f) || isNamesake(f) || [project, plain].includes(stem(f).toLowerCase()));
+  const withName = code.filter((f) => !STANDS_IN.test(f.path)).filter((f) => isSaid && f.language === "visual_basic" ? saysFirst(f) : isFirst(f) || isNamesake(f) || [project, plain].includes(stem(f).toLowerCase()));
   const written = withName.filter((f) => !/(^|\/)dist\//.test(f.path)); // a tool made what's in "dist"
   const named = first(written.length ? written : withName);
   const inExample = map.files.filter((f) => f.begins && (depth(f) === 1 || isInOwn(f, map))).sort((a, b) => depth(a) - depth(b))[0]?.begins;
@@ -434,7 +446,7 @@ export function highlightsTour(map: RepoMap): Answer {
   const isLongest = !code.some((f) => f.made && f.lines > biggest.lines);
   if (biggest) add(biggest, "The tallest tower", `The longest piece of code${isLongest ? "" : " that people wrote themselves"}, with ${count(biggest.lines, "line")}.${facts(biggest, map).replace(/^It has [\d,]+ lines?\./, "").replace(/^(?=\S)/, " ")}`);
 
-  const tests = map.files.filter((f) => isTestCode(f) && !f.made && !isPlugin(f.path)).sort((a, b) => b.lines - a.lines)[0];
+  const tests = filesWithTests(map).filter((f) => !isPlugin(f.path)).sort((a, b) => b.lines - a.lines)[0];
   add(tests, "The inspector", "The biggest test file. Tests show how each piece is meant to be used, which makes them good reading.");
 
   return {

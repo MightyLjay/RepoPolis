@@ -24,6 +24,8 @@ const BUNDLED = /typeof exports === ['"]object['"] && typeof module !== ['"]unde
 const NAMED_SO = /\.pb\.\w+$|_pb2?(_grpc)?\.(py|pyi|js|ts|d\.ts)$|\.(gen|generated|freezed)\.\w+$|\.g\.(dart|cs)$|\.designer\.(cs|vb)$|\.(esm|cjs|umd|iife)\.js$|(^|\/)(__)?generated(__)?\/|[.-](vsdoc|intellisense)\.js$|(^|\/)Microsoft(Ajax|Mvc)\w*(\.debug)?\.js$|ModelSnapshot\.cs$|(^|\/)Migrations\/\d{14}_\w+\.cs$/i;
 /** NetBeans' own folder, and what Java and .NET put next to the code when they build it. */
 const MADE_IN = /(^|\/)(nbproject|my project|build\/classes|out\/production|target\/classes|(bin|obj)\/((x86|x64|any ?cpu)\/)?(debug|release))\//i;
+/** "min/locales.js" at the top of Moment: everything in there is made from "src". */
+const MADE_SMALLER = /^min\/[^/]+\.(js|css)$/;
 /** "jquery-3.7.1.js" */
 const WITH_VERSION = /[-.]v?\d+\.\d+(\.\d+)*([-.](min|slim|esm|umd|debug))*\.(js|mjs|cjs|css)$/i;
 /** The line a library keeps at the top of its published file: "/*! normalize.css v3.0.2 | MIT License". */
@@ -79,7 +81,7 @@ function calledInNotes(top: string, { name: project, owner }: { name: string; ow
 
 /** True when changing this file by hand makes no sense, because a tool made it or it's a copy of a library. */
 export function isMade(path: string, content: string, project: string): boolean {
-  if (NAMED_SO.test(path) || MADE_IN.test(path) || WITH_VERSION.test(path)) return true;
+  if (NAMED_SO.test(path) || MADE_IN.test(path) || WITH_VERSION.test(path) || MADE_SMALLER.test(path)) return true;
   const start = content.slice(0, TOP), top = /\.vb$/i.test(path) ? start.replace(/^[ \t]*'/gm, "//") : start; // a comment in Visual Basic starts with a quote
   // Windows are drawn with the mouse in NetBeans, IntelliJ and Qt, which keep the drawing next to the code.
   if (isDrawing(path) && /<(form|ui)[\s>]/i.test(top)) return true;

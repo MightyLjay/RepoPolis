@@ -1,7 +1,7 @@
 // Finds the files a question is about, by comparing its words with file, folder and function names.
 // No AI involved. It picks what the AI gets to read, and answers by itself when there is no AI.
 import { type Answering, answeringFiles } from "./answering.ts";
-import { besideTheCode, isDrawing, isSupporting, isTest, isUnread } from "./files.ts";
+import { besideTheCode, isDrawing, isSupporting, isTest, isUnread, measuresSpeed } from "./files.ts";
 import { type Saving, savingFiles } from "./saving.ts";
 import { isSecretFile } from "./secrets.ts";
 import { toolOf } from "./famous-files.ts";
@@ -453,7 +453,7 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
     if (k.file.parsedBy === "none" && !aboutTests) score *= 0.6;
     if (!aboutGitHub && FORM_ON_GITHUB.test(k.file.path)) score *= 0.1;
     // "verify-commit.js" checks something too, and an example can have tests, but the project's own tests show how it's tested.
-    if (howTested && (!isTest(k.file.path) || /(^|\/)(examples?|samples?|docs?)\//i.test(k.file.path))) score *= 0.5;
+    if (howTested && (!isTest(k.file.path) || /(^|\/)(examples?|samples?|docs?)\//i.test(k.file.path) || measuresSpeed(k.file.path))) score *= 0.5;
     // A tool wrote "user_service.pb.go" from what people wrote in "user_service.proto", and the work is done in "user_service.go".
     if (k.file.made) score *= 0.4;
     // "add_submitter_to_stories.rb" once changed the database. How a story is submitted is in the code that does it.

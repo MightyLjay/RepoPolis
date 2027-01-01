@@ -73,6 +73,7 @@ Each run saves `maps/<owner>-<repo>.json`.
 | `lib/tar.ts` | Unpacks it a little at a time, with no extra packages, so a big repo never fills the memory |
 | `lib/folders.ts` | Tells the folders that tools made, like `node_modules`, from a project's own folders with the same name. Keeps the names of libraries, built files and PDFs in case a page links to them |
 | `lib/copied-libraries.ts` | Tells a copy of a library, such as jQuery or CKEditor, from a project's own files for the browser |
+| `lib/file-routes.ts` | Knows which page is at which address in Remix, React Router, TanStack and Expo, where the name of a file says so |
 | `lib/files.ts` | Leaves out lockfiles and binaries, recognizes images and other media, and picks the most telling files when a project has too many |
 | `lib/urls.ts` | Finds the pages, styles and media that HTML, CSS and other code point to |
 | `lib/java-web.ts` | Websites made with Java: which class answers which address, and which classes the code in a JSP page uses |
