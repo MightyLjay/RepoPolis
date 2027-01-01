@@ -118,7 +118,8 @@ const SAMPLES = /(^|\/)(__)?(fixtures?|snapshots?|testdata|test-data|test_data|b
 // The word often stands at the end of a longer name: "runtime-tests", "MyApp.UnitTests", and "src/jvmTest" in Kotlin.
 // "latest" and "mockwebserver" are something else. In front, as in "test-d", it only counts for a folder at the top:
 // "packages/test-runner" can be what the project makes.
-const TEST_FOLDER = /(^|\/)([^/]*[-_. ])?tests?_*\/|^tests?[-_][^/]*\//i;
+// "integration" at the top holds tests of the parts together, as in Angular and NestJS.
+const TEST_FOLDER = /(^|\/)([^/]*[-_. ])?tests?_*\/|^(tests?[-_][^/]*|integration)\//i;
 const TEST_FOLDER_IN_ONE_WORD = /([a-z0-9.]|UI|OS)Tests\/|(^|[/.])Test[A-Z]\w*\/|(^|\/)src\/(test|[a-z]\w*Test)([A-Z]\w*)?\//;
 const TEST_FILE = /(^|\/)(tests?|specs?)(\/|$)|[._-](test|spec)\.\w+$|(^|\/)test_[^/]+$/i;
 /**

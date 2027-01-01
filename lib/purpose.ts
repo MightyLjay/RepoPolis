@@ -196,7 +196,7 @@ const PREPARES_NEARBY = /(^|\/)(([\w-]+\.)?setup\.[cm]?[jt]sx?|bootstrap\.php)$/
 const TEST_SAMPLES = /(^|\/)(testdata|fixtures?[-_\d]*|__fixtures__|snapshots?|__snapshots__|expectdata|examples?)\/|(^|\/)fixtures?\.\w+$/i;
 const TEST_CASES = /(^|\/)(samples|pass|fail)\//;
 /** These can hold the tests themselves too, unless those have names of their own. */
-const MAYBE_SAMPLES = /(^|\/)(data|cases|inputs?|outputs?|expected)\//;
+const MAYBE_SAMPLES = /(^|\/)(data|(test[-_]?)?cases|inputs?|outputs?|expected)\//;
 function isSample(path: string, testsHaveNames: boolean): boolean {
   const kind = withoutPackage(path);
   return TEST_SAMPLES.test(kind) || TEST_CASES.test(kind) || (testsHaveNames && MAYBE_SAMPLES.test(kind));

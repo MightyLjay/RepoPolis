@@ -243,6 +243,8 @@ function orderOf(map: RepoMap, ordered: RepoFile[]): string {
 
 const FIRST_NAMES = /^(main|index|app|server|cli|__main__|manage|program|lib|mod|start|run)(\.[^.]+)?$|^(page|layout)\.[jt]sx?$/i; // "page.tsx" opens a Next.js app, "page.html" is just a page
 /** "mocks/index.js" starts a pretend server, for trying things out without the real one. */
+/** "config/app.php" has the settings of the app, and "config/mail.php" those for its emails. Neither does the work. */
+const IN_CONFIG = /(^|\/)config\/[^/]+$/i;
 const STANDS_IN = /(^|\/)(__)?(mocks?|msw|fakes?)(__)?\//i;
 /** Where every visit to a site starts, by the rules of Ruby on Rails, of CodeIgniter, and of Laravel and Symfony. No other name comes before these. */
 const ADDRESSES = "This file says which code answers which address, so every visit to the site starts here.";
@@ -293,7 +295,8 @@ function addressesOfDjango(map: RepoMap, code: RepoFile[]): RepoFile | undefined
 }
 
 const depth = (f: RepoFile) => f.path.split("/").length;
-const isInOwn = (f: RepoFile, map: RepoMap) => isInFolder(map.repo.name, f.path);
+/** In "packages/zod", or in "packages/babel-core". */
+const isInOwn = (f: RepoFile, map: RepoMap) => isInFolder(map.repo.name, f.path) || isInFolder(`${map.repo.name}-core`, f.path);
 
 /** A course has the same file in every chapter: "ch01-setup/manage.py", "ch02-pages/manage.py", and on. It starts at the first. */
 function inFirstChapter(door: RepoFile, code: RepoFile[]): RepoFile {
@@ -403,7 +406,7 @@ function frontDoor(map: RepoMap, allCode: RepoFile[], leaving: Map<string, numbe
   // The settings of a program in Visual Basic name its first window. Another one can be called "main".
   const saysFirst = (f: RepoFile) => f.language === "visual_basic" && !!f.starts, isSaid = code.some(saysFirst);
   const withName = code.filter((f) => !STANDS_IN.test(f.path)).filter((f) => isSaid && f.language === "visual_basic" ? saysFirst(f) : isFirst(f) || isNamesake(f) || [project, plain].includes(stem(f).toLowerCase()));
-  const written = withName.filter((f) => !/(^|\/)dist\//.test(f.path)); // a tool made what's in "dist"
+  const written = withName.filter((f) => !/(^|\/)dist\//.test(f.path) && !IN_CONFIG.test(f.path)); // a tool made what's in "dist", and "config/app.php" has settings
   const named = first(written.length ? written : withName);
   const inExample = map.files.filter((f) => f.begins && (depth(f) === 1 || isInOwn(f, map))).sort((a, b) => depth(a) - depth(b))[0]?.begins;
   const shown = code.find((f) => f.path === inExample);
@@ -499,7 +502,10 @@ export function highlightsTour(map: RepoMap): Answer {
   const byHand = code.some((f) => !f.made) ? code.filter((f) => !f.made) : code;
   // Pages of a website link to each other, but nothing leans on a page because of that.
   const usage = usageOf(map), users = (f: RepoFile) => usage.get(f.path)?.uses ?? 0;
-  const used = [...byHand].sort((a, b) => users(b) - users(a)).filter((f) => users(f) > 1 && f !== start);
+  const shared = [...byHand].sort((a, b) => users(b) - users(a)).filter((f) => users(f) > 1 && f !== start);
+  // Nor does the project lean on what hardly anything but its tests uses. 262 tests of React share one file with helpers.
+  const inCode = usageOf({ edges: map.edges.filter((e) => !isTest(e.from)) }), leant = shared.filter((f) => (inCode.get(f.path)?.uses ?? 0) * 20 >= users(f));
+  const used = leant.length ? leant : shared;
   // Every page takes in the same style sheet, header and footer. Where most of the code does the work behind the pages, one of those is enough.
   const isLook = (f: RepoFile) => f.language === "css" || !!pageRole(f.path), working = byHand.filter((f) => !isStyle(f) && f.language !== "html").length;
   const busiest = (working * 2 > byHand.length && used.some((f) => !isLook(f)) ? used.filter((f) => !isLook(f) || f === used.find(isLook)) : used).slice(0, 3);
@@ -583,7 +589,8 @@ export function suggestQuestions(map: RepoMap, most = 3): string[] {
     const isSaving = subject.startsWith("save");
     const subjects = subject.split(" ").filter((word) => !isSaving || saves || !/^(store|repository|sql)$/.test(word)).map((words) => words.split("-").map(wordsIn));
     const isAbout = (has: (word: string) => boolean) => subjects.some(([these, ...not]) => these.every(has) && !not.flat().some(has));
-    const about = own.filter(({ file, name, inside }) => !(subject.startsWith("page") && isNoPage(file)) && (isAbout((w) => name.has(w)) || isAbout((w) => name.has(w) || inside.has(w))));
+    // "config/mail.php" is in every project made with Laravel, also when it never sends an email. But "config/routes.php" says what answers a request.
+    const about = own.filter(({ file, name, inside }) => !(subject.startsWith("page") && isNoPage(file)) && (/^(setting|request)/.test(subject) || !IN_CONFIG.test(file.path)) && (isAbout((w) => name.has(w)) || isAbout((w) => name.has(w) || inside.has(w))));
     const isNamed = about.some(({ file, name }) => !FOR_TOOLS.test(nameOfFile(file.path)) && isAbout((w) => name.has(w)));
     // One function called "toPage" says little in a big project. A file that's called after it does, or many functions.
     // And to wake up a card is a "request" too, for a board that reads them. On the web, some other file is about that as well.

@@ -315,6 +315,7 @@ export function wordIndex(map: RepoMap): WordIndex {
 /** An asked word, plus weaker matches for words that mean the same. */
 function sameWords(word: string): Map<string, number> {
   const same = new Map<string, number>([[stem(word), 1]]);
+  if (/^e?mails?$/.test(word)) same.set("mail", 1).set("email", 1); // one word, written in two ways
   for (const group of SAME_THING) if (group.some((g) => stem(g) === stem(word))) for (const g of group) if (!same.has(stem(g))) same.set(stem(g), 0.45);
   return same;
 }

@@ -124,15 +124,15 @@ function readPackage(dir: string, json: Record<string, unknown> | undefined): Js
   else {
     const entries = Object.entries(asObject(raw));
     // { "import": "./a.js" } has no "./" keys: the whole object describes the main entry.
-    if (entries.length && !entries[0][0].startsWith(".")) exports["."] = strings(raw);
-    else for (const [key, value] of entries) exports[key] = strings(value);
+    if (entries.length && !entries[0][0].startsWith(".")) exports["."] = targetsIn(raw);
+    else for (const [key, value] of entries) exports[key] = targetsIn(value);
   }
   return {
     dir,
     name: json.name,
     entries: [json.source, json.types, json.module, json.main].filter((v): v is string => typeof v === "string"),
     exports,
-    imports: Object.fromEntries(Object.entries(asObject(json.imports)).map(([key, value]) => [key, strings(value)])),
+    imports: Object.fromEntries(Object.entries(asObject(json.imports)).map(([key, value]) => [key, targetsIn(value)])),
   };
 }
 
@@ -233,6 +233,20 @@ export function parseJson(text: string): Record<string, unknown> | undefined {
 
 function asObject(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+}
+
+/** Where code runs when it gets a file of its own instead of the usual one: React has one for server components, others one for Deno. */
+const SOMEWHERE_ELSE = new Set(["react-server", "react-native", "worker", "workerd", "worklet", "deno", "bun", "edge", "edge-light", "edge-routine", "netlify", "electron", "browser"]);
+
+/** The files that an entry of "exports" can lead to, the usual one first. */
+function targetsIn(value: unknown): string[] {
+  const usual: string[] = [], other: string[] = [];
+  const walk = (it: unknown, into: string[]) => {
+    if (typeof it === "string") into.push(it);
+    else if (it && typeof it === "object") for (const [when, target] of Object.entries(it)) walk(target, SOMEWHERE_ELSE.has(when) ? other : into);
+  };
+  walk(value, usual);
+  return [...usual, ...other];
 }
 
 /** Every string inside a value, however deeply it's nested in lists and objects. */

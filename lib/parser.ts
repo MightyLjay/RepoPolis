@@ -142,6 +142,7 @@ export function createParser(wasm: WasmSource): CodeParser {
     if (language === "gdscript") return { imports: [], urls: [], parsedBy: "lines", symbols: readGodotScript(content) };
     // So are the files that it uses, in visual-basic.ts.
     if (language === "visual_basic") return { imports: importsInVisualBasic(content), urls: [], parsedBy: "lines", symbols: readVisualBasic(content) };
+    if (language === "javascript" && WITH_FLOW.test(content.slice(0, 3000))) return readCode("tsx", withNames(content), quick);
     const spec = LANGUAGES[language];
     if (!spec) return { imports: [], urls: [], parsedBy: "none" };
 
@@ -252,6 +253,19 @@ function withQuietGaps(page: string): string {
   }
 }
 
+/** JavaScript with types, written for the tool Flow. React itself is, and says so in a note at the top of each file. */
+const WITH_FLOW = /^[ \t]{0,9}(?:\/\/|\/?\*)[^\n]{0,200}@flow\b/m;
+/**
+ * The rules for TypeScript read these types too, except a function that takes a function, without a name for it:
+ * "subscribe: (() => void) => () => void". After one of those, they lose the rest of the file. So it gets a name of the same length.
+ */
+const WITHOUT_NAME = /\((\((?:\w{1,60}(?:, \w{1,60}){0,5})?\) => \w{1,60})\) =>/g;
+const withNames = (code: string) => code.replace(WITHOUT_NAME, (_, taken: string) => `(${"_".repeat(taken.length)}) =>`);
+
+const SCRIPTS = new Set(["javascript", "typescript", "tsx"]);
+/** In a file with something tree-sitter can't read, "if (ready) { … }" can look like a function called "if". */
+const STEERS = /^(if|for|while|switch|catch|with)$/;
+
 /**
  * `@use "config" as cfg with ($a: 1);` becomes `@import "config"` followed by spaces, ending with the same ";".
  * The settings after the name can take many lines, and every line stays where it was.
@@ -339,6 +353,7 @@ function withTreeSitter(language: string, loaded: LoadedLanguage, content: strin
         const whole = get("def");
         const text = get("name")?.text;
         const name = !text || !whole ? text : symbol === "part" ? pagePartName(text, whole.text) : language === "cpp" && symbol === "function" ? plainCppName(text) : text;
+        if (name && STEERS.test(name) && SCRIPTS.has(language) && tree.rootNode.hasError) continue;
         // In Dart the body of a function sits next to its first line, not inside it.
         const last = get("end") ?? whole;
         const helper = get("helper");
