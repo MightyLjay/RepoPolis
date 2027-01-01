@@ -46,6 +46,8 @@ export interface SceneProps {
   paused?: boolean;
   /** Called with true when the graphics card drops the city, and with false when it's back. */
   onLost?: (lost: boolean) => void;
+  /** Called once, when the whole city is made and the first picture of it comes next. */
+  onBuilt?: () => void;
   startAt?: StartAt | null;
   camera: Ref<CameraHandle>;
   onHover?: (pick: Pick, x: number, y: number) => void;
@@ -93,7 +95,7 @@ interface CityProps extends SceneProps {
   home: { current: number };
 }
 
-function City({ plan, night, lit, selected, hovered, open, aside, height, litFloor, roads, roadsKey, reducedMotion, showcase, onHover, onPick, onLost, far, home }: CityProps) {
+function City({ plan, night, lit, selected, hovered, open, aside, height, litFloor, roads, roadsKey, reducedMotion, showcase, onHover, onPick, onLost, onBuilt, far, home }: CityProps) {
   const { gl, scene, camera } = useThree();
   const uniforms = useMemo(() => createUniforms(plan.radius), [plan]);
   const buildings = useMemo(() => createBuildings(plan, uniforms), [plan, uniforms]);
@@ -132,6 +134,8 @@ function City({ plan, night, lit, selected, hovered, open, aside, height, litFlo
   useEffect(() => {
     if (reducedMotion) uniforms.uGrow.value = 1;
   }, [uniforms, reducedMotion]);
+
+  useEffect(() => onBuilt?.(), [onBuilt]);
 
   // Light up what matters and dim the rest.
   useEffect(() => {

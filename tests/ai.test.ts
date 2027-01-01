@@ -16,7 +16,7 @@ import { firstInExamples, runInReadme } from "../lib/readme.ts";
 import { searchMap } from "../lib/search.ts";
 import { hideSecrets, isSecretFile } from "../lib/secrets.ts";
 import { onLines } from "../lib/long-names.ts";
-import { checkAnswer, commonWord, diagramOf, pieceInCaption, stopOf, toMermaid, type Answer } from "../lib/tour.ts";
+import { checkAnswer, commonWord, diagramOf, pieceInCaption, rowsOf, stopOf, toMermaid, type Answer } from "../lib/tour.ts";
 import { namesOfFiles } from "../lib/words.ts";
 import type { RepoMap } from "../lib/types.ts";
 import { mapOf, quickest } from "./helpers.ts";
@@ -1105,6 +1105,20 @@ test("a name that's many times in one file leaves room for the others in the sea
   assert.equal(rows(7).length, 7);
   assert.deepEqual(rows(7).filter((row) => row.startsWith("Policy")), [2, 3, 4].map((line) => `Policy.Run | line ${line} in Policy.cs`));
   assert.deepEqual(rows(7).filter((row) => !row.startsWith("Policy")).sort(), ["Runner | Runner.cs", "Runner.Rerun | Runner.cs", "Runner.cs | src/Runner.cs", "Timer.Run | Timer.cs"]);
+});
+
+test("the rows of a diagram are counted, so the page can keep room for it", () => {
+  const rows = (...ways: string[]) => {
+    const arrows = ways.flatMap((way) => way.split(" ").slice(1).map((to, i) => ({ from: way.split(" ")[i], to, label: "uses" })));
+    return rowsOf({ boxes: [...new Set(ways.flatMap((way) => way.split(" ")))].map((id) => ({ id, label: id })), arrows });
+  };
+  assert.equal(rows("a b"), 2);
+  assert.equal(rows("a b", "a c", "a d"), 2, "next to each other");
+  assert.equal(rows("a c", "a b c d"), 4, "the longest way counts");
+  assert.equal(rows("a b a"), 2, "two files that use each other");
+  assert.equal(rows("a b c a"), 3, "a circle");
+  assert.equal(rowsOf({ boxes: [{ id: "a", label: "a" }], arrows: [{ from: "a", to: "a", label: "" }, { from: "a", to: "gone", label: "" }] }), 1);
+  assert.equal(rowsOf({ boxes: [], arrows: [] }), 0);
 });
 
 test("a diagram that doesn't fit gets its long names on several lines, split between words", () => {

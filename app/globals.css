@@ -225,6 +225,10 @@ h2:focus, main:focus { outline: none; } /* the focus only waits there, for Tab t
 .diagram { margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
 /* When there's more to the side, that side has a shadow. It lies still, and a cover in the panel's own colour moves over it at the end. */
 .diagram > div { overflow-x: auto; background: linear-gradient(to right, var(--paper) 40%, transparent) left / 28px 100% local, linear-gradient(to left, var(--paper) 40%, transparent) right / 28px 100% local, linear-gradient(to right, color-mix(in srgb, var(--ink) 35%, transparent), transparent) left / 14px 100% scroll, linear-gradient(to left, color-mix(in srgb, var(--ink) 35%, transparent), transparent) right / 14px 100% scroll; background-repeat: no-repeat; }
+/* Until it's drawn, which takes a moment the first time. The words only come when it takes longer than that. */
+.diagram > div:empty { display: grid; place-items: center; min-height: var(--room); background: none; }
+.diagram > div:empty::before { content: "Drawing the diagram…"; color: var(--muted); font-size: 0.875rem; animation: come-later 0s 0.4s both; }
+@keyframes come-later { from { opacity: 0; } }
 .diagram figcaption { margin-top: 8px; color: var(--muted); font-size: 0.8125rem; text-align: center; }
 .diagram .node rect { rx: 5px; }
 .diagram .edgeLabel rect { opacity: 1 !important; fill: var(--paper) !important; } /* the arrow stops at its text: Mermaid lets it shine through */

@@ -32,6 +32,7 @@ import { PurposeText } from "./purpose-text.tsx";
 import { FilePanel, FolderPanel } from "./place-panel.tsx";
 import { SearchBox } from "./search-box.tsx";
 import { AnswerPanel, WaitingPanel } from "./answer-panel.tsx";
+import { fetchDiagramsEarly } from "./diagram.tsx";
 import { ExplainFolder } from "./explain-folder.tsx";
 import { ExplanationView } from "./explanation.tsx";
 import { Permission } from "./permission.tsx";
@@ -44,6 +45,9 @@ import { useGuide } from "./use-guide.ts";
 import { textScale, useMedia } from "./use-media.ts";
 import { isUnread } from "../lib/files.ts";
 import { hasFirstTour } from "../lib/local-answer.ts";
+
+/** How long the city stands before the rest of the code comes along. Its buildings grow for 2.4 seconds first. */
+const LOOK_AROUND_MS = 3000;
 
 interface Props {
   map: RepoMap;
@@ -103,6 +107,8 @@ export function Explorer({ map, source, shared = null }: Props) {
   const has3D = useHas3D();
   // "failed": the 3D view never started. "lost": it stopped later, which happens when a phone needs the memory.
   const [trouble, setTrouble] = useState<"failed" | "lost" | null>(null);
+  const [isBuilt, setIsBuilt] = useState(false);
+  const onBuilt = useCallback(() => setIsBuilt(true), []);
   const [attempt, setAttempt] = useState(0);
   const Scene = useMemo(() => lazyScene(SceneComing), [attempt]);
   const start3D = () => {
@@ -379,6 +385,18 @@ export function Explorer({ map, source, shared = null }: Props) {
   const title = map.repo.owner ? `${map.repo.owner}/${map.repo.name}` : map.repo.name;
   const hovered = hover?.pick.kind === "building" ? hover.pick.index : null;
   const showList = view === "list" || has3D === false || trouble === "failed";
+  // Most people take the tour next. On a slow phone it takes a while to build the city, and that goes first.
+  const isThere = isBuilt || showList;
+  useEffect(() => {
+    if (!canTour || !isThere) return;
+    let gone = false;
+    const fetchNow = () => { if (!gone) void fetchDiagramsEarly(); };
+    const later = setTimeout(() => void ("requestIdleCallback" in window ? requestIdleCallback(fetchNow) : fetchNow()), LOOK_AROUND_MS); // Safari doesn't tell when it's idle
+    return () => {
+      gone = true;
+      clearTimeout(later);
+    };
+  }, [canTour, isThere]);
   // On a phone the caption bar replaces the panel during a tour, or there'd be no city left to see.
   const answerPanel = !place && open && !(sheet && touring);
   const panelOpen = !!place || answerPanel;
@@ -444,6 +462,7 @@ export function Explorer({ map, source, shared = null }: Props) {
                 onSign={onSign}
                 onSignHover={onSignHover}
                 onLost={(lost) => setTrouble(lost ? "lost" : null)}
+                onBuilt={onBuilt}
               />
             </SceneGuard>
             <Legend map={map} layer={layer} onLayer={setLayer} camera={camera} quiet={open} />

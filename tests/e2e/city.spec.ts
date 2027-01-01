@@ -131,6 +131,52 @@ test("without AI, a question is answered from the map, with a diagram", async ({
   await expect(panel(page, "Where is the zorblax?")).toContainText("No file or function name matches your question.");
 });
 
+test("while a diagram is on its way, the list of stops stays in its place", async ({ page }) => {
+  // Someone who saves data gets no code before it's needed.
+  await page.addInitScript(() => Object.defineProperty(navigator, "connection", { value: { saveData: true } }));
+  let isSlow = false;
+  const waiting: (() => void)[] = [];
+  await page.route("**/_next/static/chunks/**", async (route) => {
+    if (isSlow) await new Promise<void>((goOn) => waiting.push(goOn));
+    await route.fallback();
+  });
+  await openCity(page);
+  await page.waitForTimeout(4000); // longer than it takes for the code to come early
+  isSlow = true;
+  await ask(page, "Where is the cart?");
+  const figure = page.locator("figure.diagram"), list = panel(page, "Where is the cart?").getByRole("heading", { name: "Stops on the tour" });
+  await expect.poll(() => waiting.length, { message: "the drawing waits for its code" }).toBeGreaterThan(0);
+  const place = async () => (await list.boundingBox())!.y - (await figure.boundingBox())!.y;
+  const before = await place();
+  const note = () => figure.locator("> div").evaluate((box) => [getComputedStyle(box, "::before").content, getComputedStyle(box, "::before").opacity].join(" "));
+  await expect.poll(note).toBe('"Drawing the diagram…" 1');
+  isSlow = false;
+  for (const goOn of waiting) goOn();
+  await expect(figure.locator("svg")).toBeVisible();
+  expect(Math.abs((await place()) - before), "how far the list moves, in pixels").toBeLessThan(25);
+  expect(await note()).not.toContain("Drawing");
+});
+
+test("the first diagram doesn't have to wait for a download", async ({ page }) => {
+  let isCounting = false, done = 0;
+  const early = new Set<string>();
+  const isCode = (url: string) => url.includes("/_next/static/chunks/");
+  page.on("request", (r) => void (isCounting && isCode(r.url()) && early.add(r.url())));
+  page.on("requestfinished", (r) => void (early.has(r.url()) && done++));
+  await page.goto("/corner/shop");
+  await expect(page.locator("canvas")).toBeVisible({ timeout: 30_000 });
+  isCounting = true;
+  await expect.poll(async () => {
+    const before = early.size;
+    await page.waitForTimeout(1500);
+    return before > 3 && early.size === before && done === before;
+  }, { message: "the code for diagrams comes by itself", timeout: 30_000 }).toBe(true);
+  const came = early.size;
+  await ask(page, "Where is the cart?");
+  await expect(page.locator("figure.diagram svg")).toBeVisible();
+  expect(early.size, "nothing left to download").toBe(came);
+});
+
 test("a diagram keeps every name whole, in letters you can read", async ({ page }, info) => {
   const others = ["StaffRequestTimeline", "StaffNotifications", "StaffTranslations", "StaffPermissions", "useStaffSession"];
   const project: Record<string, string> = Object.fromEntries(others.map((name) => [`staff/${name}.ts`, `export function ${name}() {}\n`]));

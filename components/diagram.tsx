@@ -1,13 +1,34 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
-import { commonWord, toMermaid, type Diagram, type Drawing } from "../lib/tour.ts";
+import { type CSSProperties, useEffect, useId, useRef, useState } from "react";
+import { commonWord, rowsOf, toMermaid, type Diagram, type Drawing } from "../lib/tour.ts";
 import { textScale } from "./use-media.ts";
 
 /** In pixels, with text of the usual size. */
 const FONT_SIZE = 15;
 /** In a narrow panel a wide diagram shrinks, but its letters never get smaller than this. If nothing else helps, it scrolls sideways. */
 const SMALLEST = 11;
+/** How high a row of boxes is with the arrows below it, and what the last row has less, for text of the usual size. */
+const ROW = 80, NO_ARROWS_BELOW = 31;
+
+/** True once there's a real diagram to draw. */
+let isAsked = false;
+
+/**
+ * Gets what draws the diagrams before anyone asks for one. It's big, so not for someone who told the browser to save data.
+ * Mermaid only downloads its parts for a drawing like ours when it makes one, so it draws two boxes that nobody sees.
+ */
+export async function fetchDiagramsEarly() {
+  if (isAsked || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
+  try {
+    const { default: mermaid } = await import("mermaid");
+    if (isAsked) return;
+    mermaid.initialize({ startOnLoad: false, securityLevel: "strict", look: "classic", layout: "dagre" });
+    await mermaid.render("diagram-early", "flowchart TD\na --> b");
+  } catch {
+    // The first real diagram tries again.
+  }
+}
 
 interface Props {
   diagram: Diagram;
@@ -15,7 +36,7 @@ interface Props {
   onGo: (path: string) => void;
 }
 
-/** Draws the diagram with Mermaid, which is big and only downloaded when there's something to draw. */
+/** Draws the diagram with Mermaid. Until it's there, the box keeps room for it, so the list below doesn't jump away from your finger. */
 export function DiagramView({ diagram, night, onGo }: Props) {
   const holder = useRef<HTMLDivElement>(null);
   const id = `diagram${useId().replace(/\W/g, "")}`;
@@ -26,6 +47,7 @@ export function DiagramView({ diagram, night, onGo }: Props) {
 
   useEffect(() => {
     let current = true;
+    isAsked = true;
     setFailed(false);
     (async () => {
       const { default: mermaid } = await import("mermaid");
@@ -79,10 +101,11 @@ export function DiagramView({ diagram, night, onGo }: Props) {
     return () => { current = false; };
   }, [diagram, night, id]);
 
+  const room = { "--room": `${(rowsOf(diagram) * ROW - NO_ARROWS_BELOW) / 16}rem` } as CSSProperties;
   const nameOf = (box: string) => diagram.boxes.find((b) => b.id === box)!.label;
   return (
     <figure className="diagram">
-      {!failed && <div ref={holder} aria-hidden tabIndex={-1} />}
+      {!failed && <div ref={holder} style={room} aria-hidden tabIndex={-1} />}
       {!failed && below && <figcaption aria-hidden>{below}</figcaption>}
       {/* The same steps as text, for screen readers and for when the drawing fails. */}
       <ol className={failed ? undefined : "visually-hidden"}>

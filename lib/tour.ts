@@ -141,6 +141,30 @@ export function commonWord({ arrows }: Diagram): { word: string; meaning: string
   return { word, meaning: `${times.size > 1 ? "An arrow without a word" : "Every arrow"} means “${word}”.` };
 }
 
+/** How many rows of boxes a drawing gets: the longest way along its arrows. An arrow that closes a circle is drawn upwards. */
+export function rowsOf({ boxes, arrows }: Diagram): number {
+  const leads = new Map(boxes.map((b) => [b.id, new Set<string>()])), down = new Map(boxes.map((b) => [b.id, new Set<string>()]));
+  for (const { from, to } of arrows) if (from !== to && leads.has(to)) leads.get(from)?.add(to);
+  const seen = new Set<string>(), around = new Set<string>();
+  const walk = (id: string) => {
+    seen.add(id);
+    around.add(id);
+    for (const to of leads.get(id)!) {
+      if (around.has(to)) down.get(to)!.add(id);
+      else down.get(id)!.add(to);
+      if (!seen.has(to)) walk(to);
+    }
+    around.delete(id);
+  };
+  for (const { id } of boxes) if (!seen.has(id)) walk(id);
+  const rows = new Map<string, number>();
+  const below = (id: string): number => {
+    if (!rows.has(id)) rows.set(id, 1 + Math.max(0, ...[...down.get(id)!].map(below)));
+    return rows.get(id)!;
+  };
+  return Math.max(0, ...boxes.map((b) => below(b.id)));
+}
+
 const VERBS: Record<Edge["type"], string> = { import: "uses", link: "links to", media: "shows" };
 
 /** A diagram made from the real roads between these files. */
