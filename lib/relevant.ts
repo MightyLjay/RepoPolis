@@ -1,6 +1,7 @@
 // Finds the files a question is about, by comparing its words with file, folder and function names.
 // No AI involved. It picks what the AI gets to read, and answers by itself when there is no AI.
 import { type Answering, answeringFiles } from "./answering.ts";
+import { withoutCopies } from "./copies.ts";
 import { besideTheCode, isDrawing, isStillWithoutTests, isSupporting, isTest, isUnread, measuresSpeed } from "./files.ts";
 import { filesWithTests } from "./purpose.ts";
 import { type Saving, savingFiles } from "./saving.ts";
@@ -532,8 +533,10 @@ export function relevantFiles(map: RepoMap, question: string, limit = 8): Match[
   for (let turn = 0; turn < limit; turn++) for (const matches of withName) if (matches[turn] && !called.has(matches[turn].file.path)) called.set(matches[turn].file.path, matches[turn]);
 
   const sorted = [...called.values(), ...[...scores.values()].filter((m) => !called.has(m.file.path)).sort(bestFirst)];
-  const main = sorted.filter((m) => m.called || aboutTests || !beside(m.file.path));
-  if (!main.length) return sorted.slice(0, limit);
+  // The same file from another folder says nothing new. But "Where is error.tsx?" asks for every one of them.
+  const once = (matches: Match[]) => (names.length ? matches : withoutCopies(map, matches, (m) => m.file));
+  const main = once(sorted.filter((m) => m.called || aboutTests || !beside(m.file.path)));
+  if (!main.length) return once(sorted).slice(0, limit);
   // Flask itself has sessions but no login. The app in its tutorial has one, and that's what someone asking about it wants to see.
   const examples = main.some((m) => m.exact) ? [] : sorted.filter((m) => m.exact && isExample(m.file)).slice(0, MOST_EXAMPLES);
   const ordered = [main[0], ...examples, ...main.slice(1)];

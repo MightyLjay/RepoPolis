@@ -1,4 +1,5 @@
 // Answers without AI: which files a question is about, with facts from the map as captions.
+import { whereElse, withoutCopies } from "./copies.ts";
 import { isFrame } from "./file-routes.ts";
 import { besideTheCode, isPageAboutTests, isStillWithoutTests, isSupporting, isTest, isUnread, pageRole, pluginsIn } from "./files.ts";
 import { ownQuestions } from "./own-questions.ts";
@@ -44,7 +45,7 @@ export function answerBySearch(map: RepoMap, question: string): Answer {
     const called = why(file) === "It's a page." ? asInTheList(file, map) : undefined; // It's the page "Our pies".
     return `${called?.startsWith("It's the page \"") ? called : why(file)} ${says}`;
   };
-  const stops = ordered.map((file): Stop => ({ path: file.path, title: names.get(file.path)!, caption: captionOf(file) }));
+  const stops = ordered.map((file): Stop => ({ path: file.path, title: names.get(file.path)!, caption: [captionOf(file), whereElse(map, file)].filter(Boolean).join(" ") }));
   return {
     question,
     text: called.length
@@ -510,7 +511,7 @@ export function highlightsTour(map: RepoMap): Answer {
   for (const e of map.edges) leaving.set(e.from, (leaving.get(e.from) ?? 0) + 1);
   const stops: Stop[] = [];
   const add = (file: RepoFile | undefined, title: string, caption: string) => {
-    if (file && !stops.some((s) => s.path === file.path)) stops.push({ path: file.path, title, caption });
+    if (file && !stops.some((s) => s.path === file.path)) stops.push({ path: file.path, title, caption: [caption, whereElse(map, file)].filter(Boolean).join(" ") });
   };
 
   // Zod's top folder only has a link to its readme, which lies in "packages/zod". The one in "packages/tsc" says nothing about Zod.
@@ -528,7 +529,7 @@ export function highlightsTour(map: RepoMap): Answer {
   const shared = [...byHand].sort((a, b) => users(b) - users(a)).filter((f) => users(f) > 1 && f !== start);
   // Nor does the project lean on what hardly anything but its tests uses. 262 tests of React share one file with helpers.
   const inCode = usageOf({ edges: map.edges.filter((e) => !isTest(e.from)) }), leant = shared.filter((f) => (inCode.get(f.path)?.uses ?? 0) * 20 >= users(f));
-  const used = leant.length ? leant : shared;
+  const used = withoutCopies(map, leant.length ? leant : shared, (f) => f, start?.path);
   // Every page takes in the same style sheet, header and footer. Where most of the code does the work behind the pages, one of those is enough.
   const isLook = (f: RepoFile) => f.language === "css" || !!pageRole(f.path), working = byHand.filter((f) => !isStyle(f) && f.language !== "html").length;
   const busiest = (working * 2 > byHand.length && used.some((f) => !isLook(f)) ? used.filter((f) => !isLook(f) || f === used.find(isLook)) : used).slice(0, 3);
