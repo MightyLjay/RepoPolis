@@ -15,31 +15,31 @@ const SHOP = {
   "backend/sales.py": "from backend.stock import count_stock\n\ndef sell():\n    return count_stock()\n",
   "backend/tests/test_stock.py": "from backend.stock import count_stock\n\ndef test_count():\n    assert count_stock() == 1\n",
 };
-const SKILL = {
-  ".agents/skills/design/scripts/core.py": `def search_styles():\n${lines(200)}\n    return 1\n`,
-  ...Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`.agents/skills/design/scripts/part${i}.py`, `from core import search_styles\n\ndef part_${i}():\n    return search_styles()\n`])),
-  ".agents/skills/design/scripts/tests/test_core.py": `from core import search_styles\n\ndef test_search():\n${lines(90)}\n    assert search_styles()\n`,
+const TOOL = {
+  ".agents/tools/design/scripts/core.py": `def search_styles():\n${lines(200)}\n    return 1\n`,
+  ...Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`.agents/tools/design/scripts/part${i}.py`, `from core import search_styles\n\ndef part_${i}():\n    return search_styles()\n`])),
+  ".agents/tools/design/scripts/tests/test_core.py": `from core import search_styles\n\ndef test_search():\n${lines(90)}\n    assert search_styles()\n`,
   ".yarn/releases/helper.js": `export function unpackStock() {\n${"  work();\n".repeat(300)}}\n`,
 };
 
 test("what a coding assistant or a package manager keeps in a project isn't the project's own code", async () => {
-  const alone = await stopsOf(SHOP), together = await stopsOf({ ...SHOP, ...SKILL });
+  const alone = await stopsOf(SHOP), together = await stopsOf({ ...SHOP, ...TOOL });
   assert.deepEqual(together, alone);
   assert.equal(together["The power station"], "backend/stock.py");
   assert.equal(together["The inspector"], "backend/tests/test_stock.py");
-  const map = await mapOf({ ...SHOP, ...SKILL }), asked = (question: string) => answerBySearch(map, question).stops.map((s) => s.path);
+  const map = await mapOf({ ...SHOP, ...TOOL }), asked = (question: string) => answerBySearch(map, question).stops.map((s) => s.path);
   assert.deepEqual(asked("How is it tested?"), ["backend/tests/test_stock.py"]);
   assert.ok(!asked("How is the stock counted?").some(isForATool));
   // Without tests of its own, the project has none.
-  const untested = Object.fromEntries(Object.entries({ ...SHOP, ...SKILL }).filter(([path]) => !path.startsWith("backend/tests/")));
+  const untested = Object.fromEntries(Object.entries({ ...SHOP, ...TOOL }).filter(([path]) => !path.startsWith("backend/tests/")));
   assert.deepEqual(answerBySearch(await mapOf(untested), "How is it tested?").stops, []);
   // Someone who asks for exactly that still finds it.
-  assert.equal(asked("How does search_styles work?")[0], ".agents/skills/design/scripts/core.py");
+  assert.equal(asked("How does search_styles work?")[0], ".agents/tools/design/scripts/core.py");
 });
 
 test("only the folders of those tools count, and not a folder with the same word in its name", () => {
-  for (const path of [".agents/skills/a/run.py", "web/.claude/skills/a.md", ".cursor/rules/a.mdc", ".github/skills/a/run.py", ".yarn/plugins/a.cjs"]) assert.ok(isForATool(path), path);
-  for (const path of ["agents/planner.py", "src/claude/client.ts", "cursor/move.ts", ".github/workflows/ci.yml", ".github/scripts/release.js", ".config/nvim/init.lua", "src/agents.ts", "x.agents/a.py"]) assert.ok(!isForATool(path), path);
+  for (const path of [".agents/skills/a/run.py", "web/.claude/skills/a.md", ".cursor/rules/a.mdc", ".github/skills/a/run.py", ".yarn/plugins/a.cjs", ".devin/rules/a.md", ".claude-plugin/plugin.json", ".a-new-tool/skills/a/SKILL.md"]) assert.ok(isForATool(path), path);
+  for (const path of ["agents/planner.py", "src/claude/client.ts", "cursor/move.ts", ".github/workflows/ci.yml", ".github/scripts/release.js", ".config/nvim/init.lua", "src/agents.ts", "x.agents/a.py", "skills/fire.ts", ".storybook/main.ts"]) assert.ok(!isForATool(path), path);
 });
 
 const page = (name: string, uses: string[] = []) => `${uses.map((u) => `import { ${u} } from "@/lib/${u}";\n`).join("")}export default function ${name}() {\n  return <main>{${uses.length ? `${uses[0]}()` : 1}}</main>;\n}\n`;

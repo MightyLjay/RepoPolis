@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { buildRepoMap } from "../lib/analyze.ts";
 import { BINARY_EXTENSIONS, isOnlyABuild, isSupporting, isTest, LIMITS, skipsFile } from "../lib/files.ts";
-import { chooseFiles, walk, type Folder } from "../lib/folders.ts";
+import { chooseFiles, mayBeLeftOut, walk, type Folder } from "../lib/folders.ts";
 import { readFileList, readHandle, type PickedFolder } from "../lib/folder.ts";
 import { answerFolder, mapPickedFolder } from "../lib/folder-map.ts";
 import { readLocalFolder } from "../lib/local.ts";
@@ -139,6 +139,35 @@ test("leaves out what tools made, and reads a project's own folders with the sam
   assert.equal(read("coverage/lcov.info coverage/a.js src/coverage/b.js"), "src/coverage/b.js");
   assert.equal(read("Shop.csproj obj/x.cs bin/y.cs tools/bin/z.cs"), "Shop.csproj tools/bin/z.cs");
   assert.equal(read("packages/a/package.json packages/a/dist/x.js packages/a/src/core/build/y.ts"), "packages/a/package.json packages/a/src/core/build/y.ts");
+});
+
+test("instructions that people install for a coding tool stay off the map, unless they're what the project is about", () => {
+  const app = "README.md src/app.ts src/orders.ts src/kitchen.ts", skill = (folder: string) => `${folder}/skills/design/SKILL.md ${folder}/skills/design/scripts/search.py`;
+  for (const committed of [true, false]) {
+    assert.equal(read(`${app} ${[".agents", ".claude", ".cursor", ".devin", ".a-new-tool", ".github", "web/.claude"].map(skill).join(" ")}`, committed), app);
+    // What a team writes for a tool itself, and folders that only have the same name.
+    for (const own of [".claude/settings.json", ".cursor/rules/style.mdc", "skills/fire.ts", "src/skills/jump.ts"]) assert.equal(read(`${app} ${own}`, committed), `${app} ${own}`);
+    // A collection of such instructions, with a script to check them.
+    const collection = `README.md check.py ${skill(".claude")}`;
+    assert.equal(read(collection, committed), collection);
+  }
+  // A page that uses one of these files doesn't use a file that's gone.
+  assert.ok(mayBeLeftOut(".claude/skills/design/theme.css"));
+  assert.ok(!mayBeLeftOut("src/skills/jump.ts"));
+});
+
+test("opening your own folder shows the project once, without the copies that a coding tool works in", async () => {
+  const project = { "package.json": "{}", "src/app.ts": "export const a = 1;\n", "src/worktrees/list.ts": "export const b = 1;\n" };
+  const copies = Object.fromEntries([".agents/worktrees/one", ".agents/worktrees/two", ".worktrees/three"].flatMap((folder) => Object.entries(project).map(([path, text]) => [`${folder}/${path}`, text])));
+  const pictures = { "test-results/.last-run.json": "{}", "test-results/home/shot.png": "png", "playwright-report/index.html": "<p>", "playwright-report/data/a.png": "png", "app/test-results/page.tsx": "export default function Page() {}\n" };
+  const everything = { ...project, ".agents/settings.json": "{}", ...copies, ...pictures };
+  const own = [".agents/settings.json", "app/test-results/page.tsx", "package.json", "src/app.ts", "src/worktrees/list.ts"];
+  assert.deepEqual((await mapPicked(everything)).files.map((f) => f.path).sort(), own);
+  // The same through the terminal, which goes into the folders by itself.
+  const folder = (names: string[]): Folder<{ size: number }> => ({
+    list: async () => [...new Set(names.map((name) => name.split("/")[0]))].map((name) => (names.includes(name) ? { name, open: async () => ({ size: 1 }) } : { name, folder: folder(names.filter((n) => n.startsWith(`${name}/`)).map((n) => n.slice(name.length + 1))) })),
+  });
+  assert.deepEqual((await walk(folder(Object.keys(everything)))).found.map((f) => f.path).sort(), own);
 });
 
 test("in a repo, a build folder at the top mostly holds the scripts that do the building", () => {

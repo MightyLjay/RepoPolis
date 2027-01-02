@@ -41,6 +41,12 @@ export function isOnlyABuild(files: { path: string }[], leftOut: LeftOut[]): boo
   return leftOut.some((f) => /\/index\.html?$/i.test(f.path)) && !files.some((f) => CODE.test(f.path));
 }
 
+/** Instructions that people install for a coding tool, often the same ones for four tools: ".agents/skills/design/SKILL.md". */
+export const isInstalledSkill = (path: string) => /(^|\/)\.[\w-]+\/skills\//i.test(path);
+/** Where the instructions themselves are the project, there's hardly any code around them. */
+export const isAboutSkills = (files: { path: string }[], found: { path: string }[]) =>
+  found.some((f) => isInstalledSkill(f.path)) && files.filter((f) => CODE.test(f.path)).length < 3;
+
 const SKIP_FILES = new Set([
   "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lockb", "Cargo.lock", "poetry.lock",
   "Gemfile.lock", "composer.lock", "go.sum", "Podfile.lock", "pubspec.lock", ".DS_Store",
@@ -161,8 +167,8 @@ export const withoutPackage = (path: string) => path.replace(/((^|\/)src\/(\w+\/
 /** Libraries by other people that a project in C or C++ builds itself: the "deps" of Redis and Node. Hugo's "deps/deps.go" is its own. */
 const BORROWED = /^(deps|third[-_]?party|3rd[-_]?party|externals?|extern)\/[^/]+\//i;
 /** What coding assistants and the package manager Yarn keep in a project. People install most of it, such as ".agents/skills/<name>/scripts/search.py". */
-const FOR_A_TOOL = /(^|\/)\.(agents?|claude|codex|cursor|gemini|windsurf|opencode|kiro|roo|junie|trae|factory|yarn|github\/(skills|agents|prompts))\//i;
-export const isForATool = (path: string) => FOR_A_TOOL.test(path);
+const FOR_A_TOOL = /(^|\/)\.((agents?|claude|codex|cursor|gemini|windsurf|opencode|kiro|roo|junie|trae|factory|devin|qoder|cline|clinerules|grok|kimi|qwen|continue|codeium|augment|goose|yarn)(-plugin)?|github\/(skills|agents|prompts))\//i;
+export const isForATool = (path: string) => FOR_A_TOOL.test(path) || isInstalledSkill(path);
 export const isBorrowed = (path: string) => BORROWED.test(path) || isForATool(path);
 
 /** True for everything in a folder with tests, also for what only helps them. */

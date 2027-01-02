@@ -71,7 +71,7 @@ Each run saves `maps/<owner>-<repo>.json`.
 | `lib/github.ts` | Downloads the whole repo as one `.tar.gz` (one request, not one per file) |
 | `lib/kept-out.ts` | Finds what a project keeps out of its downloads with `export-ignore`, fetches the files it can, and tells about the rest |
 | `lib/tar.ts` | Unpacks it a little at a time, with no extra packages, so a big repo never fills the memory |
-| `lib/folders.ts` | Tells the folders that tools made, like `node_modules`, from a project's own folders with the same name. Keeps the names of libraries, built files and PDFs in case a page links to them |
+| `lib/folders.ts` | Tells the folders that tools made, like `node_modules`, from a project's own folders with the same name. Leaves out instructions that people install for a coding tool, and a tool's working copies of the project. Keeps the names of libraries, built files and PDFs in case a page links to them |
 | `lib/copied-libraries.ts` | Tells a copy of a library, such as jQuery or CKEditor, from a project's own files for the browser |
 | `lib/reference-pages.ts` | Knows the folders with pages that a tool made from the code, such as Javadoc and Doxygen |
 | `lib/file-routes.ts` | Knows which page is at which address in Remix, React Router, TanStack and Expo, where the name of a file says so |

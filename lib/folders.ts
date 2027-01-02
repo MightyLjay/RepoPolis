@@ -3,7 +3,7 @@
 // project's own code for building things. What's around a folder and inside it tells which one it is.
 import { isCopiedLibrary } from "./copied-libraries.ts";
 import { isUnityNote } from "./games.ts";
-import { LIMITS, canBeLinked, groupOf, isOnlyABuild, mediaKind, mostTelling, skipsFile, type LeftOut } from "./files.ts";
+import { LIMITS, canBeLinked, groupOf, isAboutSkills, isInstalledSkill, isOnlyABuild, mediaKind, mostTelling, skipsFile, type LeftOut } from "./files.ts";
 import { dirOf, joinPath, nameOf } from "./paths.ts";
 import { holdsReferencePages } from "./reference-pages.ts";
 
@@ -14,7 +14,7 @@ export type FolderRule = "read" | "names" | "never";
 const TOOLS = new Set([
   "node_modules", ".git", ".next", ".nuxt", ".svelte-kit", "__pycache__", ".venv", "venv", ".gradle", ".idea", ".vscode",
   "Pods", ".dart_tool", ".turbo", ".cache", "storybook-static", ".tox", ".mypy_cache", ".pytest_cache", ".terraform", ".parcel-cache",
-  ".vs", ".godot", ".import",
+  ".vs", ".godot", ".import", ".worktrees",
 ]);
 /** A folder with one of these files is where a project starts. Its tools put their results next to it. */
 const MANIFEST = /^(package\.json|Cargo\.toml|pom\.xml|build\.gradle(\.kts)?|build\.sbt|composer\.json|pyproject\.toml|setup\.py|pubspec\.yaml|Podfile|.+\.(csproj|vbproj|fsproj|sln|xcodeproj))$/;
@@ -42,6 +42,8 @@ export interface Project {
   committed: boolean;
   /** True when a finished website is all there is, so "dist" counts as the project itself. */
   built?: boolean;
+  /** True when a collection of instructions for coding tools is all there is, so ".agents/skills" counts as the project itself. */
+  aboutSkills?: boolean;
 }
 
 export function folderRule(name: string, { parent, beside, inside, namesIn }: Surroundings, { committed, built }: Project): FolderRule {
@@ -63,6 +65,12 @@ export function folderRule(name: string, { parent, beside, inside, namesIn }: Su
     case "Logs":
     case "UserSettings": // what Unity keeps for itself, next to a game
       return beside.has("ProjectSettings") ? "never" : "read";
+    case "worktrees": // whole copies of the project, in which a coding tool does its work
+      return /(^|\/)\.[^/]+$/.test(parent) ? "never" : "read";
+    case "test-results": // pictures that Playwright took while it tested
+      return has(".last-run.json") ? "never" : "read";
+    case "playwright-report":
+      return has("index.html") ? "never" : "read";
     case "dist":
       return !built && (!parent || besideA(MANIFEST)) ? "names" : "read";
     case "build":
@@ -144,7 +152,8 @@ export interface Chosen<T> {
 /** Picks the files for the map, out of everything in a project. Every way to open a project uses this. */
 export function chooseFiles<T extends Found>(found: T[], committed: boolean): Chosen<T> {
   const chosen = choose(found, { committed });
-  return isOnlyABuild(chosen.files, chosen.leftOut) ? choose(found, { committed, built: true }) : chosen;
+  if (isOnlyABuild(chosen.files, chosen.leftOut)) return choose(found, { committed, built: true, aboutSkills: true });
+  return isAboutSkills(chosen.files, found) ? choose(found, { committed, aboutSkills: true }) : chosen;
 }
 
 function choose<T extends Found>(found: T[], project: Project): Chosen<T> {
@@ -153,7 +162,7 @@ function choose<T extends Found>(found: T[], project: Project): Chosen<T> {
   const readable: T[] = [];
   const leftOut: LeftOut[] = [];
   for (const file of usable) {
-    const rule = file.byName && !project.built ? "names" : ruleOf(dirOf(file.path));
+    const rule = file.byName && !project.built ? "names" : isInstalledSkill(file.path) && !project.aboutSkills ? "never" : ruleOf(dirOf(file.path));
     if (rule === "read" && !file.binary && !skipsFile(file.path, file.size)) readable.push(file);
     else if (rule !== "never" && canBeLinked(file.path) && leftOut.length < LIMITS.maxLeftOut) leftOut.push({ path: file.path, size: file.size });
   }
@@ -274,4 +283,4 @@ export async function walk<F extends { size: number }>(root: Folder<F>): Promise
 
 /** True when a path goes through a folder that we may have left out, so a missing file there proves nothing. */
 export const mayBeLeftOut = (path: string) =>
-  dirOf(path).split("/").some((part) => TOOLS.has(part) || /^(env|target|coverage|bin|obj|dist|build|out|vendor|bower_components|Godeps)$/.test(part)) || (!mediaKind(path) && skipsFile(path, 0));
+  isInstalledSkill(path) || dirOf(path).split("/").some((part) => TOOLS.has(part) || /^(env|target|coverage|bin|obj|dist|build|out|vendor|bower_components|Godeps|worktrees|test-results|playwright-report)$/.test(part)) || (!mediaKind(path) && skipsFile(path, 0));
